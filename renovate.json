@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":maintainLockFilesWeekly",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests",
+    "security:minimumReleaseAgeNpm"
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "groupName": "bun",
+      "matchPackageNames": ["bun", "@types/bun"]
+    },
+    {
+      "groupName": "mcp sdk",
+      "matchPackageNames": ["@modelcontextprotocol/**"]
+    }
+  ]
+}

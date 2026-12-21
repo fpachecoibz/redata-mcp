@@ -1,0 +1,43 @@
+# redata-mcp
+
+[![npm](https://img.shields.io/npm/v/redata-mcp)](https://www.npmjs.com/package/redata-mcp)
+[![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about demand, generation mix, balance, exchanges and markets.
+
+> [!NOTE]
+> This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
+
+## Installation
+
+You need [Node.js](https://nodejs.org) 24 or later. There is no API key to set up.
+
+**Claude Code**
+
+```sh
+claude mcp add redata -- npx -y redata-mcp
+```
+
+**Claude Desktop, Cursor and other clients**
+
+Add the server to the client's MCP configuration file:
+
+```json
+{
+  "mcpServers": {
+    "redata": {
+      "command": "npx",
+      "args": ["-y", "redata-mcp"]
+    }
+  }
+}
+```
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## License
+
+[MIT](LICENSE)

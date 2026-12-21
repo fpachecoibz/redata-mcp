@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest a new tool or an improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you need?
+      description: The question you want to answer or the problem you run into.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How it could work. Link the REData endpoint if you know it.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

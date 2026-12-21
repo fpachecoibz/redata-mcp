@@ -1,0 +1,65 @@
+{
+  "name": "redata-mcp",
+  "version": "0.1.0",
+  "description": "Unofficial MCP server for Red Eléctrica's REData API. Query Spanish electricity data (demand, generation mix, balance, exchanges, markets) from any MCP client. Zero config, no API key: npx -y redata-mcp",
+  "keywords": [
+    "electricity",
+    "energy",
+    "mcp",
+    "model-context-protocol",
+    "red-electrica",
+    "redata",
+    "spain"
+  ],
+  "homepage": "https://github.com/fpachecoibz/redata-mcp#readme",
+  "bugs": "https://github.com/fpachecoibz/redata-mcp/issues",
+  "license": "MIT",
+  "author": "Fernando Pacheco Ibáñez <fpachecoibz@outlook.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fpachecoibz/redata-mcp.git"
+  },
+  "bin": "dist/index.mjs",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/index.ts --target node --packages external --minify --outfile dist/index.mjs",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "inspect": "bunx @modelcontextprotocol/inspector bun src/index.ts",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "prepack": "bun run build",
+    "prepare": "git config core.hooksPath .githooks",
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "~2.6.0",
+    "zod": "~4.6.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "~21.3.0",
+    "@commitlint/config-conventional": "~21.3.0",
+    "@commitlint/types": "~21.3.0",
+    "@modelcontextprotocol/client": "~2.6.0",
+    "@types/bun": "~1.5.0",
+    "@types/node": "~24.19.0",
+    "lint-staged": "~17.7.0",
+    "oxfmt": "~0.84.0",
+    "oxlint": "~1.99.0",
+    "oxlint-tsgolint": "~7.1.0"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "^1.5.0",
+      "onFail": "error"
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
