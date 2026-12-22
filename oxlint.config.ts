@@ -28,5 +28,6 @@ export default defineConfig({
         allow: ['error', 'warn'],
       },
     ],
+    'typescript/consistent-type-definitions': ['error', 'type'],
   },
 });
