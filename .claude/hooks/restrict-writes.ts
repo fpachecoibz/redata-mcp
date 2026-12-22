@@ -11,7 +11,9 @@
  *       hooks:
  *         - type: command
  *           command: node
- *           args: ['${CLAUDE_PROJECT_DIR}/.claude/hooks/restrict-writes.ts', 'src/tools/**']
+ *           args:
+ *             - ${CLAUDE_PROJECT_DIR}/.claude/hooks/restrict-writes.ts
+ *             - src/tools/**
  *           onFailure: block
  * ```
  *
