@@ -33,7 +33,7 @@
     "lint:fix": "oxlint --fix",
     "prepack": "bun run build",
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bun test",
+    "test": "bun test --coverage",
     "typecheck": "bun check"
   },
   "dependencies": {

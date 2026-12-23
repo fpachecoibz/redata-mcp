@@ -1,0 +1,4 @@
+[test]
+coveragePathIgnorePatterns = ["src/test-setup.ts"]
+coverageThreshold = 0.8
+preload = ["./src/test-setup.ts"]
