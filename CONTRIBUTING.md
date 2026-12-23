@@ -21,26 +21,17 @@ bun install
 | Command             | What it does                            |
 | ------------------- | --------------------------------------- |
 | `bun run inspect`   | Opens the server in the MCP Inspector   |
-| `bun run test`      | Runs the tests                          |
+| `bun run test`      | Runs the tests and checks coverage      |
 | `bun run typecheck` | Checks the types                        |
 | `bun run lint:fix`  | Lints the code and fixes what it can    |
 | `bun run format`    | Formats the code                        |
 | `bun run build`     | Builds the published package in `dist/` |
 
-## Project layout
-
-| Path            | Contents                               |
-| --------------- | -------------------------------------- |
-| `src/index.ts`  | Entry point, serves over stdio         |
-| `src/server.ts` | Creates the server and registers tools |
-| `src/tools/`    | MCP tools, one per file                |
-| `src/redata/`   | REData API client, independent of MCP  |
-
 ## Guidelines
 
-- The published package runs on Node.js. Do not use `Bun.*` or `bun:*` in `src/`, except in tests.
-- stdout carries the MCP protocol. Log with `console.error`.
-- Tests live next to the code as `*.test.ts` and do not call the real API.
+- [Architecture](docs/architecture.md): how the code is organized and where each thing goes.
+- [Conventions](docs/conventions.md): how the code is written.
+- [Testing](docs/testing.md): what to test, and how.
 
 ## Pull requests
 

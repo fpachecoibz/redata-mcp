@@ -1,8 +1,11 @@
 # Dependencies
 node_modules
 
-# OS files
-.DS_Store
+# Claude
+.claude/worktrees
 
 # Output
-/dist
+dist
+
+# OS files
+.DS_Store

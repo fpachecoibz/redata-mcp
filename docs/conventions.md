@@ -1,0 +1,66 @@
+# Conventions
+
+What the linter, the formatter and the compiler do not check.
+
+## Runtime
+
+- The published package runs on Node.js, so `src/`, except its tests, uses Node.js and web standard APIs.
+- stdout belongs to the MCP protocol. Send diagnostics to `console.error`.
+
+## Code
+
+- Everything is in English, including tool names, descriptions and error messages.
+- Export only what another module imports.
+- Mark properties that are only read as `readonly`. `Readonly<>` does it for a whole type, but only at the first level.
+- Comment the reason behind code that looks odd, such as the REData quirk it works around.
+
+## Schemas and types
+
+Zod is the source of truth for data. Write the schema, and derive the type from it with `z.infer`:
+
+```ts
+/**
+ * Range of days, in Madrid time.
+ */
+export const periodSchema = z.object({
+  /**
+   * First day, as YYYY-MM-DD.
+   */
+  start: z.iso.date().describe('First day, as YYYY-MM-DD.'),
+
+  /**
+   * Last day, included, as YYYY-MM-DD.
+   */
+  end: z.iso.date().describe('Last day, included, as YYYY-MM-DD.'),
+});
+
+/**
+ * Range of days, in Madrid time.
+ */
+export type Period = Readonly<z.infer<typeof periodSchema>>;
+```
+
+- The schema is named after the type, in camelCase and with the `Schema` suffix.
+- Fields are in camelCase. Enumerators are `z.enum` with values in snake_case, except units, which keep their symbol: `MWh`, `€/MWh`.
+- Tables that translate enumerators are a `Record` with the enumerator as key, so that the compiler reports a missing entry.
+- Parse what comes from outside, such as a REData response, with its schema.
+- Write a type by hand when there is no data to validate, such as the type of a function.
+
+## JSDoc
+
+Every export has JSDoc, and so does every type, exported or not, and each property of a type or a Zod schema. Use a multi-line block and one sentence that says what the thing is or does.
+
+In a Zod schema, JSDoc and `.describe()` have different readers:
+
+- **JSDoc** is for whoever writes code. `z.infer` carries it to the properties of the type.
+- **`.describe()`** is for the LLM, which receives it in the schema of the tool. Add it to every field of the domain model and of the tool inputs and outputs.
+
+## Tools
+
+The project uses v2 of the MCP TypeScript SDK (`@modelcontextprotocol/server`), whose API differs from v1 (`@modelcontextprotocol/sdk`). Its [documentation index](https://ts.sdk.modelcontextprotocol.io/v2/llms.txt) links every page as Markdown.
+
+- **Name:** `get_` and the intent, in snake_case: `get_demand`.
+- **Description:** what the tool answers and when to choose it over the others, in the words of someone who has never heard of REData.
+- **Output:** an `outputSchema`, with the result in `structuredContent` and the same JSON as text in `content`. Every result states what its data covers, such as the region or the country, the period and the unit.
+- **Annotations:** `readOnlyHint: true` and `openWorldHint: true`.
+- **Errors:** throw an `Error`, in the tool or in the gateway, whose message tells the LLM what went wrong and what to change, in terms of the domain model. The SDK turns it into a result with `isError: true`.
