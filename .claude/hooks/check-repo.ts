@@ -1,9 +1,9 @@
 /**
- * Stop hook that keeps an agent working until the checks of the whole repository pass.
+ * Stop hook that sends an agent back to work while the checks of the project fail.
  *
  * Declare it in the agent's frontmatter. Each argument after the script is a command. Commands run
- * in order, without a shell. The agent is shown the output of those that fail and cannot finish
- * until all of them pass.
+ * in order, without a shell, and the agent is shown the output of those that fail. Claude Code lets
+ * it finish after sending it back eight times in a row.
  *
  * ```yaml
  * hooks:
@@ -13,9 +13,9 @@
  *           command: node
  *           args:
  *             - ${CLAUDE_PROJECT_DIR}/.claude/hooks/check-repo.ts
- *             - bun run format:check
- *             - bun run lint
- *             - bun run typecheck
+ *             - bun run format:check src
+ *             - bun run lint src
+ *             - bun run typecheck src
  *             - bun run test
  * ```
  */
@@ -36,13 +36,15 @@ const commands = process.argv.slice(2);
 
 const { cwd }: HookInput = JSON.parse(await text(process.stdin));
 
-for (const command of commands) {
+const failures = commands.flatMap((command) => {
   const [name = '', ...args] = command.split(' ');
 
   const { error, status, stderr, stdout } = spawnSync(name, args, { cwd, encoding: 'utf8' });
 
-  if (status !== 0) {
-    console.error(`"${command}" failed:\n${error?.message ?? `${stdout}${stderr}`}`);
-    process.exitCode = 2;
-  }
+  return status === 0 ? [] : [`"${command}" failed:\n${error?.message ?? `${stdout}${stderr}`}`];
+});
+
+// Blocks with JSON because Claude Code ignores exit code 2 when stderr contains "No such file".
+if (failures.length > 0) {
+  process.stdout.write(JSON.stringify({ decision: 'block', reason: failures.join('\n\n') }));
 }
