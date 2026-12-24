@@ -40,3 +40,13 @@ bun install
 3. Open a pull request and fill in the template.
 
 Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org), for example `feat: add demand tool`. Pull requests are squash-merged, so the title becomes the commit on `main`.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please) keeps a release pull request open with the next version and its changelog, based on the commits on `main`:
+
+- `fix` raises the patch version.
+- `feat` raises the minor version.
+- `!` after the type, as in `feat!: rename the period parameter`, marks a breaking change. It raises the minor version before 1.0, and the major version after it.
+
+Merging that pull request creates the tag and the GitHub release, and stages the package on npm. A maintainer then approves it on npm to make it public.
