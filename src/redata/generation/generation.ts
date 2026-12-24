@@ -1,6 +1,7 @@
+import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
-import { countPoints, findMissing, getToday, lastDayOf } from '../shared/periods.ts';
+import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
 import { findPendingDay, noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
@@ -150,8 +151,6 @@ const addUp = (points: readonly GenerationPoint[]) => {
   };
 };
 
-const maxDetailedPointsToSaveTokens = 31;
-
 /**
  * Gets the electricity generated in a region over a period, by technology.
  *
@@ -174,7 +173,7 @@ export const getGeneration = async (query: GenerationQuery): Promise<Generation>
     throw noDataError(query, 'generation');
   }
 
-  const isDetailed = countPoints(period, granularity) <= maxDetailedPointsToSaveTokens;
+  const isDetailed = hasDetailedPoints(period, granularity);
 
   return {
     ...query,
