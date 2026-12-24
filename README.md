@@ -8,6 +8,15 @@
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
+## Tools
+
+| Tool             | Answers                                                                                            |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `get_demand`     | How much electricity was consumed                                                                  |
+| `get_generation` | How much electricity was generated, how much was renewable, and how much came from each technology |
+
+Both cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only.
+
 ## Installation
 
 You need [Node.js](https://nodejs.org) 24 or later. There is no API key to set up.
