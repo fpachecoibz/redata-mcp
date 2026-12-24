@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 
-import { generationSchema, getGeneration } from '../redata/index.ts';
-import { querySchema } from './query.ts';
+import { generationSchema, getGeneration } from '../../redata/index.ts';
+import { querySchema } from '../query.ts';
 
 /**
  * Registers the tool that answers how much electricity was generated, and with which technologies.

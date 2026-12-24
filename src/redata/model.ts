@@ -1,12 +1,17 @@
 import { z } from 'zod';
 
+const leftOutOfCommunitiesForDailyData = [
+  'canary_islands',
+  'balearic_islands',
+  'ceuta',
+  'melilla',
+] as const;
+
 /**
  * Electricity system: a part of the grid that is balanced on its own.
  */
-const systemSchema = z.enum(['mainland', 'canary_islands', 'balearic_islands', 'ceuta', 'melilla']);
+const systemSchema = z.enum(['mainland', ...leftOutOfCommunitiesForDailyData]);
 
-// The Canary and Balearic Islands, Ceuta and Melilla are only electricity systems, because as such they
-// have daily data too.
 /**
  * Autonomous community.
  */

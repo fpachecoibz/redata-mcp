@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { checkQuery } from './limits.ts';
+import { checkQuery } from '../limits.ts';
 import {
   granularitySchema,
   isCommunity,
@@ -8,12 +8,12 @@ import {
   periodSchema,
   regionSchema,
   timeSchema,
-} from './model.ts';
-import type { Query } from './model.ts';
-import { sum } from './numbers.ts';
-import { findMissing, getToday, lastDayOf } from './periods.ts';
-import { findPendingDay, noDataError } from './publication.ts';
-import { requestIndicators } from './request.ts';
+} from '../model.ts';
+import type { Query } from '../model.ts';
+import { sum } from '../numbers.ts';
+import { findMissing, getToday, lastDayOf } from '../periods.ts';
+import { findPendingDay, noDataError } from '../publication.ts';
+import { requestIndicators } from '../request.ts';
 
 /**
  * Electricity consumed in a region over a period.
@@ -114,14 +114,13 @@ const requestPoints = async (query: Query) => {
  */
 export const getDemand = async (query: DemandQuery): Promise<Demand> => {
   const { period, granularity } = query;
-  // Read before the requests, because a point that was in progress then is not complete.
-  const today = getToday();
+  const dayOfRequest = getToday();
 
-  checkQuery(query, today, series);
+  checkQuery(query, dayOfRequest, series);
 
   const [points, pendingDay] = await Promise.all([
     requestPoints(query),
-    findPendingDay(query, today, requestPoints),
+    findPendingDay(query, dayOfRequest, requestPoints),
   ]);
 
   if (points.length === 0) {

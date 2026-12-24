@@ -9,9 +9,8 @@ import {
   test,
 } from 'bun:test';
 
-import { getDemand } from './index.ts';
+import { getDemand } from '../index.ts';
 
-// REData body with one indicator, from its values by `datetime`.
 const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
   included: [
     {
@@ -23,7 +22,6 @@ const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
   ],
 });
 
-// Answers the next request, and returns a function that reads the URL of the last one.
 const respondWith = (body: unknown) => {
   const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body));
 

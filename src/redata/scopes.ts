@@ -15,12 +15,10 @@ type Scope = Readonly<{
   geoIds: string;
 }>;
 
-// `geoIds` decides the data, and REData does not warn when it does not match `geoLimit`.
 /**
  * Scope of each region.
  */
-export const scopes: Readonly<Record<Region, Scope | undefined>> = {
-  // REData only gives the whole country when no scope is sent.
+export const scopesDecidedByUncheckedGeoIds: Readonly<Record<Region, Scope | undefined>> = {
   spain: undefined,
   mainland: { geoLimit: 'peninsular', geoIds: '8741' },
   canary_islands: { geoLimit: 'canarias', geoIds: '8742' },

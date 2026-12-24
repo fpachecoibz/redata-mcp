@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { checkQuery } from './limits.ts';
+import { checkQuery } from '../limits.ts';
 import {
   granularitySchema,
   isCommunity,
@@ -8,12 +8,12 @@ import {
   periodSchema,
   regionSchema,
   timeSchema,
-} from './model.ts';
-import type { Query } from './model.ts';
-import { sum } from './numbers.ts';
-import { countPoints, findMissing, getToday, lastDayOf } from './periods.ts';
-import { findPendingDay, noDataError } from './publication.ts';
-import { requestIndicators } from './request.ts';
+} from '../model.ts';
+import type { Query } from '../model.ts';
+import { sum } from '../numbers.ts';
+import { countPoints, findMissing, getToday, lastDayOf } from '../periods.ts';
+import { findPendingDay, noDataError } from '../publication.ts';
+import { requestIndicators } from '../request.ts';
 
 /**
  * Way of generating electricity.
@@ -192,8 +192,6 @@ type TechnologyDetails = Readonly<{
   renewable: boolean;
 }>;
 
-// The class is here because the one of REData is wrong for the communities: it labels their
-// non-renewable waste as renewable.
 const technologyDetails: Readonly<Record<Technology, TechnologyDetails>> = {
   hydro: { id: '10288', communityId: '10330', renewable: true },
   wind: { id: '10291', communityId: '10333', renewable: true },
@@ -260,19 +258,18 @@ const requestPoints = async (query: Query): Promise<readonly GenerationPoint[]> 
   const pointsOf = (code: string | undefined) =>
     indicators.find(({ id }) => id === code)?.points ?? [];
 
-  const series = technologySchema.options.map((technology) => ({
+  const possiblyLateSeries = technologySchema.options.map((technology) => ({
     technology,
     values: new Map(
       pointsOf(technologyDetails[technology][codeKey]).map(({ day, value }) => [day, value]),
     ),
   }));
 
-  // The total sets the points, because the technologies can arrive days later.
   return pointsOf(totalId).map(({ day, time, value }) => ({
     day,
     time,
     total: value,
-    parts: series.flatMap(({ technology, values }) => {
+    parts: possiblyLateSeries.flatMap(({ technology, values }) => {
       const part = values.get(day);
 
       return part === undefined ? [] : [{ technology, value: part }];
@@ -306,8 +303,7 @@ const addUp = (points: readonly GenerationPoint[]) => {
   };
 };
 
-// A year by day with its technologies would take about 70,000 tokens of the LLM.
-const maxDetailedPoints = 31;
+const maxDetailedPointsToSaveTokens = 31;
 
 /**
  * Gets the electricity generated in a region over a period, by technology.
@@ -318,21 +314,20 @@ const maxDetailedPoints = 31;
  */
 export const getGeneration = async (query: GenerationQuery): Promise<Generation> => {
   const { period, granularity } = query;
-  // Read before the requests, because a point that was in progress then is not complete.
-  const today = getToday();
+  const dayOfRequest = getToday();
 
-  checkQuery(query, today, dataSeries);
+  checkQuery(query, dayOfRequest, dataSeries);
 
   const [points, pendingDay] = await Promise.all([
     requestPoints(query),
-    findPendingDay(query, today, requestPoints),
+    findPendingDay(query, dayOfRequest, requestPoints),
   ]);
 
   if (points.length === 0) {
     throw noDataError(query, 'generation');
   }
 
-  const isDetailed = countPoints(period, granularity) <= maxDetailedPoints;
+  const isDetailed = countPoints(period, granularity) <= maxDetailedPointsToSaveTokens;
 
   return {
     ...query,
