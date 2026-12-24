@@ -1,11 +1,17 @@
 import { McpServer } from '@modelcontextprotocol/server';
 
 import packageJson from '../package.json' with { type: 'json' };
+import { registerGetDemand } from './tools/get-demand.ts';
 
 /**
- * Creates the REData MCP server.
+ * Creates the REData MCP server, with all its tools.
  *
  * @returns The MCP server.
  */
-export const createServer = () =>
-  new McpServer({ name: packageJson.name, version: packageJson.version });
+export const createServer = () => {
+  const server = new McpServer({ name: packageJson.name, version: packageJson.version });
+
+  registerGetDemand(server);
+
+  return server;
+};
