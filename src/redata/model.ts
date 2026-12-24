@@ -93,6 +93,22 @@ export const granularitySchema = z.enum(['day', 'month', 'year']).describe('Size
 export type Granularity = z.infer<typeof granularitySchema>;
 
 /**
+ * Start of a point, in ISO 8601 with the Madrid offset.
+ */
+export const timeSchema = z.iso
+  .datetime({ offset: true })
+  .describe('Start of the point, in ISO 8601 with the Madrid offset.');
+
+/**
+ * Parts of a period with no data, in order.
+ */
+export const missingSchema = z
+  .array(periodSchema)
+  .describe(
+    'Parts of the period with no data, such as future dates or months not published yet. Empty when nothing is missing.',
+  );
+
+/**
  * What every area of the gateway is asked for.
  */
 export type Query = Readonly<{

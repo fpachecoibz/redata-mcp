@@ -99,7 +99,7 @@ export const countPoints = (period: Period, granularity: Granularity) => {
 /**
  * Point of a series.
  */
-type Point = Readonly<{
+export type Point = Readonly<{
   /**
    * First day of the point, as YYYY-MM-DD.
    */

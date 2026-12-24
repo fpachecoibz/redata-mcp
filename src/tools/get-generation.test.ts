@@ -1,0 +1,607 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from 'bun:test';
+
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import type { CallToolResult } from '@modelcontextprotocol/client';
+
+import { createServer } from '../server.ts';
+
+// REData body with several indicators, each one from its values by `datetime`.
+const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, number>>>>) => ({
+  included: Object.entries(indicators).map(([id, values]) => ({
+    id,
+    attributes: {
+      values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
+    },
+  })),
+});
+
+// Answers one request with each body, in order.
+const respondWith = (...bodies: readonly unknown[]) => {
+  const fetch = spyOn(globalThis, 'fetch');
+
+  for (const body of bodies) {
+    fetch.mockResolvedValueOnce(Response.json(body));
+  }
+
+  return fetch;
+};
+
+const textOf = ({ content }: CallToolResult) =>
+  content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
+
+describe('get_generation', () => {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+
+  const getGeneration = async (args: Readonly<Record<string, unknown>>) =>
+    client.callTool({ name: 'get_generation', arguments: args });
+
+  const findTool = async () => {
+    const { tools } = await client.listTools();
+
+    return tools.find(({ name }) => name === 'get_generation');
+  };
+
+  beforeEach(async () => {
+    setSystemTime(new Date('2026-12-23T12:00:00+01:00'));
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await createServer().connect(serverTransport);
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+    mock.restore();
+    setSystemTime();
+  });
+
+  test('returns the generation of Spain by month, with its technologies and its renewable part', async () => {
+    respondWith(
+      bodyWith({
+        '10288': {
+          '2026-10-01T00:00:00.000+02:00': 1657216.412,
+          '2026-11-01T00:00:00.000+01:00': 2238289.282,
+        },
+        '10291': {
+          '2026-10-01T00:00:00.000+02:00': 4010482.282,
+          '2026-11-01T00:00:00.000+01:00': 6772233.936,
+        },
+        '1446': {
+          '2026-10-01T00:00:00.000+02:00': 5000000.5,
+          '2026-11-01T00:00:00.000+01:00': 4257151.413,
+        },
+        '10296': {
+          '2026-10-01T00:00:00.000+02:00': 10667699.194,
+          '2026-11-01T00:00:00.000+01:00': 13267674.631,
+        },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2026-10-01', end: '2026-11-30' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toEqual({
+      region: 'spain',
+      period: { start: '2026-10-01', end: '2026-11-30' },
+      granularity: 'month',
+      unit: 'MWh',
+      total: 23935373.825,
+      renewable: 14678221.912,
+      renewablePercentage: 61.3,
+      technologies: { hydro: 3895505.694, wind: 10782716.218, nuclear: 9257151.913 },
+      points: [
+        {
+          time: '2026-10-01T00:00:00+02:00',
+          total: 10667699.194,
+          renewable: 5667698.694,
+          renewablePercentage: 53.1,
+          technologies: { hydro: 1657216.412, wind: 4010482.282, nuclear: 5000000.5 },
+        },
+        {
+          time: '2026-11-01T00:00:00+01:00',
+          total: 13267674.631,
+          renewable: 9010523.218,
+          renewablePercentage: 67.9,
+          technologies: { hydro: 2238289.282, wind: 6772233.936, nuclear: 4257151.413 },
+        },
+      ],
+      missing: [],
+    });
+  });
+
+  test('gives the same answer as text', async () => {
+    respondWith(
+      bodyWith({
+        '10291': { '2026-11-01T00:00:00.000+01:00': 6772233.936 },
+        '10296': { '2026-11-01T00:00:00.000+01:00': 13267674.631 },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2026-11-01', end: '2026-11-30' },
+      granularity: 'month',
+    });
+
+    expect(JSON.parse(textOf(result))).toEqual({
+      region: 'spain',
+      period: { start: '2026-11-01', end: '2026-11-30' },
+      granularity: 'month',
+      unit: 'MWh',
+      total: 13267674.631,
+      renewable: 6772233.936,
+      renewablePercentage: 51,
+      technologies: { wind: 6772233.936 },
+      points: [
+        {
+          time: '2026-11-01T00:00:00+01:00',
+          total: 13267674.631,
+          renewable: 6772233.936,
+          renewablePercentage: 51,
+          technologies: { wind: 6772233.936 },
+        },
+      ],
+      missing: [],
+    });
+  });
+
+  test('tells the LLM when to use it and how to fill it in', async () => {
+    expect(await findTool()).toMatchObject({
+      description:
+        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. It does not cover hourly generation, CO2 emissions, records or installed capacity.',
+      inputSchema: {
+        required: ['period', 'granularity'],
+        properties: {
+          region: {
+            default: 'spain',
+            description:
+              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
+          },
+          period: {
+            description:
+              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years.',
+            required: ['start', 'end'],
+          },
+          granularity: {
+            enum: ['day', 'month', 'year'],
+            description: 'Size of each point: "day", "month" or "year".',
+          },
+        },
+      },
+    });
+  });
+
+  test('is read-only and depends on an outside service', async () => {
+    const tool = await findTool();
+
+    expect(tool?.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+  });
+
+  test('describes every field of the answer', async () => {
+    const tool = await findTool();
+
+    expect(tool?.outputSchema).toMatchObject({
+      properties: {
+        region: { description: 'Part of Spain.' },
+        period: { description: 'Range of days, in Madrid time.' },
+        granularity: { description: 'Size of each point.' },
+        unit: { description: 'Unit of "total", "renewable" and "technologies".' },
+        total: {
+          description:
+            'Electricity generated in all the points together. It does not include what is in "missing".',
+        },
+        renewable: {
+          description:
+            'Part of "total" that is renewable: hydro, wind, solar_photovoltaic, solar_thermal, hydro_wind, biofuels, other_renewables and renewable_waste.',
+        },
+        renewablePercentage: {
+          description: 'Share of "total" that is renewable, from 0 to 100.',
+        },
+        technologies: {
+          description:
+            'Electricity generated by each technology in all the points together. "hydro" leaves out pumped storage, "hydro_wind" is the plant on El Hierro and "biofuels" are biogas and biomass. A technology that is not listed generated nothing, or its data has not arrived yet: the smallest ones can take a few weeks.',
+        },
+        points: {
+          description: 'Generation over time, in order.',
+          items: {
+            properties: {
+              time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
+              total: { description: 'Electricity generated in the point.' },
+              renewable: { description: 'Part of the total of the point that is renewable.' },
+              renewablePercentage: {
+                description: 'Share of the total of the point that is renewable, from 0 to 100.',
+              },
+              technologies: {
+                description:
+                  'Electricity generated by each technology in the point. Present when the period has 31 points or fewer.',
+              },
+              partial: {
+                description:
+                  'Present when the point does not have all its data yet, such as the current month. Its figures, and those of the whole period, will grow.',
+              },
+            },
+          },
+        },
+        missing: {
+          description:
+            'Parts of the period with no data, such as future dates or months not published yet. Empty when nothing is missing.',
+        },
+      },
+    });
+  });
+
+  test('leaves out of a point the technology with no data, and adds up the points that have it', async () => {
+    respondWith(
+      bodyWith({
+        '10291': {
+          '2026-12-09T00:00:00.000+01:00': 4000.5,
+          '2026-12-10T00:00:00.000+01:00': 5000.25,
+          '2026-12-11T00:00:00.000+01:00': 6000.5,
+        },
+        '1455': {
+          '2026-12-09T00:00:00.000+01:00': 35.25,
+          '2026-12-10T00:00:00.000+01:00': 40.5,
+        },
+        '10296': {
+          '2026-12-09T00:00:00.000+01:00': 4035.75,
+          '2026-12-10T00:00:00.000+01:00': 5040.75,
+          '2026-12-11T00:00:00.000+01:00': 6000.5,
+        },
+      }),
+    );
+
+    const result = await getGeneration({
+      region: 'canary_islands',
+      period: { start: '2026-12-09', end: '2026-12-11' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      technologies: { wind: 15001.25, hydro_wind: 75.75 },
+      points: [
+        { technologies: { wind: 4000.5, hydro_wind: 35.25 } },
+        { technologies: { wind: 5000.25, hydro_wind: 40.5 } },
+        { technologies: { wind: 6000.5 } },
+      ],
+    });
+    expect(result.structuredContent).not.toHaveProperty('points[2].technologies.hydro_wind');
+  });
+
+  test('keeps the zeros and the negative values', async () => {
+    respondWith(
+      bodyWith({
+        '1446': { '2012-03-01T00:00:00.000+01:00': 150000.25 },
+        '10289': { '2012-03-01T00:00:00.000+01:00': 0 },
+        '10290': { '2012-03-01T00:00:00.000+01:00': -41.79 },
+        '10296': { '2012-03-01T00:00:00.000+01:00': 149958.46 },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2012-03-01', end: '2012-03-01' },
+      granularity: 'day',
+    });
+
+    const technologies = { nuclear: 150000.25, coal: 0, fuel_and_gas: -41.79 };
+
+    expect(result.structuredContent).toHaveProperty('technologies', technologies);
+    expect(result.structuredContent).toHaveProperty('points[0].technologies', technologies);
+  });
+
+  test('gives a renewable percentage of 0 when nothing was generated', async () => {
+    respondWith(bodyWith({ '10296': { '2026-12-23T00:00:00.000+01:00': 0 } }));
+
+    const result = await getGeneration({
+      region: 'ceuta',
+      period: { start: '2026-12-23', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    const figures = { total: 0, renewable: 0, renewablePercentage: 0 };
+
+    expect(result.structuredContent).toMatchObject({ ...figures, points: [figures] });
+  });
+
+  test('rounds the figures to three decimals', async () => {
+    respondWith(
+      bodyWith({
+        '10291': { '2025-01-01T00:00:00.000+01:00': 100000000.1230004 },
+        '10295': { '2025-01-01T00:00:00.000+01:00': 54270.3992 },
+        '1446': { '2025-01-01T00:00:00.000+01:00': 157307590.6638003 },
+        '10296': { '2025-01-01T00:00:00.000+01:00': 257361861.1860007 },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2025-01-01', end: '2025-12-31' },
+      granularity: 'year',
+    });
+
+    const figures = {
+      total: 257361861.186,
+      renewable: 100054270.522,
+      technologies: { wind: 100000000.123, renewable_waste: 54270.399, nuclear: 157307590.664 },
+    };
+
+    expect(result.structuredContent).toMatchObject({ ...figures, points: [figures] });
+  });
+
+  test('gives the technologies of each point in a period of 31 points', async () => {
+    respondWith(
+      bodyWith({
+        '10291': { '2024-03-01T00:00:00.000+01:00': 200000.5 },
+        '10296': { '2024-03-01T00:00:00.000+01:00': 700000.5 },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2024-03-01', end: '2024-03-31' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      technologies: { wind: 200000.5 },
+      points: [{ technologies: { wind: 200000.5 } }],
+    });
+  });
+
+  test('gives only the technologies of the whole period in one of 32 points', async () => {
+    respondWith(
+      bodyWith({
+        '10291': { '2024-03-01T00:00:00.000+01:00': 200000.5 },
+        '10296': { '2024-03-01T00:00:00.000+01:00': 700000.5 },
+      }),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2024-03-01', end: '2024-04-01' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({ technologies: { wind: 200000.5 } });
+    expect(result.structuredContent).toHaveProperty('points', [
+      {
+        time: '2024-03-01T00:00:00+01:00',
+        total: 700000.5,
+        renewable: 200000.5,
+        renewablePercentage: 28.6,
+      },
+    ]);
+  });
+
+  test.each([
+    ['day', '2026-12-22', '2026-12-23'],
+    ['month', '2026-11-01', '2026-12-01'],
+    ['year', '2025-01-01', '2026-01-01'],
+  ])(
+    'marks the current %s as partial, and not the finished one',
+    async (granularity, finished, current) => {
+      respondWith(
+        bodyWith({
+          '10296': {
+            [`${finished}T00:00:00.000+01:00`]: 700000.5,
+            [`${current}T00:00:00.000+01:00`]: 300000.5,
+          },
+        }),
+      );
+
+      const result = await getGeneration({
+        period: { start: finished, end: '2026-12-23' },
+        granularity,
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        points: [
+          { time: `${finished}T00:00:00+01:00` },
+          { time: `${current}T00:00:00+01:00`, partial: true },
+        ],
+      });
+      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+    },
+  );
+
+  test('does not mark as partial a finished day whose smallest technologies are late', async () => {
+    respondWith(
+      bodyWith({
+        '1455': { '2026-12-10T00:00:00.000+01:00': 35.25 },
+        '10296': {
+          '2026-12-10T00:00:00.000+01:00': 4035.75,
+          '2026-12-11T00:00:00.000+01:00': 6000.5,
+        },
+      }),
+    );
+
+    const result = await getGeneration({
+      region: 'canary_islands',
+      period: { start: '2026-12-10', end: '2026-12-11' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toHaveProperty('points[1].total', 6000.5);
+    expect(result.structuredContent).not.toHaveProperty('points[1].partial');
+  });
+
+  test('lists the months not published yet as one missing period', async () => {
+    respondWith(
+      bodyWith({
+        '1707': {
+          '2026-07-01T00:00:00.000+02:00': 40000.5,
+          '2026-08-01T00:00:00.000+02:00': 38000.25,
+        },
+        '10338': {
+          '2026-07-01T00:00:00.000+02:00': 120000.5,
+          '2026-08-01T00:00:00.000+02:00': 110000.25,
+        },
+      }),
+    );
+
+    const result = await getGeneration({
+      region: 'madrid',
+      period: { start: '2026-07-01', end: '2026-12-31' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: 230000.75,
+      technologies: { solar_photovoltaic: 78000.75 },
+      missing: [{ start: '2026-09-01', end: '2026-12-31' }],
+    });
+  });
+
+  // REData publishes the communities months late, and a year that is over adds up only the months
+  // already published.
+  describe('for the last year of a community', () => {
+    const years = bodyWith({
+      '10338': {
+        '2024-01-01T00:00:00.000+01:00': 1500000.5,
+        '2025-01-01T00:00:00.000+01:00': 1300000.5,
+      },
+    });
+
+    const months = {
+      '2025-01-01T00:00:00.000+01:00': 110000.5,
+      '2025-02-01T00:00:00.000+01:00': 120000.5,
+      '2025-03-01T00:00:00.000+01:00': 130000.5,
+      '2025-04-01T00:00:00.000+02:00': 110000.5,
+      '2025-05-01T00:00:00.000+02:00': 120000.5,
+      '2025-06-01T00:00:00.000+02:00': 130000.5,
+      '2025-07-01T00:00:00.000+02:00': 110000.5,
+      '2025-08-01T00:00:00.000+02:00': 120000.5,
+      '2025-09-01T00:00:00.000+02:00': 130000.5,
+      '2025-10-01T00:00:00.000+02:00': 110000.5,
+      '2025-11-01T00:00:00.000+01:00': 110000.5,
+    };
+
+    const query = {
+      region: 'madrid',
+      period: { start: '2024-01-01', end: '2025-12-31' },
+      granularity: 'year',
+    };
+
+    beforeEach(() => {
+      setSystemTime(new Date('2026-02-10T12:00:00+01:00'));
+    });
+
+    test('marks it as partial when it has months not published yet', async () => {
+      respondWith(years, bodyWith({ '10338': months }));
+
+      const result = await getGeneration(query);
+
+      expect(result.structuredContent).toHaveProperty('points[1].partial', true);
+      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+    });
+
+    test('does not mark it when its 12 months are published', async () => {
+      respondWith(
+        years,
+        bodyWith({ '10338': { ...months, '2025-12-01T00:00:00.000+01:00': 120000.5 } }),
+      );
+
+      const result = await getGeneration(query);
+
+      expect(result.structuredContent).toHaveProperty('points[1].total', 1300000.5);
+      expect(result.structuredContent).not.toHaveProperty('points[1].partial');
+    });
+  });
+
+  test.each([
+    ['month', { start: '2013-01-01', end: '2013-01-31' }],
+    ['year', { start: '2011-01-01', end: '2011-12-31' }],
+  ])('accepts a community by %s from its first day of data', async (granularity, period) => {
+    respondWith(bodyWith({ '10338': { [`${period.start}T00:00:00.000+01:00`]: 120000.5 } }));
+
+    const result = await getGeneration({ region: 'madrid', granularity, period });
+
+    expect(result.structuredContent).toMatchObject({ total: 120000.5 });
+  });
+
+  describe('without calling REData', () => {
+    test.each([
+      ['madrid', 'month', { start: '2012-12-01', end: '2013-03-31' }, '2013-01-01'],
+      ['madrid', 'year', { start: '2010-01-01', end: '2011-12-31' }, '2011-01-01'],
+      ['canary_islands', 'month', { start: '2005-12-01', end: '2006-03-31' }, '2006-01-01'],
+    ])('rejects %s by %s before its first data', async (region, granularity, period, firstDay) => {
+      const result = await getGeneration({ region, granularity, period });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `Generation for "${region}" with granularity "${granularity}" starts on ${firstDay}. Use that date or a later one as "start".`,
+      );
+    });
+
+    test('rejects a community by day, and says which regions have daily data', async () => {
+      const result = await getGeneration({
+        region: 'catalonia',
+        period: { start: '2024-03-01', end: '2024-03-07' },
+        granularity: 'day',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no daily data for autonomous communities such as "catalonia". Use granularity "month" or "year", or one of these regions: spain, mainland, canary_islands, balearic_islands, ceuta, melilla.',
+      );
+    });
+
+    test('rejects a period that cuts a month, with the whole months', async () => {
+      const result = await getGeneration({
+        period: { start: '2024-01-15', end: '2024-03-31' },
+        granularity: 'month',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period cuts a month. With granularity "month" it must cover whole months: use 2024-01-01 to 2024-03-31, or granularity "day" for the exact days.',
+      );
+    });
+
+    test('rejects a period over the limit', async () => {
+      const result = await getGeneration({
+        period: { start: '2024-01-01', end: '2025-01-01' },
+        granularity: 'day',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period has 367 days, and the limit with granularity "day" is 366. Use a shorter period, or split it into several calls.',
+      );
+    });
+  });
+
+  test.each([
+    [
+      'says that there is no data for Spain',
+      { period: { start: '2027-01-01', end: '2027-01-31' } },
+      'There is no generation data for "spain" from 2027-01-01 to 2027-01-31. Use earlier dates.',
+    ],
+    [
+      'warns that communities are published late when there is no data for one',
+      { region: 'madrid', period: { start: '2026-10-01', end: '2026-11-30' } },
+      'There is no generation data for "madrid" from 2026-10-01 to 2026-11-30. It may not be published yet: autonomous communities are published a few months late. Use earlier dates.',
+    ],
+  ])('%s', async (_behavior, args, message) => {
+    spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json(
+        {
+          errors: [{ status: '502', description: 'No hay datos para los filtros seleccionados.' }],
+        },
+        { status: 502 },
+      ),
+    );
+
+    const result = await getGeneration({ ...args, granularity: 'month' });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(message);
+  });
+});
