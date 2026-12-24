@@ -3,7 +3,7 @@ import type { Period } from './period.schema.ts';
 import type { Region } from './region.schema.ts';
 
 /**
- * What every area of the gateway is asked for.
+ * What the areas that answer about a region are asked for.
  */
 export type Query = Readonly<{
   /**

@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+
+import { getCurrentHour, listHours } from './hours.ts';
+
+describe('listHours', () => {
+  test.each([
+    ['24 hours in winter', '2026-12-24', '+01:00', '+01:00', 24],
+    ['24 hours in summer', '2026-07-15', '+02:00', '+02:00', 24],
+    ['23 hours when the clock goes forward', '2026-03-29', '+01:00', '+02:00', 23],
+    ['25 hours when the clock goes back', '2025-10-26', '+02:00', '+01:00', 25],
+  ] as const)('gives %s', (_case, day, firstOffset, lastOffset, count) => {
+    const hours = listHours({ start: day, end: day });
+
+    expect(hours).toHaveLength(count);
+    expect(hours.at(0)).toBe(`${day}T00:00:00${firstOffset}`);
+    expect(hours.at(-1)).toBe(`${day}T23:00:00${lastOffset}`);
+  });
+
+  test('skips 02:00 when the clock goes forward', () => {
+    const hours = listHours({ start: '2026-03-29', end: '2026-03-29' });
+
+    expect(hours.slice(0, 4)).toEqual([
+      '2026-03-29T00:00:00+01:00',
+      '2026-03-29T01:00:00+01:00',
+      '2026-03-29T03:00:00+02:00',
+      '2026-03-29T04:00:00+02:00',
+    ]);
+  });
+
+  test('gives 02:00 twice, with different offsets, when the clock goes back', () => {
+    const hours = listHours({ start: '2025-10-26', end: '2025-10-26' });
+
+    expect(hours.slice(0, 5)).toEqual([
+      '2025-10-26T00:00:00+02:00',
+      '2025-10-26T01:00:00+02:00',
+      '2025-10-26T02:00:00+02:00',
+      '2025-10-26T02:00:00+01:00',
+      '2025-10-26T03:00:00+01:00',
+    ]);
+  });
+
+  test('goes from the first day to the last, both included', () => {
+    const hours = listHours({ start: '2025-12-31', end: '2026-01-01' });
+
+    expect(hours).toHaveLength(48);
+    expect(hours.slice(23, 25)).toEqual(['2025-12-31T23:00:00+01:00', '2026-01-01T00:00:00+01:00']);
+  });
+});
+
+describe('getCurrentHour', () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  test.each([
+    ['in winter', '2026-12-24T16:30:00Z', '2026-12-24T17:00:00+01:00'],
+    ['in summer', '2026-07-15T15:59:59Z', '2026-07-15T17:00:00+02:00'],
+    [
+      'at midnight, still the day before in UTC',
+      '2026-12-23T23:10:00Z',
+      '2026-12-24T00:00:00+01:00',
+    ],
+    ['in the first 02:00 of October', '2025-10-26T00:30:00Z', '2025-10-26T02:00:00+02:00'],
+    ['in the second 02:00 of October', '2025-10-26T01:30:00Z', '2025-10-26T02:00:00+01:00'],
+  ])('gives the hour of Madrid %s', (_case, now, hour) => {
+    setSystemTime(new Date(now));
+
+    expect(getCurrentHour()).toBe(hour);
+  });
+});

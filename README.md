@@ -4,18 +4,19 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and generation.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, generation and prices.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Tools
 
-| Tool             | Answers                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------------- |
-| `get_demand`     | How much electricity was consumed                                                                  |
-| `get_generation` | How much electricity was generated, how much was renewable, and how much came from each technology |
+| Tool             | Answers                                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `get_demand`     | How much electricity was consumed                                                                                |
+| `get_generation` | How much electricity was generated, how much was renewable, and how much came from each technology               |
+| `get_prices`     | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow or on past days |
 
-Both cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only.
+`get_demand` and `get_generation` cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only. `get_prices` covers the mainland, by hour or day, up to tomorrow once its prices are published.
 
 ## Installation
 

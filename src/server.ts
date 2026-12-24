@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import packageJson from '../package.json' with { type: 'json' };
 import { registerGetDemand } from './tools/demand/get-demand.ts';
 import { registerGetGeneration } from './tools/generation/get-generation.ts';
+import { registerGetPrices } from './tools/prices/get-prices.ts';
 
 /**
  * Creates the REData MCP server, with all its tools.
@@ -14,6 +15,7 @@ export const createServer = () => {
 
   registerGetDemand(server);
   registerGetGeneration(server);
+  registerGetPrices(server);
 
   return server;
 };

@@ -1,7 +1,8 @@
 import { bodySchema } from './body.schema.ts';
 import { errorSchema } from './error.schema.ts';
+import type { Granularity } from './granularity.schema.ts';
 import type { Period } from './period.schema.ts';
-import type { Query } from './query.ts';
+import type { Region } from './region.schema.ts';
 import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
 
 const noDataCause = 'No hay datos';
@@ -83,6 +84,26 @@ const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Pe
   points.filter(({ day }) => day >= start && day <= end);
 
 /**
+ * What a widget is asked for.
+ */
+type WidgetQuery = Readonly<{
+  /**
+   * Part of Spain the data is about, absent for the widgets that have only one.
+   */
+  region?: Region;
+
+  /**
+   * Range of days the data covers.
+   */
+  period: Period;
+
+  /**
+   * Size of each point.
+   */
+  granularity: Granularity | 'hour';
+}>;
+
+/**
  * Requests a widget to REData.
  *
  * @param widget - Path of the widget: its category and its name.
@@ -91,10 +112,10 @@ const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Pe
  */
 export const requestIndicators = async (
   widget: string,
-  query: Query,
+  query: WidgetQuery,
 ): Promise<readonly Indicator[]> => {
   const { region, period, granularity } = query;
-  const scope = scopesDecidedByUncheckedGeoIds[region];
+  const scope = region && scopesDecidedByUncheckedGeoIds[region];
 
   const url = new URL(`https://apidatos.ree.es/es/datos/${widget}`);
 
