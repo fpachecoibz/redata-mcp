@@ -1,4 +1,4 @@
-import type { Region } from './model.ts';
+import type { Region } from './region.schema.ts';
 
 /**
  * Geographic scope of a request, as REData names it.

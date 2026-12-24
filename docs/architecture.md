@@ -26,18 +26,22 @@ src/
 │   │   ├── get-demand.ts
 │   │   └── get-demand.test.ts
 │   ├── generation/
-│   └── query.ts
+│   └── shared/
+│       └── query.schema.ts
 └── redata/
     ├── demand/
+    │   ├── demand.schema.ts
     │   ├── demand.ts
     │   └── demand.test.ts
     ├── generation/
-    ├── index.ts
-    └── request.ts
+    ├── shared/
+    │   ├── region.schema.ts
+    │   └── request.ts
+    └── index.ts
 ```
 
-- **A folder is an area.** It holds everything that only that area uses, in as many files as it needs.
-- **A file next to the folders is shared** by several areas. Code moves there when a second area needs it, so areas do not import each other.
+- **A folder is an area**, except `shared/`. It holds everything that only that area uses, in as many files as it needs.
+- **`shared/` holds what several areas of its layer use.** Code moves there when a second area needs it. Areas import from `shared/`, never from each other, and `shared/` imports from no area.
 - **Names come from the domain model**, not from the REData category that holds the data: `exchanges`, not `intercambios`.
 
 ## Domain model
@@ -100,7 +104,7 @@ Translating a code takes its context. `wind` is `10291`, but `10333` for an auto
 
 ## Tools
 
-Each tool has its own file, in the folder of its area. The file exports a function that registers the tool on the server it receives, and holds the name and the description of the tool, its input and output schemas, built from those of the domain model, and the calls to the gateway.
+Each tool has its own file, in the folder of its area. The file exports a function that registers the tool on the server it receives, with its name, its description, its input and output schemas, built from those of the domain model, and the calls to the gateway.
 
 ## Room to move
 

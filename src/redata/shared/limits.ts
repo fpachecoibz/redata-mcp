@@ -1,6 +1,9 @@
-import { isCommunity, widerRegions } from './model.ts';
-import type { Community, Granularity, Query, Region } from './model.ts';
+import type { Community } from './community.schema.ts';
+import type { Granularity } from './granularity.schema.ts';
 import { countPoints, firstDayOf, lastDayOf } from './periods.ts';
+import type { Query } from './query.ts';
+import type { Region } from './region.schema.ts';
+import { isCommunity, widerRegions } from './regions.ts';
 
 /**
  * What sets the data of an area apart when a query is checked.

@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 
 import { demandSchema, getDemand } from '../../redata/index.ts';
-import { querySchema } from '../query.ts';
+import { querySchema } from '../shared/query.schema.ts';
 
 /**
  * Registers the tool that answers how much electricity was consumed.

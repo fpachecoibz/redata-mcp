@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { granularitySchema, periodSchema, regionSchema } from '../redata/index.ts';
+import { granularitySchema, periodSchema, regionSchema } from '../../redata/index.ts';
 
 /**
  * Input of the tools that answer about a region over a period.
