@@ -119,7 +119,7 @@ describe('get_demand', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity was consumed in Spain, or in one part of it, over a period: the total, and its evolution by day, month or year. Use it for questions about electricity demand or consumption, including the current month or year so far. To compare regions, call it once for each. For how much was generated and with which technologies, use get_generation. It does not cover hourly demand, demand peaks or the demand at this moment.',
+        'How much electricity was consumed in Spain, or in one part of it, over a period: the total, and its evolution by day, month or year. Use it for questions about electricity demand or consumption, including the current month or year so far. To compare regions, call it once for each. For how much was generated and with which technologies, use get_generation. For the electricity imported from or exported to other countries, use get_exchanges. It does not cover hourly demand, demand peaks or the demand at this moment.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {

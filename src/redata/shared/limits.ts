@@ -1,9 +1,94 @@
 import type { Community } from './community.schema.ts';
 import type { Granularity } from './granularity.schema.ts';
+import type { Period } from './period.schema.ts';
 import { countPoints, firstDayOf, lastDayOf } from './periods.ts';
 import type { Query } from './query.ts';
 import type { Region } from './region.schema.ts';
 import { isCommunity, widerRegions } from './regions.ts';
+
+/**
+ * Data that a period is checked against.
+ */
+type PeriodData = Readonly<{
+  /**
+   * Name of the data, to start a sentence with.
+   */
+  name: string;
+
+  /**
+   * First day with data, as YYYY-MM-DD.
+   */
+  firstDay: string;
+
+  /**
+   * Whether the data exists by day.
+   */
+  isDaily: boolean;
+}>;
+
+const checkWholePointsToAvoidSilentCuts = (
+  period: Period,
+  granularity: Granularity,
+  today: string,
+  { isDaily }: PeriodData,
+) => {
+  const start = firstDayOf(period.start, granularity);
+  const end = lastDayOf(period.end, granularity);
+  const endLeavesDataOut = period.end !== end && period.end < today;
+
+  if (period.start !== start || endLeavesDataOut) {
+    const alternative = isDaily ? ', or granularity "day" for the exact days' : '';
+
+    throw new Error(
+      `The period cuts a ${granularity}. With granularity "${granularity}" it must cover whole ${granularity}s: use ${start} to ${end}${alternative}.`,
+    );
+  }
+};
+
+const checkStartToAvoidFalseOutage = (
+  { start }: Period,
+  granularity: Granularity,
+  { name, firstDay }: PeriodData,
+) => {
+  if (start < firstDay) {
+    throw new Error(
+      `${name} with granularity "${granularity}" starts on ${firstDay}. Use that date or a later one as "start".`,
+    );
+  }
+};
+
+const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, month: 24, year: 5 };
+
+const checkLength = (period: Period, granularity: Granularity) => {
+  const points = countPoints(period, granularity);
+  const limit = maxPoints[granularity];
+
+  if (points > limit) {
+    throw new Error(
+      `The period has ${points} ${granularity}s, and the limit with granularity "${granularity}" is ${limit}. Use a shorter period, or split it into several calls.`,
+    );
+  }
+};
+
+/**
+ * Checks that REData can answer about a period with one request.
+ *
+ * @param period - Range of days to check.
+ * @param granularity - Size of each point.
+ * @param today - Current day.
+ * @param data - Data asked for.
+ * @throws {Error} If the period cuts a point, starts before the data or is too long.
+ */
+export const checkPeriod = (
+  period: Period,
+  granularity: Granularity,
+  today: string,
+  data: PeriodData,
+) => {
+  checkWholePointsToAvoidSilentCuts(period, granularity, today, data);
+  checkStartToAvoidFalseOutage(period, granularity, data);
+  checkLength(period, granularity);
+};
 
 /**
  * What sets the data of an area apart when a query is checked.
@@ -28,23 +113,6 @@ const checkRegion = ({ region, granularity }: Query) => {
   }
 };
 
-const checkWholePointsToAvoidSilentCuts = (
-  { region, period, granularity }: Query,
-  today: string,
-) => {
-  const start = firstDayOf(period.start, granularity);
-  const end = lastDayOf(period.end, granularity);
-  const endLeavesDataOut = period.end !== end && period.end < today;
-
-  if (period.start !== start || endLeavesDataOut) {
-    const alternative = isCommunity(region) ? '' : ', or granularity "day" for the exact days';
-
-    throw new Error(
-      `The period cuts a ${granularity}. With granularity "${granularity}" it must cover whole ${granularity}s: use ${start} to ${end}${alternative}.`,
-    );
-  }
-};
-
 const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>, string>> = {
   spain: '2007-01-01',
   mainland: '1990-01-01',
@@ -62,30 +130,6 @@ const findFirstDay = ({ region, granularity }: Query, { communityStart }: Series
   return isCommunity(region) ? communityStart[granularity] : firstDayByMonthAndYear[region];
 };
 
-const checkStartToAvoidFalseOutage = (query: Query, series: Series) => {
-  const { region, period, granularity } = query;
-  const firstDay = findFirstDay(query, series);
-
-  if (period.start < firstDay) {
-    throw new Error(
-      `${series.name} for "${region}" with granularity "${granularity}" starts on ${firstDay}. Use that date or a later one as "start".`,
-    );
-  }
-};
-
-const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, month: 24, year: 5 };
-
-const checkLength = ({ period, granularity }: Query) => {
-  const points = countPoints(period, granularity);
-  const limit = maxPoints[granularity];
-
-  if (points > limit) {
-    throw new Error(
-      `The period has ${points} ${granularity}s, and the limit with granularity "${granularity}" is ${limit}. Use a shorter period, or split it into several calls.`,
-    );
-  }
-};
-
 /**
  * Checks that REData can answer a query with one request.
  *
@@ -96,8 +140,12 @@ const checkLength = ({ period, granularity }: Query) => {
  * is too long.
  */
 export const checkQuery = (query: Query, today: string, series: Series) => {
+  const { region, period, granularity } = query;
+
   checkRegion(query);
-  checkWholePointsToAvoidSilentCuts(query, today);
-  checkStartToAvoidFalseOutage(query, series);
-  checkLength(query);
+  checkPeriod(period, granularity, today, {
+    name: `${series.name} for "${region}"`,
+    firstDay: findFirstDay(query, series),
+    isDaily: !isCommunity(region),
+  });
 };

@@ -70,7 +70,14 @@ export const lastDayOf = (day: string, granularity: Granularity) => {
   return toDay(date);
 };
 
-const addDays = (day: string, days: number) => {
+/**
+ * Gets the day that is a number of days after another.
+ *
+ * @param day - Day to count from.
+ * @param days - Days to add, or to subtract if negative.
+ * @returns The day, as YYYY-MM-DD.
+ */
+export const addDays = (day: string, days: number) => {
   const date = toUtcDate(day);
 
   date.setUTCDate(date.getUTCDate() + days);
