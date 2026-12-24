@@ -15,6 +15,31 @@ MCP client ⇄ src/index.ts → src/server.ts → src/tools/ → src/redata/ →
 
 Imports follow the arrows, in that direction only. Tools do not import each other.
 
+## Areas
+
+An **area** is a part of the electricity system that people ask about, such as demand, generation or exchanges. Each one has a folder in `src/tools/` and another in `src/redata/`, with the same name:
+
+```
+src/
+├── tools/
+│   ├── demand/
+│   │   ├── get-demand.ts
+│   │   └── get-demand.test.ts
+│   ├── generation/
+│   └── query.ts
+└── redata/
+    ├── demand/
+    │   ├── demand.ts
+    │   └── demand.test.ts
+    ├── generation/
+    ├── index.ts
+    └── request.ts
+```
+
+- **A folder is an area.** It holds everything that only that area uses, in as many files as it needs.
+- **A file next to the folders is shared** by several areas. Code moves there when a second area needs it, so areas do not import each other.
+- **Names come from the domain model**, not from the REData category that holds the data: `exchanges`, not `intercambios`.
+
 ## Domain model
 
 The server and the LLM share one model of the Spanish electricity system, in English and designed around what people ask. REData has its own: widgets, numeric codes, Spanish names and presentation data. **Only the gateway knows both, and it translates in both directions.**
@@ -67,7 +92,7 @@ These concepts have the same name and shape wherever they appear:
 
 ## Gateway
 
-`src/redata/index.ts` is the whole interface of the gateway, and the other files in the folder are private to it. It exports the domain model, as Zod schemas and their types, and one function per area of the model, such as `getDemand` or `getExchanges`. Those functions take and return the domain model, and their errors speak its language too.
+`src/redata/index.ts` is the whole interface of the gateway, and everything else in the folder is private to it. It exports the domain model, as Zod schemas and their types, and the functions of each area, such as `getDemand` or `getExchanges`. Those functions take and return the domain model, and their errors speak its language too.
 
 Everything that depends on how REData works stays behind that interface: widgets, codes, date limits, response shapes and error bodies. What every area needs, such as sending a request, is written once.
 
@@ -75,14 +100,12 @@ Translating a code takes its context. `wind` is `10291`, but `10333` for an auto
 
 ## Tools
 
-Each file in `src/tools/` exports a function that registers its tool on the server it receives. It holds the name and the description of the tool, its input and output schemas, built from those of the domain model, and the calls to the gateway.
-
-MCP code that several tools use, such as building the result, has its own file in the same folder.
+Each tool has its own file, in the folder of its area. The file exports a function that registers the tool on the server it receives, and holds the name and the description of the tool, its input and output schemas, built from those of the domain model, and the calls to the gateway.
 
 ## Room to move
 
-Two things hold the design together: imports go in one direction, and REData stays inside the gateway. The rest is open. Split files, add folders, create modules and extend the domain model when the code is better for it. A module earns its place when deleting it would spread its complexity across its callers.
+Three things hold the design together: imports go in one direction, REData stays inside the gateway, and each area stays in its folders. The rest is open. Split files, create modules and extend the domain model when the code is better for it. A module earns its place when deleting it would spread its complexity across its callers.
 
-When something does not fit, take the simplest option that respects those two rules, and carry on.
+When something does not fit, take the simplest option that respects those three rules, and carry on.
 
 The reasons behind the main decisions are in [adrs/](adrs/).

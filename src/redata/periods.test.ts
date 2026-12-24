@@ -16,11 +16,12 @@ describe('lastDayOf', () => {
 });
 
 describe('countPoints', () => {
+  const periodWithDayOf23Hours = { start: '2024-03-30', end: '2024-04-01' };
+
   test.each([
     ['day', { start: '2024-02-28', end: '2024-03-01' }, 3],
     ['day', { start: '2023-02-28', end: '2023-03-01' }, 2],
-    // The clock changes on 31 March, a day of 23 hours.
-    ['day', { start: '2024-03-30', end: '2024-04-01' }, 3],
+    ['day', periodWithDayOf23Hours, 3],
     ['month', { start: '2023-11-01', end: '2024-02-29' }, 4],
     ['month', { start: '2026-12-01', end: '2026-12-23' }, 1],
     ['year', { start: '2022-01-01', end: '2024-12-31' }, 3],

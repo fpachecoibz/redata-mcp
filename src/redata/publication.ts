@@ -20,17 +20,17 @@ export const findPendingDay = async (
   const { region, period, granularity } = query;
   const lastYear = getLastYear(today);
   const coversLastYear = period.start <= lastYear.start && period.end >= lastYear.end;
+  const mayAddUpOnlyPublishedMonths =
+    isCommunity(region) && granularity === 'year' && coversLastYear;
 
-  if (!isCommunity(region) || granularity !== 'year' || !coversLastYear) {
+  if (!mayAddUpOnlyPublishedMonths) {
     return today;
   }
 
-  // Communities are published months late. Until then, REData gives a year that is over with the sum
-  // of its published months, and only the months tell.
-  const months = await requestPoints({ region, period: lastYear, granularity: 'month' });
-  const [pending] = findMissing(lastYear, 'month', months);
+  const publishedMonths = await requestPoints({ region, period: lastYear, granularity: 'month' });
+  const [unpublished] = findMissing(lastYear, 'month', publishedMonths);
 
-  return pending?.start ?? today;
+  return unpublished?.start ?? today;
 };
 
 /**

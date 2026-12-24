@@ -12,7 +12,7 @@ What the linter, the formatter and the compiler do not check.
 - Everything is in English, including tool names, descriptions and error messages.
 - Export only what another module imports.
 - Mark properties that are only read as `readonly`. `Readonly<>` does it for a whole type, but only at the first level.
-- Comment the reason behind code that looks odd, such as the REData quirk it works around.
+- JSDoc is the only kind of comment. Code that needs explaining gets a clearer name or a function of its own.
 
 ## Schemas and types
 

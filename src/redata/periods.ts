@@ -1,11 +1,14 @@
 import type { Granularity, Period } from './model.ts';
 
-// Days are YYYY-MM-DD strings, which sort by date. `Date` reads them as UTC, so the arithmetic is in
-// UTC too, where every day has 24 hours.
-const toDay = (date: Date) => date.toISOString().slice(0, 10);
+const toUtcDate = (day: string) => new Date(day);
 
-// Swedish writes dates as YYYY-MM-DD.
-const madridDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
+const toDay = (utcDate: Date) => utcDate.toISOString().slice(0, 10);
+
+const utcDayInMilliseconds = 86_400_000;
+
+const localeWithIsoDates = 'sv-SE';
+
+const madridDay = new Intl.DateTimeFormat(localeWithIsoDates, { timeZone: 'Europe/Madrid' });
 
 /**
  * Gets the current day in Madrid.
@@ -21,7 +24,7 @@ export const getToday = () => madridDay.format(new Date());
  * @returns The whole year, as a period.
  */
 export const getLastYear = (today: string): Period => {
-  const year = new Date(today).getUTCFullYear() - 1;
+  const year = toUtcDate(today).getUTCFullYear() - 1;
 
   return { start: `${year}-01-01`, end: `${year}-12-31` };
 };
@@ -34,7 +37,7 @@ export const getLastYear = (today: string): Period => {
  * @returns The first day, as YYYY-MM-DD.
  */
 export const firstDayOf = (day: string, granularity: Granularity) => {
-  const date = new Date(day);
+  const date = toUtcDate(day);
 
   if (granularity === 'month') {
     date.setUTCDate(1);
@@ -45,6 +48,8 @@ export const firstDayOf = (day: string, granularity: Granularity) => {
   return toDay(date);
 };
 
+const dayBeforeTheFirst = 0;
+
 /**
  * Gets the last day of the point that a day belongs to.
  *
@@ -53,20 +58,19 @@ export const firstDayOf = (day: string, granularity: Granularity) => {
  * @returns The last day, as YYYY-MM-DD.
  */
 export const lastDayOf = (day: string, granularity: Granularity) => {
-  const date = new Date(day);
+  const date = toUtcDate(day);
 
-  // Day 0 of a month is the last one of the month before.
   if (granularity === 'month') {
-    date.setUTCMonth(date.getUTCMonth() + 1, 0);
+    date.setUTCMonth(date.getUTCMonth() + 1, dayBeforeTheFirst);
   } else if (granularity === 'year') {
-    date.setUTCMonth(12, 0);
+    date.setUTCMonth(12, dayBeforeTheFirst);
   }
 
   return toDay(date);
 };
 
 const addDays = (day: string, days: number) => {
-  const date = new Date(day);
+  const date = toUtcDate(day);
 
   date.setUTCDate(date.getUTCDate() + days);
 
@@ -81,8 +85,8 @@ const addDays = (day: string, days: number) => {
  * @returns The number of points, with those that the period cuts.
  */
 export const countPoints = (period: Period, granularity: Granularity) => {
-  const start = new Date(period.start);
-  const end = new Date(period.end);
+  const start = toUtcDate(period.start);
+  const end = toUtcDate(period.end);
   const years = end.getUTCFullYear() - start.getUTCFullYear();
 
   if (granularity === 'year') {
@@ -93,7 +97,7 @@ export const countPoints = (period: Period, granularity: Granularity) => {
     return years * 12 + end.getUTCMonth() - start.getUTCMonth() + 1;
   }
 
-  return (end.getTime() - start.getTime()) / 86_400_000 + 1;
+  return (end.getTime() - start.getTime()) / utcDayInMilliseconds + 1;
 };
 
 /**

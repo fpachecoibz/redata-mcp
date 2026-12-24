@@ -9,9 +9,8 @@ import {
   test,
 } from 'bun:test';
 
-import { getGeneration } from './index.ts';
+import { getGeneration } from '../index.ts';
 
-// REData body with several indicators, each one from its values by `datetime`.
 const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, number>>>>) => ({
   included: Object.entries(indicators).map(([id, values]) => ({
     id,
@@ -21,7 +20,6 @@ const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, nu
   })),
 });
 
-// Answers the next request, and returns a function that reads the URL of the last one.
 const respondWith = (body: unknown) => {
   const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body));
 

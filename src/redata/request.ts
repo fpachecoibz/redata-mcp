@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-import type { Query } from './model.ts';
-import { scopes } from './scopes.ts';
+import type { Period, Query } from './model.ts';
+import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
 
-// Missing data is absent, never null: both the indicators and the values with no data are left out.
 /**
  * Body of a widget whose indicators are not in groups.
  */
@@ -52,7 +51,6 @@ const errorSchema = z.object({
    */
   errors: z.array(
     z.object({
-      // The title and the detail are the same in every error, so only this field tells them apart.
       /**
        * Cause of the error, in Spanish.
        */
@@ -61,10 +59,12 @@ const errorSchema = z.object({
   ),
 });
 
+const noDataCause = 'No hay datos';
+
 const isNoData = (body: unknown) => {
   const { data } = errorSchema.safeParse(body);
 
-  return data?.errors.some(({ description }) => description.startsWith('No hay datos')) ?? false;
+  return data?.errors.some(({ description }) => description.startsWith(noDataCause)) ?? false;
 };
 
 const notAvailable =
@@ -76,8 +76,11 @@ const tookTooLong =
 const unexpected =
   'The data source (REData) gave an unexpected answer. The problem is not in the request, and changing it will not help.';
 
-// REData can take over 30 seconds, and MCP clients stop waiting for a tool after 60.
-const timeout = 55_000;
+const callerTimeout = 60_000;
+
+const marginToAnswerCaller = 5_000;
+
+const timeout = callerTimeout - marginToAnswerCaller;
 
 const send = async (url: URL) => {
   const signal = AbortSignal.timeout(timeout);
@@ -91,8 +94,7 @@ const send = async (url: URL) => {
   }
 };
 
-// The body of an error can be HTML.
-const parseJson = (text: string): unknown => {
+const parseIfJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
   } catch {
@@ -132,6 +134,9 @@ type Indicator = Readonly<{
   >;
 }>;
 
+const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Period) =>
+  points.filter(({ day }) => day >= start && day <= end);
+
 /**
  * Requests a widget to REData.
  *
@@ -144,7 +149,7 @@ export const requestIndicators = async (
   query: Query,
 ): Promise<readonly Indicator[]> => {
   const { region, period, granularity } = query;
-  const scope = scopes[region];
+  const scope = scopesDecidedByUncheckedGeoIds[region];
 
   const url = new URL(`https://apidatos.ree.es/es/datos/${widget}`);
 
@@ -159,7 +164,7 @@ export const requestIndicators = async (
   }
 
   const { status, text } = await send(url);
-  const body = parseJson(text);
+  const body = parseIfJson(text);
 
   if (status === 502 && isNoData(body)) {
     return [];
@@ -181,14 +186,13 @@ export const requestIndicators = async (
 
   return data.included.map(({ id, attributes }) => ({
     id,
-    // REData can give points outside the period: over long ranges by day, it adds those that are left
-    // until the end of the month.
-    points: attributes.values
-      .map(({ datetime, value }) => ({
+    points: leaveOutDaysNotAskedFor(
+      attributes.values.map(({ datetime, value }) => ({
         day: datetime.slice(0, 10),
         time: datetime.replace(/\.\d+/, ''),
         value,
-      }))
-      .filter(({ day }) => day >= period.start && day <= period.end),
+      })),
+      period,
+    ),
   }));
 };

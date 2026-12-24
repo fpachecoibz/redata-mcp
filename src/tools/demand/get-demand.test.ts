@@ -12,9 +12,8 @@ import {
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
-import { createServer } from '../server.ts';
+import { createServer } from '../../server.ts';
 
-// REData body with one indicator, from its values by `datetime`.
 const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
   included: [
     {
@@ -26,7 +25,6 @@ const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
   ],
 });
 
-// Answers one request with each body, in order.
 const respondWith = (...bodies: readonly unknown[]) => {
   const fetch = spyOn(globalThis, 'fetch');
 
@@ -351,8 +349,6 @@ describe('get_demand', () => {
     expect(result.structuredContent).toMatchObject({ total: 16823.5 });
   });
 
-  // REData publishes the communities months late, and a year that is over adds up only the months
-  // already published.
   describe('for the last year of a community', () => {
     const years = bodyWith('10339', {
       '2024-01-01T00:00:00.000+01:00': 27000000.5,

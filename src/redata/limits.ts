@@ -25,14 +25,15 @@ const checkRegion = ({ region, granularity }: Query) => {
   }
 };
 
-// REData does not warn when a period cuts a point: it adds up only the days asked for or, if it is a
-// community, leaves the point out.
-const checkWholePoints = ({ region, period, granularity }: Query, today: string) => {
+const checkWholePointsToAvoidSilentCuts = (
+  { region, period, granularity }: Query,
+  today: string,
+) => {
   const start = firstDayOf(period.start, granularity);
   const end = lastDayOf(period.end, granularity);
+  const endLeavesDataOut = period.end !== end && period.end < today;
 
-  // An end from today on leaves no data out, because there is none after today.
-  if (period.start !== start || (period.end !== end && period.end < today)) {
+  if (period.start !== start || endLeavesDataOut) {
     const alternative = isCommunity(region) ? '' : ', or granularity "day" for the exact days';
 
     throw new Error(
@@ -41,8 +42,7 @@ const checkWholePoints = ({ region, period, granularity }: Query, today: string)
   }
 };
 
-// First day with data by month and by year.
-const firstDays: Readonly<Record<Exclude<Region, Community>, string>> = {
+const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>, string>> = {
   spain: '2007-01-01',
   mainland: '1990-01-01',
   canary_islands: '2006-01-01',
@@ -56,12 +56,10 @@ const findFirstDay = ({ region, granularity }: Query, { communityStart }: Series
     return '2011-01-01';
   }
 
-  return isCommunity(region) ? communityStart[granularity] : firstDays[region];
+  return isCommunity(region) ? communityStart[granularity] : firstDayByMonthAndYear[region];
 };
 
-// For any region but Spain, REData answers an earlier start with the same error as when it is down.
-// For Spain the error is clear, but this one gives the date to use.
-const checkStart = (query: Query, series: Series) => {
+const checkStartToAvoidFalseOutage = (query: Query, series: Series) => {
   const { region, period, granularity } = query;
   const firstDay = findFirstDay(query, series);
 
@@ -96,7 +94,7 @@ const checkLength = ({ period, granularity }: Query) => {
  */
 export const checkQuery = (query: Query, today: string, series: Series) => {
   checkRegion(query);
-  checkWholePoints(query, today);
-  checkStart(query, series);
+  checkWholePointsToAvoidSilentCuts(query, today);
+  checkStartToAvoidFalseOutage(query, series);
   checkLength(query);
 };
