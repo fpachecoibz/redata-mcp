@@ -47,6 +47,8 @@ Add the server to the client's MCP configuration file:
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
+[![Contributors](https://contrib.rocks/image?repo=fpachecoibz/redata-mcp)](https://github.com/fpachecoibz/redata-mcp/graphs/contributors)
+
 ## License
 
 [MIT](LICENSE)
