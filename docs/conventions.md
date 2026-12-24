@@ -41,6 +41,7 @@ export type Period = Readonly<z.infer<typeof periodSchema>>;
 ```
 
 - The schema is named after the type, in camelCase and with the `Schema` suffix.
+- Each schema has its own file, whether it describes the domain model, the input of a tool or a REData response. The file is named after the schema, in kebab-case and with the `.schema.ts` suffix: `periodSchema` is in `period.schema.ts`. It holds the schema, its type and the schemas that only it uses. Functions go in other files, and a schema that a second file needs moves to its own.
 - Fields are in camelCase. Enumerators are `z.enum` with values in snake_case, except units, which keep their symbol: `MWh`, `€/MWh`.
 - Tables that translate enumerators are a `Record` with the enumerator as key, so that the compiler reports a missing entry.
 - Parse what comes from outside, such as a REData response, with its schema.

@@ -1,7 +1,7 @@
-import { isCommunity } from './model.ts';
-import type { Query } from './model.ts';
 import { findMissing, getLastYear } from './periods.ts';
 import type { Point } from './periods.ts';
+import type { Query } from './query.ts';
+import { isCommunity } from './regions.ts';
 
 /**
  * Finds the first day whose data may not be there yet.

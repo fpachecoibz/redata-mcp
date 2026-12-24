@@ -1,63 +1,8 @@
-import { z } from 'zod';
-
-import type { Period, Query } from './model.ts';
+import { bodySchema } from './body.schema.ts';
+import { errorSchema } from './error.schema.ts';
+import type { Period } from './period.schema.ts';
+import type { Query } from './query.ts';
 import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
-
-/**
- * Body of a widget whose indicators are not in groups.
- */
-const bodySchema = z.object({
-  /**
-   * Indicators of the widget.
-   */
-  included: z.array(
-    z.object({
-      /**
-       * Code of the indicator.
-       */
-      id: z.string(),
-
-      /**
-       * Data of the indicator.
-       */
-      attributes: z.object({
-        /**
-         * Values over time, in order.
-         */
-        values: z.array(
-          z.object({
-            /**
-             * The figure, in the unit of the indicator.
-             */
-            value: z.number(),
-
-            /**
-             * Start of the point, with milliseconds and the Madrid offset.
-             */
-            datetime: z.iso.datetime({ offset: true }),
-          }),
-        ),
-      }),
-    }),
-  ),
-});
-
-/**
- * Body of a failed request.
- */
-const errorSchema = z.object({
-  /**
-   * The error, alone in the list.
-   */
-  errors: z.array(
-    z.object({
-      /**
-       * Cause of the error, in Spanish.
-       */
-      description: z.string(),
-    }),
-  ),
-});
 
 const noDataCause = 'No hay datos';
 

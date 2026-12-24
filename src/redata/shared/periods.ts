@@ -1,4 +1,5 @@
-import type { Granularity, Period } from './model.ts';
+import type { Granularity } from './granularity.schema.ts';
+import type { Period } from './period.schema.ts';
 
 const toUtcDate = (day: string) => new Date(day);
 
