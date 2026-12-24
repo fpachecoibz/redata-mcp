@@ -6,7 +6,6 @@
 
 [MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and generation.
 
-> [!NOTE]
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Installation
