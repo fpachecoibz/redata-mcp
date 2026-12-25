@@ -4,21 +4,22 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, generation, storage, peaks and records, CO2 emissions, cross-border exchanges and prices.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, prices and what they are made of.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Tools
 
-| Tool             | Answers                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `get_demand`     | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                          |
-| `get_generation` | How much electricity was generated, how much was renewable, and how much came from each technology                                               |
-| `get_storage`    | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up |
-| `get_peaks`      | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year        |
-| `get_emissions`  | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                |
-| `get_exchanges`  | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                              |
-| `get_prices`     | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year  |
+| Tool                  | Answers                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `get_demand`          | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                              |
+| `get_generation`      | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                   |
+| `get_storage`         | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                     |
+| `get_peaks`           | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                            |
+| `get_emissions`       | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                    |
+| `get_exchanges`       | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                  |
+| `get_prices`          | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                      |
+| `get_price_breakdown` | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap |
 
 The [notes](#notes) say what the data of each tool covers, how late it is published and how to read it.
 
@@ -100,7 +101,18 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 - **Spot price:** since 2014.
 - **PVPC:** since June 2021, so 2021 has no yearly PVPC. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
 - **Tomorrow:** available once its prices are published.
-- **Averages:** every hour counts the same.
+- **Averages:** every hour counts the same, so they differ from the day-ahead price of `get_price_breakdown`.
+
+### `get_price_breakdown`
+
+- **Regions:** the mainland.
+- **Detail:** by month or year since 2014. By month it covers up to 24 months at a time, and by year up to 5 years.
+- **Delay:** each month is published around the 11th of the next one. A year in progress covers the months published so far, and is marked as partial.
+- **Final price:** the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill.
+- **Averages:** weighted by energy, so the hours and months with more electricity count more.
+- **Difference:** the part of the final price that REData does not explain with its components. Until June 2020 it is the interruptibility service. Since June 2025 it is negative, because the components add up to 1 to 2 €/MWh more than the final price.
+- **Gas price cap:** it only appears in the months when it changed the price, from June 2022 to February 2023.
+- **Cost in euros:** calculated as the price of the adjustment services times the energy of each month. Since June 2025 it is higher than the cost that REData publishes, which leaves out part of the components.
 
 ## Contributing
 

@@ -1,6 +1,7 @@
 import { dayOf } from '../shared/hours.ts';
+import { roundToCents } from '../shared/numbers.ts';
 import { lastDayOf } from '../shared/periods.ts';
-import { averageOf, averageOver, averageToDate, roundToCents } from './averages.ts';
+import { averageOf, averageOver, averageToDate } from './averages.ts';
 import type { HourlyPrices } from './averages.ts';
 import { isMonthOrYear } from './month-or-year.ts';
 import { groupByPoint } from './points.ts';

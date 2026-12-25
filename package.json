@@ -1,7 +1,7 @@
 {
   "name": "redata-mcp",
   "version": "0.4.0",
-  "description": "Unofficial MCP server for Red Eléctrica's REData API. Query Spanish electricity demand (right now, by hour and historical), generation, storage (pumped hydro and batteries), demand peaks and renewable records, CO2 emissions, cross-border exchanges and prices (right now, by hour, and averages by day, month and year) from any MCP client. Zero config, no API key: npx -y redata-mcp",
+  "description": "Unofficial MCP server for Red Eléctrica's REData API. Query Spanish electricity demand (right now, by hour and historical), generation, storage (pumped hydro and batteries), demand peaks and renewable records, CO2 emissions, cross-border exchanges, prices (right now, by hour, and averages by day, month and year) and what the final price is made of (market, adjustment services, capacity payments, gas cap) from any MCP client. Zero config, no API key: npx -y redata-mcp",
   "keywords": [
     "electricity",
     "energy",

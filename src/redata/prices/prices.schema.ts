@@ -159,7 +159,7 @@ export const pricesSchema = z.object({
   averageType: z
     .literal('simple')
     .describe(
-      'Kind of average that "average" and the points by day, month and year are. "simple": every hour counts the same, however much electricity was consumed in it, so it differs from the averages weighted by energy that other sources give.',
+      'Kind of average that "average" and the points by day, month and year are. "simple": every hour counts the same, however much electricity was consumed in it, so it differs from the averages weighted by energy, such as "dayAhead" in get_price_breakdown, which is the same market as "spot".',
     ),
 
   /**

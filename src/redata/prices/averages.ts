@@ -1,5 +1,5 @@
 import { dayOf } from '../shared/hours.ts';
-import { sum } from '../shared/numbers.ts';
+import { roundToCents, sum } from '../shared/numbers.ts';
 
 /**
  * Price of each hour that has one, by the start of the hour and in order.
@@ -13,14 +13,6 @@ export type HourlyPrices = ReadonlyMap<string, number>;
  * @returns The average, without rounding it to cents.
  */
 export const averageOf = (prices: readonly number[]) => sum(prices) / prices.length;
-
-/**
- * Rounds a price to cents, once nothing else is calculated from it.
- *
- * @param price - Price to round.
- * @returns The price, with two decimals at most.
- */
-export const roundToCents = (price: number) => Math.round(price * 100) / 100;
 
 /**
  * Averages one price over several hours.
