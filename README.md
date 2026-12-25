@@ -12,13 +12,13 @@
 
 | Tool             | Answers                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `get_demand`     | How much electricity was consumed                                                                                   |
+| `get_demand`     | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year             |
 | `get_generation` | How much electricity was generated, how much was renewable, and how much came from each technology                  |
 | `get_emissions`  | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh   |
 | `get_exchanges`  | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance |
 | `get_prices`     | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow or on past days    |
 
-`get_demand` and `get_generation` cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only. `get_emissions` covers all of Spain and its electricity systems, but not the autonomous communities, by day, month or year; the emissions of some technologies are published about four weeks late. `get_exchanges` covers the physical exchanges of the whole country, by day since 2011 and by month or year since 1990; they are published about two weeks late. `get_prices` covers the mainland, by hour or day, up to tomorrow once its prices are published.
+`get_demand` and `get_generation` cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only. `get_demand` also covers the demand by hour, up to 7 days at a time: for all of Spain since 2019 and up to this moment, and for the Canary Islands, the Balearic Islands, Ceuta and Melilla since 2011, published a few days late. The hourly demand of Spain comes from real-time measurements, which include an estimate of self-consumption since 11 December 2025, so it does not add up to the daily figures. `get_emissions` covers all of Spain and its electricity systems, but not the autonomous communities, by day, month or year; the emissions of some technologies are published about four weeks late. `get_exchanges` covers the physical exchanges of the whole country, by day since 2011 and by month or year since 1990; they are published about two weeks late. `get_prices` covers the mainland, by hour or day, up to tomorrow once its prices are published.
 
 ## Installation
 

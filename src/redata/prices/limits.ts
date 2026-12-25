@@ -1,23 +1,11 @@
+import { checkDaysByHour } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { countPoints } from '../shared/periods.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 
 const checkStartToAvoidFalseOutage = ({ start }: Period) => {
   if (start < '2014-01-01') {
     throw new Error(
       'Prices start on 2014-01-01, and the PVPC on 2021-06-01. Use one of those dates or a later one as "start".',
-    );
-  }
-};
-
-const maxDaysByHour = 7;
-
-const checkDaysByHour = (period: Period) => {
-  const days = countPoints(period, 'day');
-
-  if (days > maxDaysByHour) {
-    throw new Error(
-      `The period has ${days} days, and the limit with granularity "hour" is ${maxDaysByHour}. Use a shorter period, granularity "day", or split it into several calls.`,
     );
   }
 };

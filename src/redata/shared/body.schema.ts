@@ -19,6 +19,11 @@ export const bodySchema = z.object({
        */
       attributes: z.object({
         /**
+         * When REData last recalculated the data of the first month of the values.
+         */
+        'last-update': z.iso.datetime({ offset: true }).optional(),
+
+        /**
          * Values over time, in order.
          */
         values: z.array(

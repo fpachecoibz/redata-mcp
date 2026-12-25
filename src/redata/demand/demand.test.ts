@@ -49,6 +49,22 @@ const respondInOrderWith = (...bodies: readonly unknown[]) => {
 
 const january = { start: '2024-01-01', end: '2024-01-31' };
 
+const steadyHours = (hours: readonly string[], offset: string, power: number) =>
+  Object.fromEntries(
+    hours.flatMap((hour) =>
+      Array.from({ length: 12 }, (_, index) => [
+        `${hour}:${String(index * 5).padStart(2, '0')}:00.000${offset}`,
+        power,
+      ]),
+    ),
+  );
+
+const hoursOf = (day: string, first: number, last: number) =>
+  Array.from(
+    { length: last - first + 1 },
+    (_, index) => `${day}T${String(first + index).padStart(2, '0')}`,
+  );
+
 describe('getDemand', () => {
   beforeEach(() => {
     setSystemTime(new Date('2026-12-23T12:00:00+01:00'));
@@ -57,6 +73,164 @@ describe('getDemand', () => {
   afterEach(() => {
     mock.restore();
     setSystemTime();
+  });
+
+  describe('by hour', () => {
+    test('asks for the real-time demand of Spain, without geographic parameters', async () => {
+      const requestedUrl = respondWith(
+        bodyWith('2037', steadyHours(['2026-12-15T00'], '+01:00', 27500)),
+      );
+
+      const { points } = await getDemand({
+        region: 'spain',
+        period: { start: '2026-12-15', end: '2026-12-16' },
+        granularity: 'hour',
+      });
+
+      const { origin, pathname, searchParams } = requestedUrl();
+
+      expect(origin + pathname).toBe(
+        'https://apidatos.ree.es/es/datos/demanda/demanda-tiempo-real',
+      );
+      expect(Object.fromEntries(searchParams)).toEqual({
+        start_date: '2026-12-15T00:00',
+        end_date: '2026-12-16T23:59',
+        time_trunc: 'hour',
+      });
+      expect(points).toEqual([{ time: '2026-12-15T00:00:00+01:00', demand: 27500 }]);
+    });
+
+    test('uses the real demand, and not the forecast or the scheduled one', async () => {
+      const forecastFirst = [
+        ['2052', 28100],
+        ['2053', 28200],
+        ['2037', 27500],
+        ['2054', 28300],
+      ] as const;
+
+      respondWith({
+        included: forecastFirst.flatMap(
+          ([id, power]) => bodyWith(id, steadyHours(['2026-12-15T00'], '+01:00', power)).included,
+        ),
+      });
+
+      const { points } = await getDemand({
+        region: 'spain',
+        period: { start: '2026-12-15', end: '2026-12-15' },
+        granularity: 'hour',
+      });
+
+      expect(points).toEqual([{ time: '2026-12-15T00:00:00+01:00', demand: 27500 }]);
+    });
+
+    test.each([
+      ['canary_islands', 'canarias', '8742'],
+      ['balearic_islands', 'baleares', '8743'],
+      ['ceuta', 'ceuta', '8744'],
+      ['melilla', 'melilla', '8745'],
+    ] as const)('asks for the metered demand of %s', async (region, geoLimit, geoIds) => {
+      const requestedUrl = respondWith(
+        bodyWith('10297', { '2026-12-15T00:00:00.000+01:00': 23.125 }),
+      );
+
+      const { points } = await getDemand({
+        region,
+        period: { start: '2026-12-15', end: '2026-12-16' },
+        granularity: 'hour',
+      });
+
+      const { origin, pathname, searchParams } = requestedUrl();
+
+      expect(origin + pathname).toBe('https://apidatos.ree.es/es/datos/demanda/evolucion');
+      expect(Object.fromEntries(searchParams)).toEqual({
+        start_date: '2026-12-15T00:00',
+        end_date: '2026-12-16T23:59',
+        time_trunc: 'hour',
+        geo_trunc: 'electric_system',
+        geo_limit: geoLimit,
+        geo_ids: geoIds,
+      });
+      expect(points).toEqual([{ time: '2026-12-15T00:00:00+01:00', demand: 23.125 }]);
+    });
+
+    test('asks for each month on its own', async () => {
+      const requestedRanges = respondInOrderWith(
+        bodyWith('10297', { '2026-11-30T00:00:00.000+01:00': 23.125 }),
+        bodyWith('10297', { '2026-12-01T00:00:00.000+01:00': 24.125 }),
+      );
+
+      const { points } = await getDemand({
+        region: 'ceuta',
+        period: { start: '2026-11-29', end: '2026-12-02' },
+        granularity: 'hour',
+      });
+
+      expect(requestedRanges()).toEqual([
+        '2026-11-29T00:00 to 2026-11-30T23:59 by hour',
+        '2026-12-01T00:00 to 2026-12-02T23:59 by hour',
+      ]);
+      expect(points.map(({ demand }) => demand)).toEqual([23.125, 24.125]);
+    });
+
+    test('looks for the last published day in the last 20 days', async () => {
+      const requestedRanges = respondInOrderWith(bodyWith('10297', {}), bodyWith('10297', {}));
+
+      const answer = getDemand({
+        region: 'ceuta',
+        period: { start: '2026-12-23', end: '2026-12-23' },
+        granularity: 'hour',
+      });
+
+      await expect(answer).rejects.toThrow('there is none since 2026-12-03');
+      expect(requestedRanges()).toEqual([
+        '2026-12-23T00:00 to 2026-12-23T23:59 by hour',
+        '2026-12-03T00:00 to 2026-12-23T23:59 by hour',
+      ]);
+    });
+
+    test('gives 25 hours when the clock goes back, with 02:00 twice', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHours(hoursOf('2026-10-25', 0, 2), '+02:00', 21000),
+          ...steadyHours(hoursOf('2026-10-25', 2, 23), '+01:00', 20000),
+        }),
+      );
+
+      const { points, total, missingHours } = await getDemand({
+        region: 'spain',
+        period: { start: '2026-10-25', end: '2026-10-25' },
+        granularity: 'hour',
+      });
+
+      expect(points).toHaveLength(25);
+      expect(points.slice(1, 5)).toEqual([
+        { time: '2026-10-25T01:00:00+02:00', demand: 21000 },
+        { time: '2026-10-25T02:00:00+02:00', demand: 21000 },
+        { time: '2026-10-25T02:00:00+01:00', demand: 20000 },
+        { time: '2026-10-25T03:00:00+01:00', demand: 20000 },
+      ]);
+      expect(total).toBe(503000);
+      expect(missingHours).toEqual([]);
+    });
+
+    test('gives 23 hours, and none missing, when the clock goes forward', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHours(hoursOf('2026-03-29', 0, 1), '+01:00', 21000),
+          ...steadyHours(hoursOf('2026-03-29', 3, 23), '+02:00', 20000),
+        }),
+      );
+
+      const { points, total, missingHours } = await getDemand({
+        region: 'spain',
+        period: { start: '2026-03-29', end: '2026-03-29' },
+        granularity: 'hour',
+      });
+
+      expect(points).toHaveLength(23);
+      expect(total).toBe(462000);
+      expect(missingHours).toEqual([]);
+    });
   });
 
   test('asks for Spain without geographic parameters', async () => {

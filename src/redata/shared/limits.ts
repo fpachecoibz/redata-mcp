@@ -45,12 +45,22 @@ const checkWholePointsToAvoidSilentCuts = (
   }
 };
 
-const checkStartToAvoidFalseOutage = (
-  { start }: Period,
-  granularity: Granularity,
-  { name, firstDay }: PeriodData,
+/**
+ * Checks that a period does not start before the data, which REData can answer as if it were down.
+ *
+ * @param period - Range of days to check.
+ * @param granularity - Size of each point.
+ * @param data - Data asked for.
+ * @throws {Error} If the period starts before the data.
+ */
+export const checkStartToAvoidFalseOutage = (
+  period: Period,
+  granularity: Granularity | 'hour',
+  data: Pick<PeriodData, 'name' | 'firstDay'>,
 ) => {
-  if (start < firstDay) {
+  const { name, firstDay } = data;
+
+  if (period.start < firstDay) {
     throw new Error(
       `${name} with granularity "${granularity}" starts on ${firstDay}. Use that date or a later one as "start".`,
     );
@@ -66,6 +76,24 @@ const checkLength = (period: Period, granularity: Granularity) => {
   if (points > limit) {
     throw new Error(
       `The period has ${points} ${granularity}s, and the limit with granularity "${granularity}" is ${limit}. Use a shorter period, or split it into several calls.`,
+    );
+  }
+};
+
+const maxDaysByHour = 7;
+
+/**
+ * Checks that the answer about a period by hour is not too long.
+ *
+ * @param period - Range of days to check.
+ * @throws {Error} If the period is too long.
+ */
+export const checkDaysByHour = (period: Period) => {
+  const days = countPoints(period, 'day');
+
+  if (days > maxDaysByHour) {
+    throw new Error(
+      `The period has ${days} days, and the limit with granularity "hour" is ${maxDaysByHour}. Use a shorter period, granularity "day", or split it into several calls.`,
     );
   }
 };

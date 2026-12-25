@@ -14,16 +14,32 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 
 import { createServer } from '../../server.ts';
 
-const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
+const bodyWith = (id: string, values: Readonly<Record<string, number>>, lastUpdate?: string) => ({
   included: [
     {
       id,
       attributes: {
+        'last-update': lastUpdate,
         values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
       },
     },
   ],
 });
+
+const measure = (hour: string, offset: string, powers: readonly number[]) =>
+  Object.fromEntries(
+    powers.map((power, index) => [
+      `${hour}:${String(index * 5).padStart(2, '0')}:00.000${offset}`,
+      power,
+    ]),
+  );
+
+const steadyHour = (hour: string, offset: string, power: number, count = 12) =>
+  measure(
+    hour,
+    offset,
+    Array.from({ length: count }, () => power),
+  );
 
 const respondWith = (...bodies: readonly unknown[]) => {
   const fetch = spyOn(globalThis, 'fetch');
@@ -92,6 +108,7 @@ describe('get_demand', () => {
       region: 'spain',
       period: { start: '2026-10-01', end: '2026-11-30' },
       granularity: 'month',
+      basis: 'metered',
       unit: 'MWh',
       total: 41847625.82,
       points: [
@@ -114,6 +131,7 @@ describe('get_demand', () => {
       region: 'spain',
       period: { start: '2026-11-01', end: '2026-11-30' },
       granularity: 'month',
+      basis: 'metered',
       unit: 'MWh',
       total: 21034971.344,
       points: [{ time: '2026-11-01T00:00:00+01:00', demand: 21034971.344 }],
@@ -121,21 +139,535 @@ describe('get_demand', () => {
     });
   });
 
+  describe('by hour', () => {
+    test('returns the demand of Spain today, hour by hour and right now', async () => {
+      setSystemTime(new Date('2026-12-25T11:12:00+01:00'));
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHour('2026-12-25T09', '+01:00', 24000),
+          ...measure(
+            '2026-12-25T10',
+            '+01:00',
+            [25000, 25000, 25000, 25000, 25000, 25000, 26000, 26000, 26000, 26000, 26000, 26006],
+          ),
+          ...measure('2026-12-25T11', '+01:00', [26400, 26500]),
+        }),
+      );
+
+      const result = await getDemand({
+        period: { start: '2026-12-25', end: '2026-12-25' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toEqual({
+        region: 'spain',
+        period: { start: '2026-12-25', end: '2026-12-25' },
+        granularity: 'hour',
+        basis: 'real_time_with_self_consumption',
+        unit: 'MWh',
+        current: { time: '2026-12-25T11:05:00+01:00', power: 26500, unit: 'MW' },
+        total: 53909,
+        max: { time: '2026-12-25T10:00:00+01:00', demand: 25501 },
+        min: { time: '2026-12-25T09:00:00+01:00', demand: 24000 },
+        points: [
+          { time: '2026-12-25T09:00:00+01:00', demand: 24000 },
+          { time: '2026-12-25T10:00:00+01:00', demand: 25501 },
+          { time: '2026-12-25T11:00:00+01:00', demand: 4408, partial: true },
+        ],
+        missing: [],
+        missingHours: [
+          { firstHour: '2026-12-25T00:00:00+01:00', lastHour: '2026-12-25T08:00:00+01:00' },
+          { firstHour: '2026-12-25T12:00:00+01:00', lastHour: '2026-12-25T23:00:00+01:00' },
+        ],
+      });
+    });
+
+    test('averages an hour with some measurements missing, and leaves it out with fewer than 6', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...measure(
+            '2026-12-22T00',
+            '+01:00',
+            [24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24011],
+          ),
+          ...steadyHour('2026-12-22T01', '+01:00', 23000, 6),
+          ...steadyHour('2026-12-22T02', '+01:00', 22000, 5),
+          ...steadyHour('2026-12-22T03', '+01:00', 21000, 1),
+          ...steadyHour('2026-12-22T04', '+01:00', 25000),
+        }),
+      );
+
+      const result = await getDemand({
+        period: { start: '2026-12-22', end: '2026-12-22' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 72001,
+        points: [
+          { time: '2026-12-22T00:00:00+01:00', demand: 24001 },
+          { time: '2026-12-22T01:00:00+01:00', demand: 23000 },
+          { time: '2026-12-22T04:00:00+01:00', demand: 25000 },
+        ],
+        missingHours: [
+          { firstHour: '2026-12-22T02:00:00+01:00', lastHour: '2026-12-22T03:00:00+01:00' },
+          { firstHour: '2026-12-22T05:00:00+01:00', lastHour: '2026-12-22T23:00:00+01:00' },
+        ],
+      });
+    });
+
+    test('counts an hour that has just ended as whole, although its last measurement is not there yet', async () => {
+      setSystemTime(new Date('2026-12-25T11:02:00+01:00'));
+      respondWith(bodyWith('2037', steadyHour('2026-12-25T10', '+01:00', 25000, 11)));
+
+      const result = await getDemand({
+        period: { start: '2026-12-25', end: '2026-12-25' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        current: { time: '2026-12-25T10:50:00+01:00', power: 25000 },
+        points: [{ time: '2026-12-25T10:00:00+01:00', demand: 25000 }],
+        missingHours: [
+          { firstHour: '2026-12-25T00:00:00+01:00', lastHour: '2026-12-25T09:00:00+01:00' },
+          { firstHour: '2026-12-25T11:00:00+01:00', lastHour: '2026-12-25T23:00:00+01:00' },
+        ],
+      });
+      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+    });
+
+    test('lists a whole day with no data as missing, apart from the hours of the days around it', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHour('2026-12-20T22', '+01:00', 24000),
+          ...steadyHour('2026-12-22T01', '+01:00', 23000),
+        }),
+      );
+
+      const result = await getDemand({
+        period: { start: '2026-12-20', end: '2026-12-24' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        missing: [
+          { start: '2026-12-21', end: '2026-12-21' },
+          { start: '2026-12-23', end: '2026-12-24' },
+        ],
+        missingHours: [
+          { firstHour: '2026-12-20T00:00:00+01:00', lastHour: '2026-12-20T21:00:00+01:00' },
+          { firstHour: '2026-12-20T23:00:00+01:00', lastHour: '2026-12-20T23:00:00+01:00' },
+          { firstHour: '2026-12-22T00:00:00+01:00', lastHour: '2026-12-22T00:00:00+01:00' },
+          { firstHour: '2026-12-22T02:00:00+01:00', lastHour: '2026-12-22T23:00:00+01:00' },
+        ],
+      });
+    });
+
+    test('gives the first of the hours that tie for the highest and the lowest demand', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHour('2026-12-22T00', '+01:00', 24000),
+          ...steadyHour('2026-12-22T03', '+01:00', 21000),
+          ...steadyHour('2026-12-22T04', '+01:00', 21000),
+          ...steadyHour('2026-12-22T20', '+01:00', 41000),
+          ...steadyHour('2026-12-22T21', '+01:00', 41000),
+        }),
+      );
+
+      const result = await getDemand({
+        period: { start: '2026-12-22', end: '2026-12-22' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        max: { time: '2026-12-22T20:00:00+01:00', demand: 41000 },
+        min: { time: '2026-12-22T03:00:00+01:00', demand: 21000 },
+      });
+    });
+
+    test('gives no highest or lowest demand when only the hour in progress has data', async () => {
+      setSystemTime(new Date('2026-12-25T00:12:00+01:00'));
+      respondWith(bodyWith('2037', steadyHour('2026-12-25T00', '+01:00', 24000, 2)));
+
+      const result = await getDemand({
+        period: { start: '2026-12-25', end: '2026-12-25' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 4000,
+        points: [{ time: '2026-12-25T00:00:00+01:00', demand: 4000, partial: true }],
+      });
+      expect(JSON.parse(textOf(result))).not.toHaveProperty('max');
+      expect(JSON.parse(textOf(result))).not.toHaveProperty('min');
+    });
+
+    test.each(['spain', 'canary_islands'])(
+      'says that REData is not available when it fails for %s',
+      async (region) => {
+        spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+          new Response('<html>Error</html>', { status: 503 }),
+        );
+
+        const result = await getDemand({
+          region,
+          period: { start: '2026-12-22', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+        );
+      },
+    );
+
+    test.each([
+      ['the period ends before today', '2026-12-22'],
+      ['today has no measurements yet', '2026-12-23'],
+    ])('leaves out the demand right now when %s', async (_case, end) => {
+      setSystemTime(new Date('2026-12-23T00:02:00+01:00'));
+      respondWith(bodyWith('2037', steadyHour('2026-12-22T23', '+01:00', 24000)));
+
+      const result = await getDemand({
+        period: { start: '2026-12-22', end },
+        granularity: 'hour',
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(JSON.parse(textOf(result))).not.toHaveProperty('current');
+    });
+
+    test.each([
+      ['real_time', '2025-12-10'],
+      ['real_time_with_self_consumption', '2025-12-11'],
+    ])('says that the figures are %s on %s', async (basis, day) => {
+      respondWith(bodyWith('2037', steadyHour(`${day}T00`, '+01:00', 24000)));
+
+      const result = await getDemand({ period: { start: day, end: day }, granularity: 'hour' });
+
+      expect(result.structuredContent).toMatchObject({ basis });
+    });
+
+    test.each([
+      [
+        'spain',
+        '2019-01-01',
+        '2019-01-07',
+        bodyWith('2037', steadyHour('2019-01-01T00', '+01:00', 24000)),
+      ],
+      [
+        'spain',
+        '2025-12-11',
+        '2025-12-17',
+        bodyWith('2037', steadyHour('2025-12-11T00', '+01:00', 24000)),
+      ],
+      [
+        'canary_islands',
+        '2011-01-01',
+        '2011-01-07',
+        bodyWith('10297', { '2011-01-01T00:00:00.000+01:00': 870.25 }),
+      ],
+    ])('accepts 7 days of %s from %s', async (region, start, end, body) => {
+      respondWith(body);
+
+      const result = await getDemand({ region, period: { start, end }, granularity: 'hour' });
+
+      expect(result.structuredContent).toMatchObject({ region, period: { start, end } });
+    });
+
+    describe('for the islands, Ceuta and Melilla', () => {
+      const lastUpdate = '2026-12-23T11:38:05.000+01:00';
+
+      beforeEach(() => {
+        setSystemTime(new Date('2026-12-25T11:12:00+01:00'));
+      });
+
+      test('returns the days updated after they ended, and lists the rest as missing', async () => {
+        respondWith(
+          bodyWith(
+            '10297',
+            {
+              '2026-12-22T00:00:00.000+01:00': 870.25,
+              '2026-12-22T01:00:00.000+01:00': 810.125,
+              '2026-12-22T23:00:00.000+01:00': 960.5,
+              '2026-12-23T00:00:00.000+01:00': 880.25,
+              '2026-12-23T23:00:00.000+01:00': 950.5,
+            },
+            lastUpdate,
+          ),
+        );
+
+        const result = await getDemand({
+          region: 'canary_islands',
+          period: { start: '2026-12-22', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(JSON.parse(textOf(result))).toEqual({
+          region: 'canary_islands',
+          period: { start: '2026-12-22', end: '2026-12-25' },
+          granularity: 'hour',
+          basis: 'metered',
+          unit: 'MWh',
+          total: 2640.875,
+          max: { time: '2026-12-22T23:00:00+01:00', demand: 960.5 },
+          min: { time: '2026-12-22T01:00:00+01:00', demand: 810.125 },
+          points: [
+            { time: '2026-12-22T00:00:00+01:00', demand: 870.25 },
+            { time: '2026-12-22T01:00:00+01:00', demand: 810.125 },
+            { time: '2026-12-22T23:00:00+01:00', demand: 960.5 },
+          ],
+          missing: [{ start: '2026-12-23', end: '2026-12-25' }],
+          missingHours: [
+            { firstHour: '2026-12-22T02:00:00+01:00', lastHour: '2026-12-22T22:00:00+01:00' },
+          ],
+        });
+      });
+
+      test('leaves only today out when REData does not say when it was updated', async () => {
+        respondWith(
+          bodyWith('10297', {
+            '2026-12-24T23:00:00.000+01:00': 950.5,
+            '2026-12-25T00:00:00.000+01:00': 880.25,
+          }),
+        );
+
+        const result = await getDemand({
+          region: 'melilla',
+          period: { start: '2026-12-24', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(result.structuredContent).toMatchObject({
+          points: [{ time: '2026-12-24T23:00:00+01:00', demand: 950.5 }],
+          missing: [{ start: '2026-12-25', end: '2026-12-25' }],
+        });
+      });
+
+      test('checks each month against its own update', async () => {
+        setSystemTime(new Date('2026-12-04T10:00:00+01:00'));
+        respondWith(
+          bodyWith(
+            '10297',
+            { '2026-11-30T12:00:00.000+01:00': 950.5 },
+            '2026-12-01T11:38:05.000+01:00',
+          ),
+          bodyWith(
+            '10297',
+            { '2026-12-01T12:00:00.000+01:00': 940.5, '2026-12-02T12:00:00.000+01:00': 930.5 },
+            '2026-12-02T11:38:05.000+01:00',
+          ),
+        );
+
+        const result = await getDemand({
+          region: 'balearic_islands',
+          period: { start: '2026-11-30', end: '2026-12-02' },
+          granularity: 'hour',
+        });
+
+        expect(result.structuredContent).toMatchObject({
+          points: [
+            { time: '2026-11-30T12:00:00+01:00', demand: 950.5 },
+            { time: '2026-12-01T12:00:00+01:00', demand: 940.5 },
+          ],
+          missing: [{ start: '2026-12-02', end: '2026-12-02' }],
+        });
+      });
+
+      test.each([
+        ['today', '2026-12-25', () => errorWith(502, noData)],
+        [
+          'a day updated before it ended',
+          '2026-12-23',
+          () =>
+            Response.json(
+              bodyWith('10297', { '2026-12-23T00:00:00.000+01:00': 880.25 }, lastUpdate),
+            ),
+        ],
+      ])(
+        'gives the last published day, and says that only Spain has today, for %s',
+        async (_case, day, buildResponse) => {
+          spyOn(globalThis, 'fetch')
+            .mockResolvedValueOnce(buildResponse())
+            .mockResolvedValueOnce(
+              Response.json(
+                bodyWith(
+                  '10297',
+                  {
+                    '2026-12-21T23:00:00.000+01:00': 940.5,
+                    '2026-12-22T23:00:00.000+01:00': 960.5,
+                    '2026-12-23T23:00:00.000+01:00': 950.5,
+                  },
+                  lastUpdate,
+                ),
+              ),
+            );
+
+          const result = await getDemand({
+            region: 'canary_islands',
+            period: { start: day, end: day },
+            granularity: 'hour',
+          });
+
+          expect(result.isError).toBe(true);
+          expect(textOf(result)).toBe(
+            `There is no demand data by hour for "canary_islands" from ${day} to ${day} yet. By hour, the demand of today is only available for "spain". That of the other regions is published a few days late, and the last day with data is 2026-12-22. Use it or an earlier day as "end".`,
+          );
+        },
+      );
+
+      test('says since when there is nothing when no recent day is published', async () => {
+        spyOn(globalThis, 'fetch')
+          .mockResolvedValueOnce(errorWith(502, noData))
+          .mockResolvedValueOnce(errorWith(502, noData));
+
+        const result = await getDemand({
+          region: 'ceuta',
+          period: { start: '2026-12-24', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('there is none since 2026-12-05. Use an earlier "end".');
+      });
+
+      test('does not say that an old period with no data is still to be published', async () => {
+        const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+        const result = await getDemand({
+          region: 'melilla',
+          period: { start: '2015-03-10', end: '2015-03-11' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no demand data by hour for "melilla" from 2015-03-10 to 2015-03-11. Use other dates.',
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('without calling REData', () => {
+      test('rejects a period with and without self-consumption, with the two to ask for', async () => {
+        const result = await getDemand({
+          period: { start: '2025-12-08', end: '2025-12-14' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'By hour, the demand of "spain" includes an estimate of self-consumption since 2025-12-11, so its figures from before and after are not comparable. Ask for them in two calls: 2025-12-08 to 2025-12-10, and 2025-12-11 to 2025-12-14.',
+        );
+      });
+
+      test('rejects the mainland, and says what to ask for instead', async () => {
+        const result = await getDemand({
+          region: 'mainland',
+          period: { start: '2026-12-22', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no reliable hourly data for "mainland". Use region "spain", of which the mainland is about 94%, or granularity "day".',
+        );
+      });
+
+      test('rejects a community, and says which regions have hourly data', async () => {
+        const result = await getDemand({
+          region: 'catalonia',
+          period: { start: '2026-12-22', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no hourly data for autonomous communities such as "catalonia". Use granularity "month" or "year", or one of these regions: spain, canary_islands, balearic_islands, ceuta, melilla.',
+        );
+      });
+
+      test.each(['spain', 'ceuta'])('rejects 8 days of %s', async (region) => {
+        const result = await getDemand({
+          region,
+          period: { start: '2026-12-15', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The period has 8 days, and the limit with granularity "hour" is 7. Use a shorter period, granularity "day", or split it into several calls.',
+        );
+      });
+
+      test.each([
+        ['spain', '2018-12-31', '2019-01-01'],
+        ['canary_islands', '2010-12-31', '2011-01-01'],
+        ['balearic_islands', '2010-12-31', '2011-01-01'],
+        ['ceuta', '2010-12-31', '2011-01-01'],
+        ['melilla', '2010-12-31', '2011-01-01'],
+      ])('rejects %s before its first data', async (region, start, firstDay) => {
+        const result = await getDemand({
+          region,
+          period: { start, end: firstDay },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `Demand for "${region}" with granularity "hour" starts on ${firstDay}. Use that date or a later one as "start".`,
+        );
+      });
+    });
+
+    describe('when REData has no data', () => {
+      test('says that the measurements of today take a few minutes, just after midnight', async () => {
+        setSystemTime(new Date('2026-12-25T00:02:00+01:00'));
+        spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+        const result = await getDemand({
+          period: { start: '2026-12-25', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no demand data for "spain" on 2026-12-25 yet. By hour, it appears a few minutes after it happens. Try again in a few minutes, or use earlier dates.',
+        );
+      });
+
+      test('says so for a period of Spain still to come', async () => {
+        spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+        const result = await getDemand({
+          period: { start: '2026-12-24', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no demand data for "spain" from 2026-12-24 to 2026-12-25. Use earlier dates.',
+        );
+      });
+    });
+  });
+
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity was consumed in Spain, or in one part of it, over a period: the total, and its evolution by day, month or year. Use it for questions about electricity demand or consumption, including the current month or year so far. To compare regions, call it once for each. For how much was generated and with which technologies, use get_generation. For the electricity imported from or exported to other countries, use get_exchanges. It does not cover hourly demand, demand peaks or the demand at this moment.',
+        'How much electricity is being consumed in Spain right now, and how much was consumed in Spain, or in one part of it, over a period: the total, and its evolution by hour, day, month or year. Use it for questions about electricity demand or consumption, including today, the current month or the current year so far. For the demand right now, how today is going, or the hours with the highest and lowest demand of a day, use granularity "hour"; the demand right now is only available for "spain", with today in the period. For totals of whole days or longer, use "day", "month" or "year": by hour, the figures for Spain come from real-time measurements, which since 2025-12-11 include an estimate of self-consumption, so they do not match those by day. Only compare answers with the same "basis". To compare regions, call it once for each. For how much was generated and with which technologies, use get_generation. For the electricity imported from or exported to other countries, use get_exchanges. It does not cover forecasts or all-time records.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
           region: {
             default: 'spain',
             description:
-              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
+              'Part of Spain. "spain", the default, is the whole country, with data by hour, day, month and year, and the only one with the hours of today. "canary_islands", "balearic_islands", "ceuta" and "melilla" have the same, but their hours are published a few days late. "mainland" has data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
           },
           period: {
             description:
-              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years.',
+              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 7 days with granularity "hour", 366 days, 24 months or 5 years.',
             required: ['start', 'end'],
             properties: {
               start: { description: 'First day, as YYYY-MM-DD.' },
@@ -143,8 +675,8 @@ describe('get_demand', () => {
             },
           },
           granularity: {
-            enum: ['day', 'month', 'year'],
-            description: 'Size of each point: "day", "month" or "year".',
+            enum: ['hour', 'day', 'month', 'year'],
+            description: 'Size of each point: "hour", "day", "month" or "year".',
           },
         },
       },
@@ -165,20 +697,53 @@ describe('get_demand', () => {
         region: { description: 'Part of Spain.' },
         period: { description: 'Range of days, in Madrid time.' },
         granularity: { description: 'Size of each point.' },
+        basis: {
+          enum: ['metered', 'real_time', 'real_time_with_self_consumption'],
+          description:
+            'What the figures measure. "metered": electricity taken from the grid. "real_time": real-time measurements of the same, which differ slightly. "real_time_with_self_consumption": real-time measurements plus an estimate of the solar electricity that homes and businesses generate and consume themselves, which adds the most around midday. Only compare figures with the same basis.',
+        },
         unit: { description: 'Unit of "total" and "demand".' },
+        current: {
+          description:
+            'Demand right now: the last real-time measurement of today. Only for "spain", with granularity "hour" and today in the period.',
+          properties: {
+            time: { description: 'Moment of the measurement, in ISO 8601 with the Madrid offset.' },
+            power: {
+              description:
+                'Power being consumed at that moment. It is a rate, not an amount of energy such as "demand".',
+            },
+            unit: { description: 'Unit of "power".' },
+          },
+        },
         total: {
           description:
-            'Electricity consumed in all the points together. It does not include what is in "missing".',
+            'Electricity consumed in all the points together. It does not include what is in "missing" or "missingHours".',
+        },
+        max: {
+          description:
+            'Hour of the period with the highest demand, without the hour in progress. The first one if several tie. Only with granularity "hour".',
+          properties: {
+            time: { description: 'Start of the hour, in ISO 8601 with the Madrid offset.' },
+            demand: { description: 'Electricity consumed in that hour.' },
+          },
+        },
+        min: {
+          description:
+            'Hour of the period with the lowest demand, without the hour in progress. The first one if several tie. Only with granularity "hour".',
+          properties: {
+            time: { description: 'Start of the hour, in ISO 8601 with the Madrid offset.' },
+            demand: { description: 'Electricity consumed in that hour.' },
+          },
         },
         points: {
-          description: 'Demand over time, in order.',
+          description: 'Demand over time, in order. A point with no data is left out.',
           items: {
             properties: {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               demand: { description: 'Electricity consumed in the point.' },
               partial: {
                 description:
-                  'Present when the point does not have all its data yet, such as the current month. Its demand, and the total, will grow.',
+                  'Present when the point does not have all its data yet, such as the hour in progress or the current month. Its demand, and the total, will grow.',
               },
             },
           },
@@ -186,6 +751,22 @@ describe('get_demand', () => {
         missing: {
           description:
             'Parts of the period with no data, such as future dates or months not published yet. Empty when nothing is missing.',
+        },
+        missingHours: {
+          description:
+            'Runs of hours with no data, including those of today still to come. The days with no data at all are in "missing" instead. Only with granularity "hour", and empty when nothing is missing.',
+          items: {
+            properties: {
+              firstHour: {
+                description:
+                  'Start of the first hour with no data, in ISO 8601 with the Madrid offset.',
+              },
+              lastHour: {
+                description:
+                  'Start of the last hour with no data, included, in ISO 8601 with the Madrid offset.',
+              },
+            },
+          },
         },
       },
     });

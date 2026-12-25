@@ -3,9 +3,9 @@ import { z } from 'zod';
 import { granularitySchema, periodSchema, regionSchema } from '../../redata/index.ts';
 
 /**
- * Input of the tools that answer about a region over a period.
+ * Input of the tool that answers about generation.
  */
-export const querySchema = z.object({
+export const generationQuerySchema = z.object({
   /**
    * Part of Spain.
    */
