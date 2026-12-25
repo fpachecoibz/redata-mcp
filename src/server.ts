@@ -7,6 +7,7 @@ import { registerGetExchanges } from './tools/exchanges/get-exchanges.ts';
 import { registerGetGeneration } from './tools/generation/get-generation.ts';
 import { registerGetPeaks } from './tools/peaks/get-peaks.ts';
 import { registerGetPrices } from './tools/prices/get-prices.ts';
+import { registerGetStorage } from './tools/storage/get-storage.ts';
 
 /**
  * Creates the REData MCP server, with all its tools.
@@ -18,6 +19,7 @@ export const createServer = () => {
 
   registerGetDemand(server);
   registerGetGeneration(server);
+  registerGetStorage(server);
   registerGetPeaks(server);
   registerGetEmissions(server);
   registerGetExchanges(server);

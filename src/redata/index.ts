@@ -40,3 +40,7 @@ export { pricesSchema } from './prices/prices.schema.ts';
 export type { Prices } from './prices/prices.schema.ts';
 export { getPrices } from './prices/prices.ts';
 export type { PricesQuery } from './prices/prices.ts';
+export { storageSchema } from './storage/storage.schema.ts';
+export type { Storage } from './storage/storage.schema.ts';
+export { getStorage } from './storage/storage.ts';
+export type { StorageQuery } from './storage/storage.ts';
