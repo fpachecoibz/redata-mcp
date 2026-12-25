@@ -20,7 +20,7 @@
 | `get_exchanges`  | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                              |
 | `get_prices`     | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year  |
 
-`get_demand` and `get_generation` cover all of Spain or one part of it, by day, month or year. Autonomous communities have data by month and year only, published about four months late for generation and six for demand. `get_demand` also covers the demand by hour, up to 7 days at a time: for all of Spain since 2019 and up to this moment, and for the Canary Islands, the Balearic Islands, Ceuta and Melilla since 2011, published a few days late. The hourly demand of Spain comes from real-time measurements, which include an estimate of self-consumption since 11 December 2025, so it does not add up to the daily figures. `get_storage` covers all of Spain or one part of it, by day since 2011, and by month or year since 2007 for all of Spain. Batteries have data since 2023, are published about two weeks late, and their figures for the current month are provisional. Autonomous communities have data by month and year only, about four months late, without the generation, exchanges and demand that go with storage, and they leave out most of the batteries installed since 2026. `get_peaks` covers all of Spain and its electricity systems, but not the autonomous communities, since 2011 and up to 24 months at a time, besides the all-time records. The highest power is that of the mainland, and the highest hour is only available for the islands, Ceuta and Melilla, since 2016. Its demand figures leave out self-consumption. `get_emissions` covers all of Spain and its electricity systems, but not the autonomous communities, by day, month or year; the emissions of some technologies are published about four weeks late. `get_exchanges` covers the physical exchanges of the whole country, by day since 2011 and by month or year since 1990; they are published about two weeks late. `get_prices` covers the mainland, by hour, day, month or year, up to tomorrow once its prices are published: the spot price since 2014, and the PVPC since June 2021, so 2021 has no yearly PVPC. By month it covers up to 24 months at a time, and by year up to 5 years. Its averages count every hour the same. The PVPC includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
+The [notes](#notes) say what the data of each tool covers, how late it is published and how to read it.
 
 ## Installation
 
@@ -46,6 +46,61 @@ Add the server to the client's MCP configuration file:
   }
 }
 ```
+
+## Notes
+
+Spain has five electricity systems: the mainland, the Canary Islands, the Balearic Islands, Ceuta and Melilla.
+
+### `get_demand`
+
+- **Regions:** all of Spain, its electricity systems and the autonomous communities.
+- **Detail:** by hour, day, month or year.
+- **Autonomous communities:** by month and year only, published about six months late.
+- **By hour:** up to 7 days at a time. All of Spain has data since 2019 and up to this moment. The Canary Islands, the Balearic Islands, Ceuta and Melilla have it since 2011, published a few days late.
+- **All of Spain by hour:** the figures come from real-time measurements, which include an estimate of self-consumption since 11 December 2025, so they do not add up to the daily ones.
+
+### `get_generation`
+
+- **Regions:** all of Spain, its electricity systems and the autonomous communities.
+- **Detail:** by day, month or year.
+- **Autonomous communities:** by month and year only, published about four months late.
+
+### `get_storage`
+
+- **Regions:** all of Spain, its electricity systems and the autonomous communities.
+- **Detail:** by day since 2011, and by month or year since 2007 for all of Spain.
+- **Batteries:** data since 2023, published about two weeks late. The figures for the current month are provisional.
+- **Autonomous communities:** by month and year only, published about four months late. They come without the generation, exchanges and demand that go with storage, and leave out most of the batteries installed since 2026.
+
+### `get_peaks`
+
+- **Regions:** all of Spain and its electricity systems, but not the autonomous communities.
+- **Period:** since 2011 and up to 24 months at a time, besides the all-time records.
+- **Highest power:** that of the mainland.
+- **Highest hour:** only for the islands, Ceuta and Melilla, since 2016.
+- **Self-consumption:** left out of the demand figures.
+
+### `get_emissions`
+
+- **Regions:** all of Spain and its electricity systems, but not the autonomous communities.
+- **Detail:** by day, month or year.
+- **Delay:** the emissions of some technologies are published about four weeks late.
+
+### `get_exchanges`
+
+- **Regions:** the whole country.
+- **Detail:** by day since 2011, and by month or year since 1990.
+- **Delay:** published about two weeks late.
+- **Physical exchanges:** the figures are the electricity that crossed the border.
+
+### `get_prices`
+
+- **Regions:** the mainland.
+- **Detail:** by hour, day, month or year. By month it covers up to 24 months at a time, and by year up to 5 years.
+- **Spot price:** since 2014.
+- **PVPC:** since June 2021, so 2021 has no yearly PVPC. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
+- **Tomorrow:** available once its prices are published.
+- **Averages:** every hour counts the same.
 
 ## Contributing
 

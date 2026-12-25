@@ -45,6 +45,7 @@ You implement the change you are asked for in redata-mcp: the code, and the test
 3. **Build them**, by the kind of change:
    - **Feature or bug:** the `tdd` loop, one behavior at a time.
    - **Refactor:** the existing tests are the net. Green before you start, green and unchanged at the end. If the code to change has no test, write it first.
+   - **Performance:** the answers stay the same, so their tests are the net, as in a refactor. What is requested changes: the tests of that go first, through the `tdd` loop.
    - **Wrong test:** take the expected value from the request and the guides, not from what the code returns. Then break the code for a moment, see the test go red, and restore it.
 4. **Refactor** with the tests green. Go through the whole diff, new files included, against each guide. Done when every rule that applies to it holds.
 5. **Report.**

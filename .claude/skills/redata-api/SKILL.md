@@ -1,6 +1,6 @@
 ---
 name: redata-api
-description: REData API (apidatos.ree.es, Red Eléctrica / REE) reference - every widget with its parameters, indicator ids and units, plus response shapes, errors and limits. Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data (demand, generation mix, CO2 emissions, cross-border exchanges, grid outages, spot price, PVPC), and when a REData response is an error, empty or unexpected.
+description: REData API (apidatos.ree.es, Red Eléctrica / REE) reference - every widget with its parameters, indicator ids and units, plus response shapes, errors, limits and timing. Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data (demand, generation mix, CO2 emissions, cross-border exchanges, grid outages, spot price, PVPC), when splitting a period into requests or sending several at once, and when a REData response is an error, empty or unexpected.
 ---
 
 # REData API
@@ -186,24 +186,24 @@ For an autonomous community, `geo_limit=ccaa` and one of these `geo_ids`: Andalu
 
 `title` and `detail` are the same in every error, including permanent ones. **The cause is in `description`**, in the language of `lang`. `status` is a string and there is no `code`.
 
-| Status   | `description` (es)                                                                 | Cause                                                                                                                             |
-| -------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 400      | `Falta: start_date end_date time_trunc.`                                           | Missing parameters, listed                                                                                                        |
-| 400      | `El formato de fecha especificado no es válido.`                                   | Unparseable date                                                                                                                  |
-| 400      | `La fecha de fin debe ser posterior a la fecha de incio.`                          | `end_date` equal to or before `start_date`                                                                                        |
-| 400      | `No se ha especificado un time_trunc válido.`                                      | Value outside the four, or in uppercase                                                                                           |
-| 400      | `El geo_limit … no admite el time_trunc … para este widget.`                       | Granularity not available in the default scope                                                                                    |
-| 400      | `El parámetro geo_limit … no admite el parámetro time_trunc …`                     | Granularity not available in the requested scope                                                                                  |
-| 400      | `El parámetro geo_trunc electric_system no admite el parámetro geo_limit …`        | Scope not available in the widget                                                                                                 |
-| 400      | `El parámetro geo_trunc electric_system espera los parámetros geo_ids y geo_limit` | Incomplete geo parameters                                                                                                         |
-| 400      | `Petición fuera de rango. Límite a nivel horario: 744.`                            | Range limit exceeded                                                                                                              |
-| 400      | `No se pueden obtener datos anteriores a 2007-01-01 …`                             | Before the earliest date of the widget                                                                                            |
-| 404      | `La categoría … no existe.` / `… no se encuentra el widget …`                      | Wrong category or widget                                                                                                          |
-| 404      | HTML body                                                                          | Wrong `lang`, or no widget in the path                                                                                            |
-| **502**  | `No hay datos para los filtros seleccionados.`                                     | **Valid request with no data**: future dates, before the series starts, wrong `geo_ids`. Retrying does not help                   |
-| 500      | `No se pudo conectar al servidor de datos.`                                        | Permanent in `mercados/componentes-precio`                                                                                        |
-| 500      | HTML body                                                                          | `start_date` too early for a named scope (immediate), or server timeout (after 60 s, see [Limits and timing](#limits-and-timing)) |
-| 403, 503 | HTML body from Imperva, the firewall in front of the API                           | 403: request blocked. 503: the firewall got no answer from the API within 15 s; it carries `Retry-After: 5`                       |
+| Status   | `description` (es)                                                                 | Cause                                                                                                                                                                                                                                     |
+| -------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400      | `Falta: start_date end_date time_trunc.`                                           | Missing parameters, listed                                                                                                                                                                                                                |
+| 400      | `El formato de fecha especificado no es válido.`                                   | Unparseable date                                                                                                                                                                                                                          |
+| 400      | `La fecha de fin debe ser posterior a la fecha de incio.`                          | `end_date` equal to or before `start_date`                                                                                                                                                                                                |
+| 400      | `No se ha especificado un time_trunc válido.`                                      | Value outside the four, or in uppercase                                                                                                                                                                                                   |
+| 400      | `El geo_limit … no admite el time_trunc … para este widget.`                       | Granularity not available in the default scope                                                                                                                                                                                            |
+| 400      | `El parámetro geo_limit … no admite el parámetro time_trunc …`                     | Granularity not available in the requested scope                                                                                                                                                                                          |
+| 400      | `El parámetro geo_trunc electric_system no admite el parámetro geo_limit …`        | Scope not available in the widget                                                                                                                                                                                                         |
+| 400      | `El parámetro geo_trunc electric_system espera los parámetros geo_ids y geo_limit` | Incomplete geo parameters                                                                                                                                                                                                                 |
+| 400      | `Petición fuera de rango. Límite a nivel horario: 744.`                            | Range limit exceeded                                                                                                                                                                                                                      |
+| 400      | `No se pueden obtener datos anteriores a 2007-01-01 …`                             | Before the earliest date of the widget                                                                                                                                                                                                    |
+| 404      | `La categoría … no existe.` / `… no se encuentra el widget …`                      | Wrong category or widget                                                                                                                                                                                                                  |
+| 404      | HTML body                                                                          | Wrong `lang`, or no widget in the path                                                                                                                                                                                                    |
+| **502**  | `No hay datos para los filtros seleccionados.`                                     | **Valid request with no data**: future dates, before the series starts, wrong `geo_ids`. Retrying does not help                                                                                                                           |
+| 500      | `No se pudo conectar al servidor de datos.`                                        | Permanent in `mercados/componentes-precio`                                                                                                                                                                                                |
+| 500      | HTML body                                                                          | `start_date` too early for a named scope (immediate), a range of Ceuta or Melilla with no published day in `no-renovables-detalle-emisiones-CO2` (immediate), or server timeout (after 60 s, see [Limits and timing](#limits-and-timing)) |
+| 403, 503 | HTML body from Imperva, the firewall in front of the API                           | 403: request blocked. 503: the firewall got no answer from the API within 15 s; it carries `Retry-After: 5`                                                                                                                               |
 
 Error bodies can be HTML, so check `Content-Type` before parsing.
 
@@ -218,5 +218,29 @@ A 200 does not guarantee the data asked for:
 ## Limits and timing
 
 - **Rate limit:** about 50 requests per minute. This is an unofficial estimate; the API does not publish or announce a limit in its headers.
-- **Latency:** cached answers take under a second. A first request over a wide range can take 10 to 20 s. National queries by `year` are the slowest. For `demanda/evolucion`, `demanda/perdidas-transporte`, `balance/balance-electrico` and the `generacion` widgets, allow about 15 s per year and ask for one or two years at a time: four or five can hit the 60 s timeout. The other widgets usually answer a full 5-year range within that limit.
+- **At once:** up to 12 requests.
 - **Freshness:** daily data includes the current day, and the current month or year is returned with what has accumulated so far, with nothing to mark it as partial. Small technologies can arrive days later than the rest. Slower series are noted in each category file.
+- **Latency** grows with the days a request covers, whatever its `time_trunc`. A repeated request takes under a second. A first one takes:
+
+| Widgets                                                                                                                      | Scope                 | One year    |
+| ---------------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------- |
+| `demanda/evolucion`, `demanda/perdidas-transporte`, `balance/balance-electrico`, and those of `generacion` except `maxima-*` | national, mainland    | 10 to 15 s  |
+| The same                                                                                                                     | other systems, `ccaa` | 3 to 5 s    |
+| `intercambios`                                                                                                               |                       | 2 s         |
+| `generacion/maxima-*`, `demanda/potencia-maxima-instantanea`                                                                 |                       | 1 s or less |
+
+`mercados/precios-mercados-tiempo-real` takes under a second per month, and `demanda/demanda-tiempo-real` about a second per week.
+
+### Split a slow request
+
+Split the widgets that take 3 s or more per year, and send the parts together:
+
+| Scope                 | Period              | Parts                                              | Time                                      |
+| --------------------- | ------------------- | -------------------------------------------------- | ----------------------------------------- |
+| National, mainland    | Up to two years     | One per calendar quarter                           | 4 to 6 s for one year, about 10 s for two |
+| National, mainland    | Three to five years | One per calendar year: smaller parts are no faster | 10 to 15 s                                |
+| Other systems, `ccaa` | Any                 | One per calendar year                              | 3 to 5 s for one year                     |
+
+- **Parts add up exactly** to the figure of the whole range, with any `time_trunc`.
+- **By `year`, every part is dated 1 January**, even one that starts in July. Add the points that share a `datetime`.
+- **Every part of Ceuta or Melilla in `no-renovables-detalle-emisiones-CO2` has to reach a published day.** Join the last days to the part before them.
