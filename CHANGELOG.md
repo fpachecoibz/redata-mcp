@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.4.0...v0.5.0) (2026-12-25)
+
+
+### Features
+
+* add demand change tool ([#28](https://github.com/fpachecoibz/redata-mcp/issues/28)) ([eb3f748](https://github.com/fpachecoibz/redata-mcp/commit/eb3f7489ee750966b18716cc3d3fa0ee1a13b130))
+* add price breakdown tool ([#26](https://github.com/fpachecoibz/redata-mcp/issues/26)) ([d4484f8](https://github.com/fpachecoibz/redata-mcp/commit/d4484f8027d860bba18b0ad0280c748ec2d8c265))
+
 ## [0.4.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
