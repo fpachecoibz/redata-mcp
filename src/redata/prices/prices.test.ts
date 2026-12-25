@@ -37,6 +37,35 @@ const respondWith = ({ pvpc, spot }: Readonly<{ pvpc?: Values; spot?: Values }>)
   };
 };
 
+const respondToEachRequest = (respond: (firstDay: string) => Promise<Response> | Response) => {
+  const requestedUrls: string[] = [];
+
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+
+        requestedUrls.push(decodeURIComponent(url.href));
+
+        return respond(url.searchParams.get('start_date')?.slice(0, 10) ?? '');
+      },
+      { preconnect: () => {} },
+    ),
+  );
+
+  return requestedUrls;
+};
+
+const respondWithFirstHour = (firstDay: string) => {
+  const isSummerTime = firstDay.slice(5) >= '04-01' && firstDay.slice(5) <= '10-01';
+  const firstHour = `${firstDay}T00:00:00.000${isSummerTime ? '+02:00' : '+01:00'}`;
+
+  return Response.json({ included: [indicatorWith('600', { [firstHour]: 50 })] });
+};
+
+const urlOf = (firstDay: string, lastDay: string) =>
+  `https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real?start_date=${firstDay}T00:00&end_date=${lastDay}T23:59&time_trunc=hour`;
+
 const everyHour = (day: string, offset: string, price: number, [first, last] = [0, 23]): Values =>
   Object.fromEntries(
     Array.from({ length: last - first + 1 }, (_, index) => [
@@ -76,6 +105,94 @@ describe('getPrices', () => {
       });
     },
   );
+
+  test.each(['month', 'year'] as const)(
+    'asks for each month of a year on its own, by %s',
+    async (granularity) => {
+      const requestedUrls = respondToEachRequest(respondWithFirstHour);
+
+      await getPrices({ period: { start: '2024-01-01', end: '2024-12-31' }, granularity });
+
+      expect(requestedUrls).toEqual([
+        urlOf('2024-01-01', '2024-01-31'),
+        urlOf('2024-02-01', '2024-02-29'),
+        urlOf('2024-03-01', '2024-03-31'),
+        urlOf('2024-04-01', '2024-04-30'),
+        urlOf('2024-05-01', '2024-05-31'),
+        urlOf('2024-06-01', '2024-06-30'),
+        urlOf('2024-07-01', '2024-07-31'),
+        urlOf('2024-08-01', '2024-08-31'),
+        urlOf('2024-09-01', '2024-09-30'),
+        urlOf('2024-10-01', '2024-10-31'),
+        urlOf('2024-11-01', '2024-11-30'),
+        urlOf('2024-12-01', '2024-12-31'),
+      ]);
+    },
+  );
+
+  test('asks for the 60 months of five years, at most 12 at the same time', async () => {
+    let inFlight = 0;
+    let mostInFlight = 0;
+
+    const requestedUrls = respondToEachRequest(async (firstDay) => {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+
+      await Bun.sleep(1);
+
+      inFlight -= 1;
+
+      return respondWithFirstHour(firstDay);
+    });
+
+    const { points } = await getPrices({
+      period: { start: '2021-01-01', end: '2025-12-31' },
+      granularity: 'year',
+    });
+
+    expect(new Set(requestedUrls).size).toBe(60);
+    expect(requestedUrls).toHaveLength(60);
+    expect(mostInFlight).toBe(12);
+    expect(points).toHaveLength(5);
+  });
+
+  test.each([
+    ['hour', '2025-01-28', '2025-02-03'],
+    ['day', '2025-01-15', '2025-02-14'],
+  ] as const)(
+    'asks for a period across two months at once, by %s',
+    async (granularity, start, end) => {
+      const requestedUrls = respondToEachRequest(respondWithFirstHour);
+
+      await getPrices({ period: { start, end }, granularity });
+
+      expect(requestedUrls).toEqual([urlOf(start, end)]);
+    },
+  );
+
+  test('does not ask for the months that start after tomorrow', async () => {
+    const requestedUrls = respondToEachRequest(respondWithFirstHour);
+
+    await getPrices({ period: { start: '2026-11-01', end: '2027-02-28' }, granularity: 'month' });
+
+    expect(requestedUrls).toEqual([
+      urlOf('2026-11-01', '2026-11-30'),
+      urlOf('2026-12-01', '2026-12-31'),
+    ]);
+  });
+
+  test('asks for the month that starts tomorrow', async () => {
+    setSystemTime(new Date('2026-12-31T17:30:00+01:00'));
+
+    const requestedUrls = respondToEachRequest(respondWithFirstHour);
+
+    await getPrices({ period: { start: '2026-12-01', end: '2027-02-28' }, granularity: 'month' });
+
+    expect(requestedUrls).toEqual([
+      urlOf('2026-12-01', '2026-12-31'),
+      urlOf('2027-01-01', '2027-01-31'),
+    ]);
+  });
 
   test('gives the spot price of an hour as the average of its four quarters', async () => {
     respondWith({
@@ -177,6 +294,48 @@ describe('getPrices', () => {
       expect(points).toEqual([{ time: '2025-11-12T00:00:00+01:00', spot: 50 }]);
     });
   });
+
+  test('averages a year over its hours, not over its months', async () => {
+    const pricesByMonth: Readonly<Record<string, Values>> = {
+      '2025-01-01': everyHour('2025-01-01', '+01:00', 10, [0, 2]),
+      '2025-02-01': everyHour('2025-02-01', '+01:00', 50, [0, 0]),
+    };
+
+    respondToEachRequest((firstDay) =>
+      Response.json({ included: [indicatorWith('600', pricesByMonth[firstDay] ?? {})] }),
+    );
+
+    const { points, summary } = await getPrices({
+      period: { start: '2025-01-01', end: '2025-02-28' },
+      granularity: 'year',
+    });
+
+    expect(points.map(({ spot }) => spot)).toEqual([20]);
+    expect(summary.spot?.average).toBe(20);
+  });
+
+  test.each(['month', 'year'] as const)(
+    'averages the quarters of each hour before the hours, by %s',
+    async (granularity) => {
+      respondWith({
+        spot: {
+          '2026-01-01T00:00:00.000+01:00': 10,
+          '2026-01-01T00:15:00.000+01:00': 10,
+          '2026-01-01T00:30:00.000+01:00': 10,
+          '2026-01-01T00:45:00.000+01:00': 50,
+          '2026-01-01T01:00:00.000+01:00': 60,
+        },
+      });
+
+      const { points, summary } = await getPrices({
+        period: { start: '2026-01-01', end: '2026-01-31' },
+        granularity,
+      });
+
+      expect(points.map(({ spot }) => spot)).toEqual([40]);
+      expect(summary.spot?.average).toBe(40);
+    },
+  );
 
   describe('by day, over a day of 25 hours', () => {
     const dayOf25Hours = {

@@ -10,13 +10,13 @@ export const pricesQuerySchema = z.object({
    * Range of days, in Madrid time.
    */
   period: periodSchema.describe(
-    'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. Limits: 7 days with granularity "hour", one month with "day".',
+    'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. With granularity "month" or "year" it must start on the first day of a month or a year, and it can end on any day. Limits: 7 days with granularity "hour", one month with "day", 24 months or 5 years.',
   ),
 
   /**
    * Size of each point.
    */
   granularity: priceGranularitySchema.describe(
-    'Size of each point: "hour", or "day" for the average of its hours.',
+    'Size of each point: "hour", or "day", "month" or "year" for the average of their hours.',
   ),
 });

@@ -69,7 +69,14 @@ export const checkStartToAvoidFalseOutage = (
 
 const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, month: 24, year: 5 };
 
-const checkLength = (period: Period, granularity: Granularity) => {
+/**
+ * Checks that a period does not have too many points.
+ *
+ * @param period - Range of days to check.
+ * @param granularity - Size of each point.
+ * @throws {Error} If the period is too long.
+ */
+export const checkLength = (period: Period, granularity: Granularity) => {
   const points = countPoints(period, granularity);
   const limit = maxPoints[granularity];
 

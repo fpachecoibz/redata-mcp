@@ -22,6 +22,36 @@ const hourPriceSchema = z.object({
 });
 
 /**
+ * Average price of one day.
+ */
+const dayPriceSchema = z.object({
+  /**
+   * Start of the day, in ISO 8601 with the Madrid offset.
+   */
+  time: timeSchema.describe('Start of the day, in ISO 8601 with the Madrid offset.'),
+
+  /**
+   * Average price of that day.
+   */
+  price: z.number().describe('Average price of that day.'),
+});
+
+/**
+ * Average price of one month.
+ */
+const monthPriceSchema = z.object({
+  /**
+   * Start of the month, in ISO 8601 with the Madrid offset.
+   */
+  time: timeSchema.describe('Start of the month, in ISO 8601 with the Madrid offset.'),
+
+  /**
+   * Average price of that month.
+   */
+  price: z.number().describe('Average price of that month.'),
+});
+
+/**
  * Average and extremes of one price over a period.
  */
 const priceSummarySchema = z.object({
@@ -35,18 +65,64 @@ const priceSummarySchema = z.object({
     ),
 
   /**
+   * Present when some hours of the period have no price, only by month and by year.
+   */
+  partial: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Present when some hours of the period have no price: the average is not that of the whole period. Only with granularity "month" or "year".',
+    ),
+
+  /**
    * Cheapest hour.
    */
   min: hourPriceSchema.describe(
-    'Cheapest hour of the period, also when the points are days. The first one if several tie.',
+    'Cheapest hour of the period, whatever the size of the points. The first one if several tie.',
   ),
 
   /**
    * Most expensive hour.
    */
   max: hourPriceSchema.describe(
-    'Most expensive hour of the period, also when the points are days. The first one if several tie.',
+    'Most expensive hour of the period, whatever the size of the points. The first one if several tie.',
   ),
+
+  /**
+   * Cheapest day, only by month and by year.
+   */
+  minDay: dayPriceSchema
+    .optional()
+    .describe(
+      'Day of the period with the lowest average. The first one if several tie. Only with granularity "month" or "year".',
+    ),
+
+  /**
+   * Most expensive day, only by month and by year.
+   */
+  maxDay: dayPriceSchema
+    .optional()
+    .describe(
+      'Day of the period with the highest average. The first one if several tie. Only with granularity "month" or "year".',
+    ),
+
+  /**
+   * Cheapest whole month, only by month and by year.
+   */
+  minMonth: monthPriceSchema
+    .optional()
+    .describe(
+      'Month of the period with the lowest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+    ),
+
+  /**
+   * Most expensive whole month, only by month and by year.
+   */
+  maxMonth: monthPriceSchema
+    .optional()
+    .describe(
+      'Month of the period with the highest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+    ),
 });
 
 /**
@@ -78,12 +154,12 @@ export const pricesSchema = z.object({
   unit: z.literal('€/MWh').describe('Unit of all the prices. Divide by 1000 for €/kWh.'),
 
   /**
-   * Kind of average that `average` and the points by day are.
+   * Kind of average that `average` and the points by day, month and year are.
    */
   averageType: z
     .literal('simple')
     .describe(
-      'Kind of average that "average" and the points by day are. "simple": every hour counts the same, however much electricity was consumed in it.',
+      'Kind of average that "average" and the points by day, month and year are. "simple": every hour counts the same, however much electricity was consumed in it, so it differs from the averages weighted by energy that other sources give.',
     ),
 
   /**
@@ -99,7 +175,12 @@ export const pricesSchema = z.object({
       /**
        * PVPC in this hour.
        */
-      pvpc: z.number().optional().describe('PVPC in this hour. Absent when it is missing.'),
+      pvpc: z
+        .number()
+        .optional()
+        .describe(
+          'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing.',
+        ),
 
       /**
        * Spot market price in this hour.
@@ -125,7 +206,7 @@ export const pricesSchema = z.object({
       pvpc: priceSummarySchema
         .optional()
         .describe(
-          'Summary of the PVPC, the regulated tariff. Absent when no hour of the period has it.',
+          'Summary of the PVPC, the regulated tariff. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the period has it.',
         ),
 
       /**
@@ -136,7 +217,7 @@ export const pricesSchema = z.object({
         .describe('Summary of the spot market price. Absent when no hour of the period has it.'),
     })
     .describe(
-      'Average, cheapest hour and most expensive hour of each price over the whole period.',
+      'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month.',
     ),
 
   /**
@@ -157,7 +238,7 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'PVPC in the point: the price of the hour, or the average of the hours of the day. Absent when it is missing.',
+            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does, as in 2021.',
           ),
 
         /**
@@ -167,8 +248,26 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'Spot market price in the point: the price of the hour, or the average of the hours of the day. Absent when it is missing.',
+            'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year. Absent when it is missing.',
           ),
+
+        /**
+         * Present when the average does not reach the end of the month or year.
+         */
+        partial: z
+          .literal(true)
+          .optional()
+          .describe(
+            'Present when the average does not reach the end of the month or year, because it is in progress or the period ends before. Do not compare it with a whole one.',
+          ),
+
+        /**
+         * Last day that all the prices in the point reach, only when it is partial.
+         */
+        lastDay: z.iso
+          .date()
+          .optional()
+          .describe('Last day that all the prices in the point reach. Only with "partial".'),
       }),
     )
     .describe('Prices over time, in order. A point with no price at all is left out.'),
