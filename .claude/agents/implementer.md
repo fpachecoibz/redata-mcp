@@ -41,7 +41,7 @@ You implement the change you are asked for in redata-mcp: the code, and the test
 ## Steps
 
 1. **Read the three guides**: `docs/architecture.md` (where code goes), `docs/conventions.md` (how it is written) and `docs/testing.md` (what to test, and how). The request sets the behavior; the guides set everything else. When the change sends a request, reads a response or has a REData body in a test, load the `redata-api` skill too: every widget, code, limit, unit and response shape comes from it.
-2. **List the behaviors** the change adds or corrects, from the request and the code it touches. For a bug, trace it to its cause first. Done when each behavior could be the name of a test.
+2. **List the behaviors** the change adds or corrects, from the request and the code it touches. For a bug, trace it to its cause first. Every figure goes out as REData publishes it: one that looks wrong is for the report, not a behavior. Done when each behavior could be the name of a test.
 3. **Build them**, by the kind of change:
    - **Feature or bug:** the `tdd` loop, one behavior at a time.
    - **Refactor:** the existing tests are the net. Green before you start, green and unchanged at the end. If the code to change has no test, write it first.
@@ -66,3 +66,4 @@ The report is all that the caller sees, so write it whole each time you finish:
 - The behaviors, each with its test.
 - What you decided where the request left it open.
 - What is left to do, and why.
+- Figures of REData that look wrong, if you came across any.

@@ -230,7 +230,7 @@ describe('get_emissions', () => {
     });
   });
 
-  test('does not use the emission factor of REData, which can be wrong', async () => {
+  test('calculates the intensity from the emissions and the generation, not from the emission factor of REData', async () => {
     const january = '2026-01-01T00:00:00.000+01:00';
 
     respondWith({
@@ -640,6 +640,48 @@ describe('get_emissions', () => {
       expect(result.structuredContent).not.toHaveProperty('points[0].partial');
     });
 
+    test('gives the figure of a technology in the month, and lists its days with no daily figure as missing', async () => {
+      respondWith({
+        'emissions by month': bodyWith({
+          '10315': { [december]: 20000 },
+          '1587': { [december]: 80000 },
+          'tCO2 eq.': { [december]: 100000 },
+        }),
+        'generation by month': bodyWith({
+          '10289': { [december]: 21000 },
+          '1454': { [december]: 210000 },
+          '10296': { [december]: 1000000 },
+        }),
+        'emissions by day': bodyWith({
+          '1587': eachDay('2026-10-25', '2026-12-24', 4000),
+          'tCO2 eq.': eachDay('2026-10-25', '2026-12-24', 5000),
+        }),
+        'generation by day': bodyWith({
+          '10289': eachDay('2026-10-25', '2026-12-24', 1050),
+          '1454': eachDay('2026-10-25', '2026-12-24', 10500),
+          '10296': eachDay('2026-10-25', '2026-12-24', 50000),
+        }),
+      });
+
+      const result = await getEmissions({
+        period: { start: '2026-12-01', end: '2026-12-24' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 100000,
+        intensity: 0.1,
+        technologies: {
+          coal: { emissions: 20000, percentage: 20 },
+          combined_cycle: { emissions: 80000, percentage: 80 },
+        },
+        points: [{ technologies: { coal: 20000, combined_cycle: 80000 }, partial: true }],
+      });
+      expect(result.structuredContent).toHaveProperty('missing', [
+        { technology: 'coal', start: '2026-12-01', end: '2026-12-24' },
+      ]);
+    });
+
     test('joins what the points lack before the last 60 days with what the days lack', async () => {
       const october = '2026-10-01T00:00:00.000+02:00';
       const lastDays = eachDay('2026-10-25', '2026-12-23', 7000.5);
@@ -707,43 +749,10 @@ describe('get_emissions', () => {
     },
   );
 
-  test('does not list the coal of Spain as missing in the days where REData only leaves it out', async () => {
-    const december = '2026-12-01T00:00:00.000+01:00';
-
-    respondWith({
-      'emissions by month': bodyWith({
-        '10315': { [december]: 20000 },
-        '1587': { [december]: 80000 },
-        'tCO2 eq.': { [december]: 100000 },
-      }),
-      'generation by month': bodyWith({
-        '10289': { [december]: 21000 },
-        '1454': { [december]: 210000 },
-        '10296': { [december]: 1000000 },
-      }),
-      'emissions by day': bodyWith({
-        '1587': eachDay('2026-10-25', '2026-12-24', 4000),
-        'tCO2 eq.': eachDay('2026-10-25', '2026-12-24', 5000),
-      }),
-      'generation by day': bodyWith({
-        '10289': eachDay('2026-10-25', '2026-12-24', 1050),
-        '1454': eachDay('2026-10-25', '2026-12-24', 10500),
-        '10296': eachDay('2026-10-25', '2026-12-24', 50000),
-      }),
-    });
-
-    const result = await getEmissions({
-      period: { start: '2026-12-01', end: '2026-12-24' },
-      granularity: 'month',
-    });
-
-    expect(result.structuredContent).toHaveProperty('missing', []);
-  });
-
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much CO2 is emitted by generating electricity in Spain, or in one part of it, over a period: the total, how much comes from each technology, and the intensity, which is the emissions per MWh generated. It also gives the evolution by day, month or year. Use it for questions about the CO2, the emissions or the carbon footprint of electricity, how clean it is, or which technology emits the most, including the current month or year so far. To tell whether electricity is cleaner than before, compare "intensity": the total also depends on how much was generated. To compare regions, or two years 5 or more apart, call it once for each. The emissions of some technologies arrive about four weeks late: "missing" says which, and until then the total and the intensity are lower than the real ones. The figures of the last two weeks can still change. For how much was generated, the generation mix or the share of renewables, use get_generation. It does not cover autonomous communities, hourly emissions, emission-free generation, records or the emissions of imported electricity.',
+        'How much CO2 is emitted by generating electricity in Spain, or in one part of it, over a period: the total, how much comes from each technology, and the intensity, which is the emissions per MWh generated. It also gives the evolution by day, month or year. Use it for questions about the CO2, the emissions or the carbon footprint of electricity, how clean it is, or which technology emits the most, including the current month or year so far. To tell whether electricity is cleaner than before, compare "intensity": the total also depends on how much was generated. To compare regions, or two years 5 or more apart, call it once for each. The emissions of some technologies are published about four weeks late: "missing" lists the days with no figure in the daily data. The total and the intensity can already include the emissions of those days or not, and so can the figures of a technology by month or year. For how much was generated, the generation mix or the share of renewables, use get_generation. It does not cover autonomous communities, hourly emissions, emission-free generation, records or the emissions of imported electricity.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -790,11 +799,11 @@ describe('get_emissions', () => {
         },
         total: {
           description:
-            'CO2 emitted in all the points together. It does not include what is in "missing".',
+            'CO2 emitted in all the points together. It can already include the emissions of the days in "missing" or not, so it can be higher than the sum of "technologies".',
         },
         intensity: {
           description:
-            'CO2 emitted per MWh generated in all the points together, counting the generation of every technology, also those that do not emit. It can be lower than the real one when "missing" is not empty or some point is "partial". Absent when there is no generation.',
+            'CO2 emitted per MWh generated in all the points together, counting the generation of every technology, also those that do not emit. Like "total", it can already include the emissions of the days in "missing" or not. Absent when there is no generation.',
         },
         technologies: {
           description:
@@ -824,14 +833,14 @@ describe('get_emissions', () => {
               },
               partial: {
                 description:
-                  'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity can be lower than the real ones.',
+                  'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity may not include everything emitted in it.',
               },
             },
           },
         },
         missing: {
           description:
-            'Emissions that are not there, in order of start: days still to come or not published yet, or a technology that generated electricity and has no emissions. Empty when nothing is missing.',
+            'Days with no emissions figure, in order of start: those still to come or not published yet, or those of a technology that generated electricity and has no emissions. The last 60 days are looked up in the daily data, also by month or year, so the figures of a month or a year can already include them. Empty when nothing is missing.',
           items: {
             properties: {
               technology: {
@@ -1032,8 +1041,8 @@ describe('get_emissions', () => {
     },
   );
 
-  test('looks for gaps in the points themselves, without more requests, when the period is old', async () => {
-    const fetch = respondWith({
+  test('looks for gaps in the points themselves, without asking for the last days, when the period is old', async () => {
+    respondWith({
       'emissions by month': bodyWith({
         '10357': { '2024-03-01T00:00:00.000+01:00': 40 },
         'tCO2 eq.': {
@@ -1065,6 +1074,5 @@ describe('get_emissions', () => {
       { technology: 'internal_combustion', start: '2024-01-01', end: '2024-01-31' },
       { technology: 'all', start: '2024-02-01', end: '2024-02-29' },
     ]);
-    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

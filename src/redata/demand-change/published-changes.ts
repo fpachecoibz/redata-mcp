@@ -1,32 +1,25 @@
+import { requestDemandPublication } from '../shared/demand-publication.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays, firstDayOf, splitByPoint } from '../shared/periods.ts';
-import { findLastFinishedDay } from '../shared/publication.ts';
 import { requestChanges } from './changes.ts';
 import type { Change } from './changes.ts';
 import type { DemandChangeGranularity } from './demand-change-granularity.schema.ts';
 import type { DemandChangeQuery } from './demand-change-query.ts';
-import { noChangeError, requestLastPublishedDay } from './publication.ts';
 
-const findMonthsToAskFor = ({ start, end }: Period, lastFinishedDay: string): Period => {
-  const lastMonth = firstDayOf(end, 'month');
-  const monthBefore = firstDayOf(addDays(lastMonth, -1), 'month');
-  const firstMonth = end === lastFinishedDay ? monthBefore : lastMonth;
+const takeLastTwoMonths = ({ start, end }: Period): Period => {
+  const monthBefore = firstDayOf(addDays(firstDayOf(end, 'month'), -1), 'month');
 
-  return { start: firstMonth < start ? start : firstMonth, end };
+  return { start: monthBefore < start ? start : monthBefore, end };
 };
 
-const requestChangesOfPoints = async (
-  { region, granularity }: DemandChangeQuery,
-  finishedPeriod: Period,
-  lastFinishedDay: string,
-) => {
+const requestChangesOfPoints = async ({ region, period, granularity }: DemandChangeQuery) => {
   if (granularity === 'month') {
-    return requestChanges('month', region, finishedPeriod);
+    return requestChanges('month', region, period);
   }
 
   const changesByYear = await Promise.all(
-    splitByPoint(finishedPeriod, 'year').map(async (year) =>
-      requestChanges('year_to_date', region, findMonthsToAskFor(year, lastFinishedDay)),
+    splitByPoint(period, 'year').map(async (year) =>
+      requestChanges('year_to_date', region, takeLastTwoMonths(year)),
     ),
   );
 
@@ -38,41 +31,44 @@ const keepLastOfEachPoint = (changes: readonly Change[], granularity: DemandChan
     months.slice(-1),
   );
 
+const noChangeError = ({ region, period }: DemandChangeQuery) =>
+  new Error(
+    `There is no data on the change in demand of "${region}" from ${period.start} to ${period.end}. It is published about two days late. Use earlier dates.`,
+  );
+
 /**
- * Requests the changes in demand of a period that are published.
+ * Requests the changes in demand of a period.
  *
  * @param query - Region, period and granularity.
  * @param today - Current day.
- * @returns The change of each point, up to its last month published, and the change over the 12
- * months up to the last one published of the period.
- * @throws {Error} If nothing is published, or REData fails.
+ * @returns The change of each point, up to its last month with data, the change over the 12 months
+ * up to the last one with data of the period, and how far the demand they compare is published.
+ * @throws {Error} If there is no data, or REData fails.
  */
 export const requestPublishedChanges = async (query: DemandChangeQuery, today: string) => {
   const { region, period, granularity } = query;
-  const lastFinishedDay = findLastFinishedDay(today);
 
-  if (period.start > lastFinishedDay) {
-    throw noChangeError(query, await requestLastPublishedDay(query, today), today);
+  if (period.start > today) {
+    throw noChangeError(query);
   }
 
-  const finishedPeriod = {
+  const periodUntilToday = {
     start: period.start,
-    end: period.end < lastFinishedDay ? period.end : lastFinishedDay,
+    end: period.end < today ? period.end : today,
   };
 
-  const [lastPublishedDay, changesOfPoints, changesOf12Months] = await Promise.all([
-    requestLastPublishedDay(query, today),
-    requestChangesOfPoints(query, finishedPeriod, lastFinishedDay),
-    requestChanges('last_12_months', region, findMonthsToAskFor(finishedPeriod, lastFinishedDay)),
+  const [publication, changesOfPoints, changesOf12Months] = await Promise.all([
+    requestDemandPublication(region, period, today),
+    requestChangesOfPoints({ ...query, period: periodUntilToday }),
+    requestChanges('last_12_months', region, takeLastTwoMonths(periodUntilToday)),
   ]);
 
-  const isPublished = ({ day }: Change) => day <= lastPublishedDay;
-  const points = keepLastOfEachPoint(changesOfPoints.filter(isPublished), granularity);
-  const last12Months = changesOf12Months.findLast(isPublished);
+  const points = keepLastOfEachPoint(changesOfPoints, granularity);
+  const last12Months = changesOf12Months.at(-1);
 
   if (points.length === 0 || !last12Months) {
-    throw noChangeError(query, lastPublishedDay, today);
+    throw noChangeError(query);
   }
 
-  return { points, last12Months };
+  return { points, last12Months, publication };
 };

@@ -6,7 +6,7 @@ import { timeSchema } from '../shared/time.schema.ts';
 import { priceBreakdownGranularitySchema } from './price-breakdown-granularity.schema.ts';
 
 /**
- * Parts of the final price, which add up to it.
+ * Parts of the final price that have a figure.
  */
 const componentsSchema = z.object({
   /**
@@ -14,6 +14,7 @@ const componentsSchema = z.object({
    */
   dayAhead: z
     .number()
+    .optional()
     .describe(
       'Day-ahead market, where most of the electricity is bought the day before. It is the same market as "spot" in get_prices, with another average: here the hours with more electricity count more, and there every hour counts the same.',
     ),
@@ -23,13 +24,17 @@ const componentsSchema = z.object({
    */
   intraday: z
     .number()
-    .describe('Intraday markets, which correct what was bought the day before. Often negative.'),
+    .optional()
+    .describe(
+      'Intraday markets, which correct what was bought the day before. It can be negative.',
+    ),
 
   /**
    * Technical constraints, of the daily schedule and in real time.
    */
   technicalConstraints: z
     .number()
+    .optional()
     .describe(
       'Adjustment service: technical constraints, which change the plants that run so that the grid can carry the electricity safely, both in the daily schedule and in real time.',
     ),
@@ -39,6 +44,7 @@ const componentsSchema = z.object({
    */
   secondaryReserve: z
     .number()
+    .optional()
     .describe(
       'Adjustment service: secondary reserve, the power kept ready to correct the balance between generation and demand within minutes.',
     ),
@@ -48,8 +54,9 @@ const componentsSchema = z.object({
    */
   otherAdjustments: z
     .number()
+    .optional()
     .describe(
-      'The rest of the adjustment services together, such as deviations from the schedule, balancing energy that was not delivered and power factor control. Some of them are negative, and so can be the sum.',
+      'The rest of the adjustment services together, such as deviations from the schedule, balancing energy that was not delivered and power factor control. It can be negative.',
     ),
 
   /**
@@ -57,25 +64,17 @@ const componentsSchema = z.object({
    */
   capacityPayments: z
     .number()
+    .optional()
     .describe('Capacity payments, which plants receive for being available.'),
 
   /**
-   * Gas price cap, absent when it did not change the price.
+   * Gas price cap.
    */
   gasCap: z
     .number()
     .optional()
     .describe(
-      'Gas price cap of 2022 and 2023: what consumers paid to compensate power plants for it. It is not what the cap saved, because "dayAhead" was lower with it. Absent when it did not change the price: it only did from June 2022 to February 2023, and an average over more months counts the others as 0.',
-    ),
-
-  /**
-   * What the final price has and the other components do not, or the other way around if negative.
-   */
-  difference: z
-    .number()
-    .describe(
-      'Final price minus the other components, so that all of them add up to it. By month it is 0 from July 2020 to May 2025. Until June 2020 it is 0 or positive, up to 2.81 €/MWh: the final price includes what large consumers were paid for being ready to cut their demand (interruptibility), which the source does not publish as a component. Since June 2025 it is negative: the components that the source publishes add up to about 1 to 2 €/MWh more than the final price. Averages of several months can also have a cent or so of rounding here.',
+      'Gas price cap of 2022 and 2023: what consumers paid to compensate power plants for it. It is not what the cap saved, because "dayAhead" was lower with it.',
     ),
 });
 
@@ -89,13 +88,15 @@ const breakdownSchema = z.object({
   finalPrice: z
     .number()
     .describe(
-      'Final price: the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill. It is the sum of "components".',
+      'Final price: the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill.',
     ),
 
   /**
-   * Parts of the final price, which add up to it.
+   * Parts of the final price that have a figure.
    */
-  components: componentsSchema.describe('Parts of the final price, which add up to it.'),
+  components: componentsSchema.describe(
+    'Parts of the final price. A part with no figure is left out, which is not a zero.',
+  ),
 
   /**
    * Adjustment services together.
@@ -103,33 +104,43 @@ const breakdownSchema = z.object({
   adjustmentServices: z
     .object({
       /**
-       * Price of all the adjustment services.
+       * Price of all the adjustment services, absent when it has no figure.
        */
       price: z
         .number()
-        .describe('Sum of "technicalConstraints", "secondaryReserve" and "otherAdjustments".'),
+        .optional()
+        .describe('Price of all of them together. Absent when it has no figure.'),
 
       /**
-       * Share of the final price, from 0 to 100.
+       * Share of the final price, from 0 to 100, absent when `price` is.
        */
-      percentage: z.number().describe('Share of the final price, from 0 to 100.'),
+      percentage: z
+        .number()
+        .optional()
+        .describe('Share of the final price, from 0 to 100. Absent when "price" is.'),
 
       /**
-       * Cost of all the adjustment services, in euros.
+       * Cost of all the adjustment services, in euros, absent when it has no figure.
        */
-      cost: z.number().describe('What they cost in €: the price of each month times its energy.'),
+      cost: z
+        .number()
+        .optional()
+        .describe(
+          'What all of them cost in €. That of a year is the sum of its months and, with "partial", of those published so far, which can be more than the months that the prices and "energy" cover. Absent when it, or one of the months it adds up, has no figure.',
+        ),
     })
     .describe(
       'All the adjustment services together, which keep the grid stable. They are already in "components": do not add them again.',
     ),
 
   /**
-   * Electricity that the price was paid for, in MWh.
+   * Electricity that the price was paid for, in MWh, absent when it has no figure.
    */
   energy: z
     .number()
+    .optional()
     .describe(
-      'Electricity that the final price was paid for, in MWh. Multiply any price here by it to get what that part cost in €, such as the gas price cap.',
+      'Electricity that the final price was paid for, in MWh. Absent when it has no figure.',
     ),
 });
 
@@ -177,21 +188,24 @@ export const priceBreakdownSchema = z.object({
     ),
 
   /**
-   * Final price, parts and energy of the whole period.
+   * Final price, parts and energy of the whole period, absent when a point has no energy.
    */
   summary: breakdownSchema
     .extend({
       /**
-       * Present when some month of the period is missing.
+       * Present when the figures do not cover the whole period.
        */
       partial: z
         .literal(true)
         .optional()
         .describe(
-          'Present when some months of the period are in "missing": the figures cover only the others. Do not compare them with those of a whole period.',
+          'Present when some point is "partial" or some months of the period are in "missing": the figures do not cover all of it. Do not compare them with those of a whole period.',
         ),
     })
-    .describe('Final price of the whole period, its parts and its energy.'),
+    .optional()
+    .describe(
+      'Final price of the whole period, its parts and its energy: the average of the points, weighted by their energy, in which a part counts as 0 in the points without it. Absent when a point has no energy to weight it by.',
+    ),
 
   /**
    * Final price, parts and energy over time, in order.
@@ -207,25 +221,19 @@ export const priceBreakdownSchema = z.object({
         ...breakdownSchema.shape,
 
         /**
-         * Present when some month of the year is missing.
+         * Present when the figures of a year can cover only some of its months.
          */
         partial: z
           .literal(true)
           .optional()
           .describe(
-            'Present when some months of the year are in "missing": the figures cover only the others. Do not compare them with those of a whole year. Only with granularity "year".',
+            'Present when the figures of a year do not cover all of it yet, such as the year in progress. Its prices and its energy can cover fewer months than those already published with granularity "month". Do not compare them with those of a whole year. Only with granularity "year".',
           ),
-
-        /**
-         * Last day of the last month published in the year, only when it is partial.
-         */
-        lastDay: z.iso
-          .date()
-          .optional()
-          .describe('Last day of the last month published in the year. Only with "partial".'),
       }),
     )
-    .describe('Final price over time, in order. A point with no month published is left out.'),
+    .describe(
+      'Final price over time, in order. A month or a year with no final price published is left out.',
+    ),
 
   /**
    * Parts of the period with no data.

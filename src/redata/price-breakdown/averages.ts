@@ -1,56 +1,42 @@
-import { roundToCents, sum, sumWithoutRounding, toPercentage } from '../shared/numbers.ts';
-import type { MonthlyPrices } from './monthly-prices.ts';
-
-const addUpAdjustments = ({
-  technicalConstraints,
-  secondaryReserve,
-  otherAdjustments,
-}: Pick<
-  MonthlyPrices['components'],
-  'technicalConstraints' | 'secondaryReserve' | 'otherAdjustments'
->) => sumWithoutRounding([technicalConstraints, secondaryReserve, otherAdjustments]);
+import { sumIfComplete, sumWithoutRounding } from '../shared/numbers.ts';
+import { mapComponents } from './published-prices.ts';
+import type { PriceFigures } from './published-prices.ts';
 
 /**
- * Breaks down the final price of several months together, weighted by the energy of each one.
+ * Averages the prices of several points, weighted by the energy of each one, and adds up their
+ * energy and their cost.
  *
- * @param months - Prices of each month, at least one.
- * @returns The final price, its parts, which add up to it once rounded, and the energy.
+ * @param points - Figures of each point.
+ * @returns The figures of all of them together, which for a single point are its own, or nothing when
+ * a point has no energy to weight it by.
  */
-export const breakDown = (months: readonly MonthlyPrices[]) => {
-  const energy = sum(months.map((month) => month.energy));
+export const averageByEnergy = (points: readonly PriceFigures[]): PriceFigures | undefined => {
+  const [first, ...others] = points;
 
-  const costOf = (priceOf: (month: MonthlyPrices) => number) =>
-    sumWithoutRounding(months.map((month) => priceOf(month) * month.energy));
+  if (others.length === 0) {
+    return first;
+  }
 
-  const averageOf = (priceOf: (month: MonthlyPrices) => number) =>
-    roundToCents(costOf(priceOf) / energy);
+  const energy = sumIfComplete(points.map((point) => point.energy));
 
-  const finalPrice = averageOf((month) => month.finalPrice);
-  const gasCap = averageOf(({ components }) => components.gasCap);
+  if (energy === undefined) {
+    return undefined;
+  }
 
-  const published = {
-    dayAhead: averageOf(({ components }) => components.dayAhead),
-    intraday: averageOf(({ components }) => components.intraday),
-    technicalConstraints: averageOf(({ components }) => components.technicalConstraints),
-    secondaryReserve: averageOf(({ components }) => components.secondaryReserve),
-    otherAdjustments: averageOf(({ components }) => components.otherAdjustments),
-    capacityPayments: averageOf(({ components }) => components.capacityPayments),
-    ...(gasCap !== 0 && { gasCap }),
-  };
+  const averageOf = (findPrice: (point: PriceFigures) => number | undefined) =>
+    sumWithoutRounding(points.map((point) => (findPrice(point) ?? 0) * (point.energy ?? 0))) /
+    energy;
 
-  const adjustments = roundToCents(addUpAdjustments(published));
+  const averageIfPublished = (findPrice: (point: PriceFigures) => number | undefined) =>
+    points.some((point) => findPrice(point) !== undefined) ? averageOf(findPrice) : undefined;
 
   return {
-    finalPrice,
-    components: {
-      ...published,
-      difference: roundToCents(finalPrice - sumWithoutRounding(Object.values(published))),
-    },
-    adjustmentServices: {
-      price: adjustments,
-      percentage: toPercentage(adjustments, finalPrice),
-      cost: Math.round(costOf(({ components }) => addUpAdjustments(components))),
-    },
+    finalPrice: averageOf(({ finalPrice }) => finalPrice),
+    components: mapComponents((component) =>
+      averageIfPublished(({ components }) => components[component]),
+    ),
+    adjustmentsPrice: averageIfPublished(({ adjustmentsPrice }) => adjustmentsPrice),
+    adjustmentsCost: sumIfComplete(points.map(({ adjustmentsCost }) => adjustmentsCost)),
     energy,
   };
 };

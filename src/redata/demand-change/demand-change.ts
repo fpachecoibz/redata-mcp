@@ -1,4 +1,5 @@
 import { asCall } from '../shared/call.ts';
+import type { DemandPublication } from '../shared/demand-publication.ts';
 import { checkPeriod } from '../shared/limits.ts';
 import {
   addDays,
@@ -17,46 +18,49 @@ import { requestPublishedChanges } from './published-changes.ts';
 
 const firstDay = '2011-01-01';
 
-const firstDayOfReliableMonths = '2012-01-01';
-
-const checkMonthsAreReliable = ({ period, granularity }: DemandChangeQuery) => {
-  if (granularity === 'month' && period.start < firstDayOfReliableMonths) {
-    throw new Error(
-      `The change in demand with granularity "month" starts on ${firstDayOfReliableMonths}. Use that date or a later one as "start", or granularity "year", which starts on ${firstDay}.`,
-    );
-  }
-};
-
 const describeChange = ({ change, components }: Change) => ({ change, components });
 
-const dayOfRevision = 12;
+const describeMonth = (month: string, { daysWithData, pendingDays }: DemandPublication) => {
+  const isInMonth = (day: string) => firstDayOf(day, 'month') === month;
+  const isWhole = !pendingDays.some(isInMonth);
 
-const markIfProvisional = ({ day }: Change, today: string) => {
-  const lastDayOfNextMonth = lastDayOf(addDays(lastDayOf(day, 'month'), 1), 'month');
-
-  return today <= addDays(lastDayOfNextMonth, dayOfRevision) && { provisional: true as const };
+  return {
+    isWhole,
+    lastDay: isWhole ? lastDayOf(month, 'month') : daysWithData.findLast(isInMonth),
+  };
 };
 
-const describePoint = (change: Change, granularity: DemandChangeGranularity, today: string) => {
-  const lastDay = lastDayOf(change.day, 'month');
-  const isPartial = lastDay < lastDayOf(change.day, granularity);
+const describePoint = (
+  change: Change,
+  granularity: DemandChangeGranularity,
+  publication: DemandPublication,
+) => {
+  const { isWhole, lastDay } = describeMonth(change.day, publication);
+  const isPartial = !isWhole || lastDay !== lastDayOf(change.day, granularity);
 
   return {
     time: granularity === 'year' ? `${firstDayOf(change.day, 'year')}T00:00:00+01:00` : change.time,
     ...describeChange(change),
     ...(isPartial && { partial: true as const, lastDay }),
-    ...markIfProvisional(change, today),
   };
 };
 
-const describeLast12Months = (change: Change, today: string) => {
-  const end = lastDayOf(change.day, 'month');
-  const [year, ...monthAndDay] = addDays(end, 1).split('-');
+const findStartOf12Months = (end: string) => {
+  const start = new Date(addDays(end, 1));
+
+  start.setUTCFullYear(start.getUTCFullYear() - 1);
+
+  return start.toISOString().slice(0, 10);
+};
+
+const describeLast12Months = (change: Change, publication: DemandPublication) => {
+  const { isWhole, lastDay } = describeMonth(change.day, publication);
+  const end = lastDay ?? lastDayOf(change.day, 'month');
 
   return {
-    period: { start: [Number(year) - 1, ...monthAndDay].join('-'), end },
+    period: { start: findStartOf12Months(end), end },
     ...describeChange(change),
-    ...markIfProvisional(change, today),
+    ...(!isWhole && { partial: true as const }),
   };
 };
 
@@ -75,28 +79,27 @@ const listMonths = (
  *
  * @param query - Region, period and granularity.
  * @returns The changes on a year earlier, in %, and their causes.
- * @throws {Error} If the period is not supported, nothing is published yet, or REData fails.
+ * @throws {Error} If the period is not supported, there is no data, or REData fails.
  */
 export const getDemandChange = asCall(async (query: DemandChangeQuery): Promise<DemandChange> => {
   const { region, period, granularity } = query;
   const today = getToday();
 
-  checkMonthsAreReliable(query);
   checkPeriod(period, granularity, today, {
     name: 'The change in demand',
     firstDay,
     isDaily: false,
   });
 
-  const { points, last12Months } = await requestPublishedChanges(query, today);
+  const { points, last12Months, publication } = await requestPublishedChanges(query, today);
 
   return {
     region,
     period,
     granularity,
     unit: '%',
-    last12Months: describeLast12Months(last12Months, today),
-    points: points.map((change) => describePoint(change, granularity, today)),
+    last12Months: describeLast12Months(last12Months, publication),
+    points: points.map((change) => describePoint(change, granularity, publication)),
     missing: findMissing(period, 'month', listMonths(points, granularity)),
   };
 });

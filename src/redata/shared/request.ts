@@ -86,10 +86,10 @@ export type Indicator = Readonly<{
   >;
 
   /**
-   * All-time records, one per season and usually outside the period, empty except in the widgets of
+   * All-time records of winter and summer, usually outside the period, empty except in the widgets of
    * peaks.
    */
-  records: Indicator['points'];
+  records: Readonly<Record<'winter' | 'summer', Indicator['points']>>;
 }>;
 
 const hasOffset = (datetime: string) => /(?:Z|[+-]\d{2}:\d{2})$/.test(datetime);
@@ -189,6 +189,9 @@ export const requestIndicators = async (
     id,
     lastUpdate: attributes['last-update'],
     points: leaveOutDaysNotAskedFor(toPoints(attributes.values), query),
-    records: toPoints([...(attributes.maxValueWinter ?? []), ...(attributes.maxValueSummer ?? [])]),
+    records: {
+      winter: toPoints(attributes.maxValueWinter ?? []),
+      summer: toPoints(attributes.maxValueSummer ?? []),
+    },
   }));
 };

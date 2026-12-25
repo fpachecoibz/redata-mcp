@@ -56,22 +56,19 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 ### `get_demand`
 
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
-- **Detail:** by hour, day, month or year.
-- **Autonomous communities:** by month and year only, published about six months late.
-- **By hour:** up to 7 days at a time. All of Spain has data since 2019 and up to this moment. The Canary Islands, the Balearic Islands, Ceuta and Melilla have it since 2011, published a few days late.
-- **All of Spain by hour:** the figures come from real-time measurements, which include an estimate of self-consumption since 11 December 2025, so they do not add up to the daily ones.
+- **Detail:** by hour, day, month or year. By hour, up to 7 days at a time.
+- **Delay:** by day, month and year, the figures of Spain and its electricity systems reach today or a couple of days ago. The points that are not complete yet are marked as partial.
+- **All of Spain by hour:** real-time measurements since 2019 and up to this moment. They are not comparable with the metered figures of the rest.
+- **Electricity systems by hour:** metered figures since 2011, with the same delay.
+- **Autonomous communities:** by month and year only. The last six months or so are incomplete, and marked as partial.
 
 ### `get_demand_change`
 
 - **Regions:** all of Spain, the mainland, the Canary Islands and the Balearic Islands.
-- **Detail:** by month since 2012 and by year since 2011, always compared with a year earlier. Every answer adds the last 12 months. By month it covers up to 24 months at a time, and by year up to 5 years.
-- **Delay:** each month is published a few days after it ends. The month in progress is left out, and a year in progress covers the months published so far and is marked as partial.
-- **Revisions:** the last month or two are marked as provisional, because they can still change by up to about one point.
+- **Detail:** by month or year since 2011, always compared with a year earlier. Every answer adds the last 12 months. By month it covers up to 24 months at a time, and by year up to 5 years.
+- **Delay:** about two days. The month and the year in progress are marked as partial.
 - **Underlying change:** what is left without the temperature and the calendar, such as economic activity, electrification, efficiency and self-consumption. It is a change in %, not an amount of electricity.
 - **Temperature:** compared with a year earlier, not with a normal year.
-- **Difference with `get_demand`:** the change worked out from its figures is up to 0.8 points higher in 2023 and 0.4 in 2025 for all of Spain, and up to 1.2 in 2023 for the Canary Islands, because the level of its series steps up in those years. Take percentages from here and amounts from there.
-- **Canary Islands:** some months from October 2013 to October 2015 differ by up to 7 points from the change in `get_demand`.
-- **Leap years:** in February of a leap year and of the year after, the extra day can count in any of the three parts.
 
 ### `get_generation`
 
@@ -83,16 +80,19 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
 - **Detail:** by day since 2011, and by month or year since 2007 for all of Spain.
-- **Batteries:** data since 2023, published about two weeks late. The figures for the current month are provisional.
-- **Autonomous communities:** by month and year only, published about four months late. They come without the generation, exchanges and demand that go with storage, and leave out most of the batteries installed since 2026.
+- **Delay:** the figures of Spain and its electricity systems reach today or a couple of days ago, except those of batteries.
+- **Batteries:** data since 2023, published about two weeks late. The current month is marked as partial.
+- **Autonomous communities:** by month and year only, published about four months late. They come without the generation, exchanges and demand that go with storage.
 
 ### `get_peaks`
 
 - **Regions:** all of Spain and its electricity systems, but not the autonomous communities.
 - **Period:** since 2011 and up to 24 months at a time, besides the all-time records.
-- **Highest power:** that of the mainland.
-- **Highest hour:** only for the islands, Ceuta and Melilla, since 2016.
-- **Self-consumption:** left out of the demand figures.
+- **Demand:** the highest power, the highest hour and the highest day.
+- **Highest power:** that of the mainland, also for all of Spain.
+- **Highest hour:** that of the mainland for all of Spain. The islands, Ceuta and Melilla have it since 2016.
+- **Renewable generation:** the highest day.
+- **Delay:** the figures reach today or a couple of days ago. A period that can still change is marked as partial.
 
 ### `get_emissions`
 
@@ -120,12 +120,10 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 
 - **Regions:** the mainland.
 - **Detail:** by month or year since 2014. By month it covers up to 24 months at a time, and by year up to 5 years.
-- **Delay:** each month is published around the 11th of the next one. A year in progress covers the months published so far, and is marked as partial.
+- **Delay:** each month is published around the 11th of the next one. The year in progress is marked as partial.
 - **Final price:** the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill.
 - **Averages:** weighted by energy, so the hours and months with more electricity count more.
-- **Difference:** the part of the final price that REData does not explain with its components. Until June 2020 it is the interruptibility service. Since June 2025 it is negative, because the components add up to 1 to 2 €/MWh more than the final price.
-- **Gas price cap:** it only appears in the months when it changed the price, from June 2022 to February 2023.
-- **Cost in euros:** calculated as the price of the adjustment services times the energy of each month. Since June 2025 it is higher than the cost that REData publishes, which leaves out part of the components.
+- **Cost in euros:** that of the adjustment services.
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 ---
 name: redata-api
-description: REData API (apidatos.ree.es, Red Eléctrica / REE) reference - every widget with its parameters, indicator ids and units, plus response shapes, errors, limits and timing. Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data (demand, generation mix, CO2 emissions, cross-border exchanges, grid outages, spot price, PVPC), when splitting a period into requests or sending several at once, and when a REData response is an error, empty or unexpected.
+description: REData API (apidatos.ree.es, Red Eléctrica / REE) reference - every widget with its parameters, indicator ids and units, plus response shapes, errors, limits and timing. Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data (demand, generation mix, CO2 emissions, cross-border exchanges, grid outages, spot price, PVPC), when planning how many requests to send and how long they take, and when a REData response is an error, empty or unexpected.
 ---
 
 # REData API
@@ -162,7 +162,7 @@ For an autonomous community, `geo_limit=ccaa` and one of these `geo_ids`: Andalu
 | `values[].percentage`                  | Share from 0 to 1 of the group in that period, using absolute values. Not a percentage change. Can be the string `"1"`.                                                        |
 | `values[].datetime`                    | Start of the period, or the moment of the peak in maximum widgets.                                                                                                             |
 | `attributes.total`, `total-percentage` | Nested widgets only. Sum of `value` over the range, and its share of the group. Meaningless for prices.                                                                        |
-| `last-update`                          | When REData last recalculated that data, not the date of the last point.                                                                                                       |
+| `last-update`                          | When REData last recalculated the data of the first month in the range, not the date of the last point. For the update of a month, request it on its own.                      |
 | `color`, `icon`, `groupId`, `meta`     | Presentation, grouping and server cache.                                                                                                                                       |
 
 **Missing data is absent, never `null`.** Points are dropped from `values`, and an indicator with no data in the range disappears from `included`. Series in one response can have different lengths, so join them by `datetime`.
@@ -217,10 +217,10 @@ A 200 does not guarantee the data asked for:
 
 ## Limits and timing
 
-- **Rate limit:** about 50 requests per minute. This is an unofficial estimate; the API does not publish or announce a limit in its headers.
+- **Rate limit:** about 50 requests per minute, an estimate. The headers do not announce it.
 - **At once:** up to 12 requests.
 - **After a burst**, the firewall answers 503 to everything, single requests too, for one or two minutes.
-- **Freshness:** daily data includes the current day, and the current month or year is returned with what has accumulated so far, with nothing to mark it as partial. Small technologies can arrive days later than the rest. Slower series are noted in each category file.
+- **Freshness:** daily data reaches the day of its `last-update`, which was not over then. That is today, or a day or two ago when there has been no update since. The current month or year is returned with what has accumulated so far, with nothing to mark it as partial. Small technologies can arrive days later than the rest. Slower series are noted in each category file.
 - **Latency** grows with the days a request covers, whatever its `time_trunc`. A repeated request takes under a second. A first one takes:
 
 | Widgets                                                                                                                      | Scope                 | One year    |
@@ -232,16 +232,7 @@ A 200 does not guarantee the data asked for:
 
 `mercados/precios-mercados-tiempo-real` takes under a second per month, and `demanda/demanda-tiempo-real` about a second per week.
 
-### Split a slow request
-
-Split the widgets that take 3 s or more per year, and send the parts together:
-
-| Scope                 | Period              | Parts                                              | Time                                                                            |
-| --------------------- | ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
-| National, mainland    | Up to two years     | One per calendar quarter                           | 4 to 6 s for one year, 3 to 10 s for two, and up to 18 s for two of the balance |
-| National, mainland    | Three to five years | One per calendar year: smaller parts are no faster | 10 to 15 s                                                                      |
-| Other systems, `ccaa` | Any                 | One per calendar year                              | 3 to 5 s for one year                                                           |
+### Several requests for one period
 
 - **Parts add up exactly** to the figure of the whole range, with any `time_trunc`.
 - **By `year`, every part is dated 1 January**, even one that starts in July. Add the points that share a `datetime`.
-- **Every part of Ceuta or Melilla in `no-renovables-detalle-emisiones-CO2` has to reach a published day.** Join the last days to the part before them.

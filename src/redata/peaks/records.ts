@@ -1,116 +1,47 @@
-import type { Period } from '../shared/period.schema.ts';
-import { getLastYear } from '../shared/periods.ts';
-import { requestFinishedDays } from './finished-days.ts';
-import { findHighest, toEnergy } from './highest.ts';
+import { toEnergy } from './highest.ts';
 import type { Figure } from './highest.ts';
-import { noRecordsError } from './no-data.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 import type { Peaks } from './peaks.schema.ts';
-import { hasPowerInsteadOfHour } from './published-peaks.ts';
-import { requestDemandDaysOfCanaryIslands, requestPublishedRecords } from './published-records.ts';
-import { isInSummer, isInWinter } from './seasons.ts';
+import { findRegionWithDemandPeaks, requestRecords } from './published-peaks.ts';
+import type { PublishedRecords } from './published-peaks.ts';
 
-const findRecord = (figures: readonly Figure[]) => {
-  const record = findHighest(figures);
-
-  if (!record) {
-    throw noRecordsError();
-  }
-
-  return record;
-};
-
-const findRecordAndSeasons = <Peak extends object>(
-  figures: readonly Figure[],
+const describeRecords = <Peak extends object>(
+  { highest, winter, summer }: PublishedRecords,
   toPeak: (figure: Figure) => Peak,
-) => ({
-  ...toPeak(findRecord(figures)),
-  winter: toPeak(findRecord(figures.filter(isInWinter))),
-  summer: toPeak(findRecord(figures.filter(isInSummer))),
-});
+) => ({ ...toPeak(highest), winter: toPeak(winter), summer: toPeak(summer) });
 
 const toPower = ({ time, value }: Figure) => ({ time, power: value });
 
-const getPowerOrHour = async (
-  region: PeaksRegion,
-  lastTwoYears: Period,
-): Promise<Pick<Peaks, 'power' | 'hour'>> => {
-  if (hasPowerInsteadOfHour(region)) {
-    const powers = await requestPublishedRecords('power', 'mainland', lastTwoYears);
+const getDemandRecords = async (region: PeaksRegion, today: string): Promise<Peaks> => {
+  const regionWithPeaks = findRegionWithDemandPeaks(region);
 
-    return { power: { region: 'mainland', ...findRecordAndSeasons(powers, toPower), unit: 'MW' } };
-  }
-
-  const hours = await requestPublishedRecords('hour', region, lastTwoYears);
-
-  return { hour: { region, ...findRecordAndSeasons(hours, toEnergy), unit: 'MWh' } };
-};
-
-const requestPublishedDays = async (
-  metric: PeakMetric,
-  region: PeaksRegion,
-  lastTwoYears: Period,
-) => {
-  if (metric === 'renewable_generation') {
-    return requestPublishedRecords('renewable_day', region, lastTwoYears);
-  }
-
-  return region === 'canary_islands'
-    ? requestDemandDaysOfCanaryIslands(lastTwoYears)
-    : requestPublishedRecords('demand_day', region, lastTwoYears);
-};
-
-const requestDays = async (
-  metric: PeakMetric,
-  region: PeaksRegion,
-  lastTwoYears: Period,
-  today: string,
-) => {
-  const [published, revised] = await Promise.all([
-    requestPublishedDays(metric, region, lastTwoYears),
-    requestFinishedDays(metric, region, lastTwoYears, today),
-  ]);
-
-  const revisedDays = new Set(revised.map(({ day }) => day));
-
-  return [...published.filter(({ day }) => !revisedDays.has(day)), ...revised];
-};
-
-const getDemandRecords = async (
-  region: PeaksRegion,
-  lastTwoYears: Period,
-  today: string,
-): Promise<Peaks> => {
-  const regionWithDataBefore2011 = region === 'spain' ? 'mainland' : region;
-
-  const [powerOrHour, days] = await Promise.all([
-    getPowerOrHour(region, lastTwoYears),
-    requestDays('demand', regionWithDataBefore2011, lastTwoYears, today),
+  const [powers, hours, days] = await Promise.all([
+    regionWithPeaks === 'mainland' ? requestRecords('power', regionWithPeaks, today) : undefined,
+    requestRecords('hour', regionWithPeaks, today),
+    requestRecords('demand_day', regionWithPeaks, today),
   ]);
 
   return {
     metric: 'demand',
     region,
     basis: 'metered',
-    ...powerOrHour,
-    day: {
-      region: regionWithDataBefore2011,
-      ...findRecordAndSeasons(days, toEnergy),
-      unit: 'MWh',
-    },
+    ...(powers && {
+      power: { region: 'mainland', ...describeRecords(powers, toPower), unit: 'MW' },
+    }),
+    hour: { region: regionWithPeaks, ...describeRecords(hours, toEnergy), unit: 'MWh' },
+    day: { region: regionWithPeaks, ...describeRecords(days, toEnergy), unit: 'MWh' },
   };
 };
 
-const getRenewableRecord = async (
-  region: PeaksRegion,
-  lastTwoYears: Period,
-  today: string,
-): Promise<Peaks> => {
-  const metric = 'renewable_generation';
-  const days = await requestDays(metric, region, lastTwoYears, today);
+const getRenewableRecord = async (region: PeaksRegion, today: string): Promise<Peaks> => {
+  const { highest } = await requestRecords('renewable_day', region, today);
 
-  return { metric, region, day: { region, ...toEnergy(findRecord(days)), unit: 'MWh' } };
+  return {
+    metric: 'renewable_generation',
+    region,
+    day: { region, ...toEnergy(highest), unit: 'MWh' },
+  };
 };
 
 /**
@@ -127,10 +58,5 @@ export const getRecords = async (
   metric: PeakMetric,
   region: PeaksRegion,
   today: string,
-): Promise<Peaks> => {
-  const lastTwoYears = { start: getLastYear(today).start, end: today };
-
-  return metric === 'demand'
-    ? getDemandRecords(region, lastTwoYears, today)
-    : getRenewableRecord(region, lastTwoYears, today);
-};
+): Promise<Peaks> =>
+  metric === 'demand' ? getDemandRecords(region, today) : getRenewableRecord(region, today);

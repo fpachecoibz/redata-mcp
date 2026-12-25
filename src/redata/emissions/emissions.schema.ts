@@ -44,7 +44,9 @@ export const emissionsSchema = z.object({
    */
   total: z
     .number()
-    .describe('CO2 emitted in all the points together. It does not include what is in "missing".'),
+    .describe(
+      'CO2 emitted in all the points together. It can already include the emissions of the days in "missing" or not, so it can be higher than the sum of "technologies".',
+    ),
 
   /**
    * Emissions per MWh generated in all the points together.
@@ -53,7 +55,7 @@ export const emissionsSchema = z.object({
     .number()
     .optional()
     .describe(
-      'CO2 emitted per MWh generated in all the points together, counting the generation of every technology, also those that do not emit. It can be lower than the real one when "missing" is not empty or some point is "partial". Absent when there is no generation.',
+      'CO2 emitted per MWh generated in all the points together, counting the generation of every technology, also those that do not emit. Like "total", it can already include the emissions of the days in "missing" or not. Absent when there is no generation.',
     ),
 
   /**
@@ -123,14 +125,14 @@ export const emissionsSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity can be lower than the real ones.',
+            'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity may not include everything emitted in it.',
           ),
       }),
     )
     .describe('Emissions over time, in order. A point with no emissions data is left out.'),
 
   /**
-   * Emissions that are not there.
+   * Days with no emissions figure, of a technology or of any of them.
    */
   missing: z
     .array(
@@ -146,7 +148,7 @@ export const emissionsSchema = z.object({
       }),
     )
     .describe(
-      'Emissions that are not there, in order of start: days still to come or not published yet, or a technology that generated electricity and has no emissions. Empty when nothing is missing.',
+      'Days with no emissions figure, in order of start: those still to come or not published yet, or those of a technology that generated electricity and has no emissions. The last 60 days are looked up in the daily data, also by month or year, so the figures of a month or a year can already include them. Empty when nothing is missing.',
     ),
 });
 

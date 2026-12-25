@@ -14,62 +14,60 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 
 import { createServer } from '../../server.ts';
 
-type Month = Readonly<Record<string, number>>;
+/**
+ * Figures of a month or a year, by the id of the indicator.
+ */
+type Prices = Readonly<Record<string, number>>;
 
-type Months = Readonly<Record<string, Month>>;
+/**
+ * Figures of each month, as YYYY-MM, or of each year, as YYYY.
+ */
+type PricesByPoint = Readonly<Record<string, Prices>>;
 
 const finalPrice = 'Precio total';
 
 const energy = 'Energía de cierre';
 
-const groups = {
-  Mercados: ['883', '886'],
-  Ajustes: ['884', '885', '889', '1362', '890', '891', '1289', '893', 'Ajustes'],
-  Pagos: ['892', '10406'],
-  [finalPrice]: [finalPrice],
-  [energy]: [energy],
+const cost = 'Coste de servicios de ajuste';
+
+const startOf = (point: string) => {
+  const [year, month = '01'] = point.split('-');
+  const isSummerTime = month >= '04' && month <= '10';
+
+  return `${year}-${month}-01T00:00:00.000${isSummerTime ? '+02:00' : '+01:00'}`;
 };
 
-const startOf = (month: string) => {
-  const isSummerTime = month.slice(5) >= '04' && month.slice(5) <= '10';
-
-  return `${month}-01T00:00:00.000${isSummerTime ? '+02:00' : '+01:00'}`;
-};
-
-const indicatorOf = (id: string, months: Months) => ({
-  id,
-  attributes: {
-    values: Object.entries(months).flatMap(([month, { [id]: value }]) =>
-      value === undefined ? [] : [{ value, datetime: startOf(month) }],
-    ),
-  },
-});
-
-const bodyWith = (months: Months) => ({
-  included: Object.entries(groups).map(([id, codes]) => ({
+const indicatorsOf = (points: PricesByPoint) =>
+  [...new Set(Object.values(points).flatMap((prices) => Object.keys(prices)))].map((id) => ({
     id,
     attributes: {
-      content: codes
-        .map((code) => indicatorOf(code, months))
-        .filter(({ attributes }) => attributes.values.length > 0),
+      values: Object.entries(points).flatMap(([point, { [id]: value }]) =>
+        value === undefined ? [] : [{ value, datetime: startOf(point) }],
+      ),
     },
-  })),
-});
+  }));
 
-const respondWithMonths = (months: Months) =>
+const respondWith = (prices: PricesByPoint, costs: PricesByPoint = {}) =>
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
-        const { searchParams } = new URL(input instanceof Request ? input.url : input);
-        const firstMonth = searchParams.get('start_date')?.slice(0, 7) ?? '';
-        const lastMonth = searchParams.get('end_date')?.slice(0, 7) ?? '';
+        const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
+        const start = searchParams.get('start_date') ?? '';
+        const end = searchParams.get('end_date') ?? '';
+        const hasCosts = pathname.endsWith('/coste-servicios-ajuste');
 
-        const found = Object.entries(months).filter(
-          ([month]) => month >= firstMonth && month <= lastMonth,
+        const indicators = indicatorsOf(
+          Object.fromEntries(
+            Object.entries(hasCosts ? costs : prices).filter(
+              ([point]) => startOf(point) >= start && startOf(point) <= end,
+            ),
+          ),
         );
 
-        return found.length > 0
-          ? Response.json(bodyWith(Object.fromEntries(found)))
+        return indicators.length > 0
+          ? Response.json({
+              included: hasCosts ? indicators : [{ attributes: { content: indicators } }],
+            })
           : Response.json(
               { errors: [{ description: 'No hay datos para los filtros seleccionados.' }] },
               { status: 502 },
@@ -79,15 +77,15 @@ const respondWithMonths = (months: Months) =>
     ),
   );
 
-const monthsOf = (year: number, count: number, prices: Month): Months =>
+const costOfFirstMonths = (year: number, count: number, value: number): PricesByPoint =>
   Object.fromEntries(
     Array.from({ length: count }, (_, index) => [
       `${year}-${String(index + 1).padStart(2, '0')}`,
-      prices,
+      { [cost]: value },
     ]),
   );
 
-const october2026: Month = {
+const october2026: Prices = {
   '883': 168.45,
   '886': -0.35,
   '884': 18.23,
@@ -104,7 +102,7 @@ const october2026: Month = {
   [energy]: 19_171_580.814,
 };
 
-const november2026: Month = {
+const november2026: Prices = {
   '883': 170.6,
   '886': -0.38,
   '884': 16.13,
@@ -152,7 +150,10 @@ describe('get_price_breakdown', () => {
   });
 
   test('gives what the final price is made of by month, also as text', async () => {
-    respondWithMonths({ '2026-10': october2026, '2026-11': november2026 });
+    respondWith(
+      { '2026-10': october2026, '2026-11': november2026 },
+      { '2026-10': { [cost]: 455_708_475.948_78 }, '2026-11': { [cost]: 419_532_878.708_45 } },
+    );
 
     const result = await getPriceBreakdown({
       period: { start: '2026-10-01', end: '2026-11-30' },
@@ -176,9 +177,8 @@ describe('get_price_breakdown', () => {
           secondaryReserve: 4.67,
           otherAdjustments: -0.84,
           capacityPayments: 0.15,
-          difference: -1.49,
         },
-        adjustmentServices: { price: 24.01, percentage: 12.5, cost: 933_125_377 },
+        adjustmentServices: { price: 24.01, percentage: 12.5, cost: 875_241_355 },
         energy: 38_858_717.309,
       },
       points: [
@@ -192,9 +192,8 @@ describe('get_price_breakdown', () => {
             secondaryReserve: 4.84,
             otherAdjustments: -0.81,
             capacityPayments: 0.13,
-            difference: -1.52,
           },
-          adjustmentServices: { price: 25.29, percentage: 13.2, cost: 484_849_279 },
+          adjustmentServices: { price: 25.29, percentage: 13.2, cost: 455_708_476 },
           energy: 19_171_580.814,
         },
         {
@@ -207,9 +206,8 @@ describe('get_price_breakdown', () => {
             secondaryReserve: 4.5,
             otherAdjustments: -0.86,
             capacityPayments: 0.17,
-            difference: -1.47,
           },
-          adjustmentServices: { price: 22.77, percentage: 11.9, cost: 448_276_098 },
+          adjustmentServices: { price: 22.77, percentage: 11.9, cost: 419_532_879 },
           energy: 19_687_136.495,
         },
       ],
@@ -218,18 +216,19 @@ describe('get_price_breakdown', () => {
     expect(JSON.parse(textOf(result))).toEqual(result.structuredContent);
   });
 
-  test('gives the year in progress as partial, with the last day it reaches', async () => {
-    respondWithMonths({
-      ...monthsOf(2025, 12, { '883': 60, '884': 15, [finalPrice]: 75, [energy]: 1000 }),
-      ...monthsOf(2026, 11, { '883': 90, '884': 20, [finalPrice]: 110, [energy]: 2000 }),
-    });
+  test('gives the yearly figures, with the year in progress as partial', async () => {
+    respondWith(
+      {
+        '2025': { '961': 60, Ajustes: 15, [finalPrice]: 75, [energy]: 1000 },
+        '2026': { '961': 90, Ajustes: 20, [finalPrice]: 110, [energy]: 3000 },
+      },
+      { ...costOfFirstMonths(2025, 12, 1000), ...costOfFirstMonths(2026, 11, 2000) },
+    );
 
     const { structuredContent } = await getPriceBreakdown({
       period: { start: '2025-01-01', end: '2026-12-31' },
       granularity: 'year',
     });
-
-    const none = { intraday: 0, secondaryReserve: 0, otherAdjustments: 0, capacityPayments: 0 };
 
     expect(structuredContent).toEqual({
       region: 'mainland',
@@ -240,28 +239,27 @@ describe('get_price_breakdown', () => {
       costUnit: '€',
       averageType: 'weighted',
       summary: {
-        finalPrice: 97.65,
-        components: { ...none, dayAhead: 79.41, technicalConstraints: 18.24, difference: 0 },
-        adjustmentServices: { price: 18.24, percentage: 18.7, cost: 620_000 },
-        energy: 34_000,
+        finalPrice: 101.25,
+        components: { dayAhead: 82.5 },
+        adjustmentServices: { price: 18.75, percentage: 18.5, cost: 34_000 },
+        energy: 4000,
         partial: true,
       },
       points: [
         {
           time: '2025-01-01T00:00:00+01:00',
           finalPrice: 75,
-          components: { ...none, dayAhead: 60, technicalConstraints: 15, difference: 0 },
-          adjustmentServices: { price: 15, percentage: 20, cost: 180_000 },
-          energy: 12_000,
+          components: { dayAhead: 60 },
+          adjustmentServices: { price: 15, percentage: 20, cost: 12_000 },
+          energy: 1000,
         },
         {
           time: '2026-01-01T00:00:00+01:00',
           finalPrice: 110,
-          components: { ...none, dayAhead: 90, technicalConstraints: 20, difference: 0 },
-          adjustmentServices: { price: 20, percentage: 18.2, cost: 440_000 },
-          energy: 22_000,
+          components: { dayAhead: 90 },
+          adjustmentServices: { price: 20, percentage: 18.2, cost: 22_000 },
+          energy: 3000,
           partial: true,
-          lastDay: '2026-11-30',
         },
       ],
       missing: [{ start: '2026-12-01', end: '2026-12-31' }],
@@ -269,7 +267,7 @@ describe('get_price_breakdown', () => {
   });
 
   test('leaves out the month in progress of a longer period, which is partial', async () => {
-    respondWithMonths({ '2026-11': november2026 });
+    respondWith({ '2026-11': november2026 });
 
     const { structuredContent } = await getPriceBreakdown({
       period: { start: '2026-11-01', end: '2026-12-31' },
@@ -296,7 +294,7 @@ describe('get_price_breakdown', () => {
       async (today, granularity, start, end, lastDay) => {
         setSystemTime(new Date(`${today}T12:00:00+01:00`));
 
-        const fetch = respondWithMonths({});
+        const fetch = respondWith({});
 
         const result = await getPriceBreakdown({ period: { start, end }, granularity });
 
@@ -312,11 +310,12 @@ describe('get_price_breakdown', () => {
       ['2026-12-05', 'month', '2026-11-01', '2026-11-30', '2026-10-31'],
       ['2026-12-14', 'month', '2026-11-01', '2026-12-31', '2026-10-31'],
       ['2027-02-05', 'year', '2027-01-01', '2027-12-31', '2026-12-31'],
+      ['2027-04-20', 'year', '2027-01-01', '2027-12-31', '2026-12-31'],
     ])(
-      'says on %s until when to ask, if the last month is not out, by %s from %s to %s',
+      'says on %s until when to ask, if REData has nothing yet, by %s from %s to %s',
       async (today, granularity, start, end, lastDay) => {
         setSystemTime(new Date(`${today}T12:00:00+01:00`));
-        respondWithMonths({});
+        respondWith({});
 
         const result = await getPriceBreakdown({ period: { start, end }, granularity });
 
@@ -329,7 +328,7 @@ describe('get_price_breakdown', () => {
   });
 
   test('says that there is no data for months that should be published', async () => {
-    respondWithMonths({});
+    respondWith({});
 
     const result = await getPriceBreakdown({
       period: { start: '2024-01-01', end: '2024-03-31' },
@@ -416,7 +415,7 @@ describe('get_price_breakdown', () => {
 
     expect(tool).toMatchObject({
       description:
-        'What the final price of electricity in mainland Spain is made of, by month or year: the day-ahead and intraday markets, the adjustment services that keep the grid stable, with the technical constraints on their own, the capacity payments and the gas price cap of 2022 and 2023. It also gives what the adjustment services cost in euros. Use it for why the price of electricity went up or down, whether it was the market or the adjustment services, or how much each part weighs. To explain a rise, compare the same months of two years with granularity "month", with one call for each, and look at "summary". Do not compare anything marked as "partial" with a whole year. Each month is published around the 11th of the next one: for the month in progress, today or hours, use get_prices, which has only the market price and the PVPC. "dayAhead" is the same market as "spot" in get_prices, but here the hours with more electricity count more and there every hour counts the same, so the averages differ. The final price is the average for all consumers before tolls, charges and taxes, not a tariff or a bill. It does not cover the energy or the price of each adjustment service.',
+        'What the final price of electricity in mainland Spain is made of, by month or year: the day-ahead and intraday markets, the adjustment services that keep the grid stable, with the technical constraints on their own, the capacity payments and the gas price cap of 2022 and 2023. It also gives what the adjustment services cost in euros. Use it for why the price of electricity went up or down, whether it was the market or the adjustment services, or how much each part weighs. To explain a rise, compare the same months of two years with granularity "month", with one call for each, and look at "summary". Do not compare anything marked as "partial" with a whole year: for all the months published of the year in progress, use granularity "month". Each month is published around the 11th of the next one: for the month in progress, today or hours, use get_prices, which has only the market price and the PVPC. "dayAhead" is the same market as "spot" in get_prices, but here the hours with more electricity count more and there every hour counts the same, so the averages differ. The final price is the average for all consumers before tolls, charges and taxes, not a tariff or a bill. It does not cover the energy or the price of each adjustment service.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -447,10 +446,11 @@ describe('get_price_breakdown', () => {
     const breakdownFields = {
       finalPrice: {
         description:
-          'Final price: the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill. It is the sum of "components".',
+          'Final price: the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill.',
       },
       components: {
-        description: 'Parts of the final price, which add up to it.',
+        description:
+          'Parts of the final price. A part with no figure is left out, which is not a zero.',
         properties: {
           dayAhead: {
             description:
@@ -458,7 +458,7 @@ describe('get_price_breakdown', () => {
           },
           intraday: {
             description:
-              'Intraday markets, which correct what was bought the day before. Often negative.',
+              'Intraday markets, which correct what was bought the day before. It can be negative.',
           },
           technicalConstraints: {
             description:
@@ -470,18 +470,14 @@ describe('get_price_breakdown', () => {
           },
           otherAdjustments: {
             description:
-              'The rest of the adjustment services together, such as deviations from the schedule, balancing energy that was not delivered and power factor control. Some of them are negative, and so can be the sum.',
+              'The rest of the adjustment services together, such as deviations from the schedule, balancing energy that was not delivered and power factor control. It can be negative.',
           },
           capacityPayments: {
             description: 'Capacity payments, which plants receive for being available.',
           },
           gasCap: {
             description:
-              'Gas price cap of 2022 and 2023: what consumers paid to compensate power plants for it. It is not what the cap saved, because "dayAhead" was lower with it. Absent when it did not change the price: it only did from June 2022 to February 2023, and an average over more months counts the others as 0.',
-          },
-          difference: {
-            description:
-              'Final price minus the other components, so that all of them add up to it. By month it is 0 from July 2020 to May 2025. Until June 2020 it is 0 or positive, up to 2.81 €/MWh: the final price includes what large consumers were paid for being ready to cut their demand (interruptibility), which the source does not publish as a component. Since June 2025 it is negative: the components that the source publishes add up to about 1 to 2 €/MWh more than the final price. Averages of several months can also have a cent or so of rounding here.',
+              'Gas price cap of 2022 and 2023: what consumers paid to compensate power plants for it. It is not what the cap saved, because "dayAhead" was lower with it.',
           },
         },
       },
@@ -490,18 +486,20 @@ describe('get_price_breakdown', () => {
           'All the adjustment services together, which keep the grid stable. They are already in "components": do not add them again.',
         properties: {
           price: {
-            description:
-              'Sum of "technicalConstraints", "secondaryReserve" and "otherAdjustments".',
+            description: 'Price of all of them together. Absent when it has no figure.',
           },
-          percentage: { description: 'Share of the final price, from 0 to 100.' },
+          percentage: {
+            description: 'Share of the final price, from 0 to 100. Absent when "price" is.',
+          },
           cost: {
-            description: 'What they cost in €: the price of each month times its energy.',
+            description:
+              'What all of them cost in €. That of a year is the sum of its months and, with "partial", of those published so far, which can be more than the months that the prices and "energy" cover. Absent when it, or one of the months it adds up, has no figure.',
           },
         },
       },
       energy: {
         description:
-          'Electricity that the final price was paid for, in MWh. Multiply any price here by it to get what that part cost in €, such as the gas price cap.',
+          'Electricity that the final price was paid for, in MWh. Absent when it has no figure.',
       },
     };
 
@@ -518,29 +516,26 @@ describe('get_price_breakdown', () => {
             'Kind of average that all the prices are. "weighted": the hours and the months with more electricity count more. In get_prices every hour counts the same, so "dayAhead" here and "spot" there differ, although they are the same market.',
         },
         summary: {
-          description: 'Final price of the whole period, its parts and its energy.',
+          description:
+            'Final price of the whole period, its parts and its energy: the average of the points, weighted by their energy, in which a part counts as 0 in the points without it. Absent when a point has no energy to weight it by.',
           properties: {
             ...breakdownFields,
             partial: {
               description:
-                'Present when some months of the period are in "missing": the figures cover only the others. Do not compare them with those of a whole period.',
+                'Present when some point is "partial" or some months of the period are in "missing": the figures do not cover all of it. Do not compare them with those of a whole period.',
             },
           },
         },
         points: {
           description:
-            'Final price over time, in order. A point with no month published is left out.',
+            'Final price over time, in order. A month or a year with no final price published is left out.',
           items: {
             properties: {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               ...breakdownFields,
               partial: {
                 description:
-                  'Present when some months of the year are in "missing": the figures cover only the others. Do not compare them with those of a whole year. Only with granularity "year".',
-              },
-              lastDay: {
-                description:
-                  'Last day of the last month published in the year. Only with "partial".',
+                  'Present when the figures of a year do not cover all of it yet, such as the year in progress. Its prices and its energy can cover fewer months than those already published with granularity "month". Do not compare them with those of a whole year. Only with granularity "year".',
               },
             },
           },
