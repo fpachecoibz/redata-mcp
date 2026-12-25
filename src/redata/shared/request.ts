@@ -1,4 +1,5 @@
 import { bodySchema } from './body.schema.ts';
+import type { Body } from './body.schema.ts';
 import { errorSchema } from './error.schema.ts';
 import type { Granularity } from './granularity.schema.ts';
 import type { Period } from './period.schema.ts';
@@ -108,6 +109,9 @@ const toPoints = (values: Values): Indicator['points'] =>
 const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Period) =>
   points.filter(({ day }) => day >= start && day <= end);
 
+const takeOutOfGroups = ({ included }: Body) =>
+  included.flatMap((item) => ('id' in item ? [item] : item.attributes.content));
+
 /**
  * What a widget is asked for.
  */
@@ -178,7 +182,7 @@ export const requestIndicators = async (
     throw new Error(unexpected);
   }
 
-  return data.included.map(({ id, attributes }) => ({
+  return takeOutOfGroups(data).map(({ id, attributes }) => ({
     id,
     lastUpdate: attributes['last-update'],
     points: leaveOutDaysNotAskedFor(toPoints(attributes.values), period),
