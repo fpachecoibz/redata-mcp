@@ -29,15 +29,20 @@ const marginToAnswerCaller = 5_000;
 
 const timeout = callerTimeout - marginToAnswerCaller;
 
-const send = async (url: URL) => {
-  const signal = AbortSignal.timeout(timeout);
+/**
+ * Starts counting the time that REData has to answer before the caller gives up.
+ *
+ * @returns The signal that aborts the requests when the time runs out.
+ */
+export const startDeadline = () => AbortSignal.timeout(timeout);
 
+const send = async (url: URL, deadline: AbortSignal) => {
   try {
-    const response = await fetch(url, { signal });
+    const response = await fetch(url, { signal: deadline });
 
     return { status: response.status, text: await response.text() };
   } catch (error) {
-    throw new Error(signal.aborted ? tookTooLong : notAvailable, { cause: error });
+    throw new Error(deadline.aborted ? tookTooLong : notAvailable, { cause: error });
   }
 };
 
@@ -128,11 +133,14 @@ type WidgetQuery = Readonly<{
  *
  * @param widget - Path of the widget: its category and its name.
  * @param query - Region, period and granularity of the data.
+ * @param deadline - Deadline to answer by, one of its own by default. Requests that go one after
+ * another for the same call share one.
  * @returns The indicators of the widget that have data, if any.
  */
 export const requestIndicators = async (
   widget: string,
   query: WidgetQuery,
+  deadline = startDeadline(),
 ): Promise<readonly Indicator[]> => {
   const { region, period, granularity } = query;
   const scope = region && scopesDecidedByUncheckedGeoIds[region];
@@ -149,7 +157,7 @@ export const requestIndicators = async (
     url.searchParams.set('geo_ids', scope.geoIds);
   }
 
-  const { status, text } = await send(url);
+  const { status, text } = await send(url, deadline);
   const body = parseIfJson(text);
 
   if (status === 502 && isNoData(body)) {

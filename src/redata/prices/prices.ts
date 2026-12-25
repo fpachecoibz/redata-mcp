@@ -1,11 +1,14 @@
-import { dayOf, findRuns, getCurrentHour, hourOf, listHours } from '../shared/hours.ts';
-import { sum } from '../shared/numbers.ts';
+import { dayOf, findRuns, getCurrentHour, listHours } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { getToday } from '../shared/periods.ts';
-import { requestIndicators } from '../shared/request.ts';
+import type { HourlyPrices } from './averages.ts';
+import { requestHourlyPrices, requestHourlyPricesByMonth } from './hourly-prices.ts';
 import { checkPeriod } from './limits.ts';
+import { isMonthOrYear } from './month-or-year.ts';
+import { findHourOrDay, findPoints } from './points.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 import type { Prices } from './prices.schema.ts';
+import { summarize } from './summary.ts';
 
 /**
  * Period and granularity of the prices to get.
@@ -21,81 +24,6 @@ export type PricesQuery = Readonly<{
    */
   granularity: PriceGranularity;
 }>;
-
-/**
- * Price of each hour that has one, by the start of the hour.
- */
-type HourlyPrices = ReadonlyMap<string, number>;
-
-/**
- * Hourly prices of each kind.
- */
-type HourlyPricesByKind = Readonly<{
-  /**
-   * The regulated tariff.
-   */
-  pvpc: HourlyPrices;
-
-  /**
-   * The spot market price.
-   */
-  spot: HourlyPrices;
-}>;
-
-const averageOf = (prices: readonly number[]) => sum(prices) / prices.length;
-
-const roundToCents = (price: number) => Math.round(price * 100) / 100;
-
-const requestHourlyPrices = async (period: Period): Promise<HourlyPricesByKind> => {
-  const indicators = await requestIndicators('mercados/precios-mercados-tiempo-real', {
-    period,
-    granularity: 'hour',
-  });
-
-  const pricesOf = (indicatorId: string): HourlyPrices => {
-    const points = indicators.find(({ id }) => id === indicatorId)?.points ?? [];
-    const pointsByHour = Map.groupBy(points, ({ time }) => hourOf(time));
-
-    return new Map(
-      [...pointsByHour].map(([hour, quarters]) => [
-        hour,
-        averageOf(quarters.map(({ value }) => value)),
-      ]),
-    );
-  };
-
-  return { pvpc: pricesOf('1001'), spot: pricesOf('600') };
-};
-
-const averageOver = (hours: readonly string[], prices: HourlyPrices) => {
-  const found = hours.flatMap((hour) => prices.get(hour) ?? []);
-
-  return found.length > 0 ? roundToCents(averageOf(found)) : undefined;
-};
-
-const findPoint = (hours: readonly string[], prices: HourlyPricesByKind) => {
-  const [time] = hours;
-  const pvpc = averageOver(hours, prices.pvpc);
-  const spot = averageOver(hours, prices.spot);
-  const hasPrice = pvpc !== undefined || spot !== undefined;
-
-  return time && hasPrice ? { time, pvpc, spot } : undefined;
-};
-
-const summarize = (prices: HourlyPrices) => {
-  const hours = [...prices].map(([time, price]) => ({ time, price: roundToCents(price) }));
-  const [firstHour] = hours;
-
-  if (!firstHour) {
-    return undefined;
-  }
-
-  return {
-    average: roundToCents(averageOf([...prices.values()])),
-    min: hours.reduce((min, hour) => (hour.price < min.price ? hour : min), firstHour),
-    max: hours.reduce((max, hour) => (hour.price > max.price ? hour : max), firstHour),
-  };
-};
 
 const findMissingHours = (
   price: Prices['missing'][number]['price'],
@@ -144,11 +72,10 @@ export const getPrices = async (query: PricesQuery): Promise<Prices> => {
   const today = getToday();
   const currentHour = getCurrentHour();
   const hours = listHours(period);
-  const prices = await requestHourlyPrices(period);
-  const hoursByPoint = Map.groupBy(hours, granularity === 'day' ? dayOf : hourOf);
-  const points = [...hoursByPoint.values()]
-    .map((hoursOfPoint) => findPoint(hoursOfPoint, prices))
-    .filter((point) => point !== undefined);
+  const prices = isMonthOrYear(granularity)
+    ? await requestHourlyPricesByMonth(period, today)
+    : await requestHourlyPrices(period);
+  const points = findPoints(hours, prices, granularity);
 
   if (points.length === 0) {
     throw noPricesError(period, today);
@@ -159,8 +86,11 @@ export const getPrices = async (query: PricesQuery): Promise<Prices> => {
     ...query,
     unit: '€/MWh',
     averageType: 'simple',
-    current: findPoint([currentHour], prices),
-    summary: { pvpc: summarize(prices.pvpc), spot: summarize(prices.spot) },
+    current: findHourOrDay([currentHour], prices),
+    summary: {
+      pvpc: summarize(hours, prices.pvpc, granularity),
+      spot: summarize(hours, prices.spot, granularity),
+    },
     points,
     missing: [
       ...findMissingHours('pvpc', prices.pvpc, hours, today),
