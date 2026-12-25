@@ -55,14 +55,17 @@ const dayBeforeTheFirst = 0;
  * Gets the last day of the point that a day belongs to.
  *
  * @param day - Any day of the point.
- * @param granularity - Size of the point.
+ * @param granularity - Size of the point, which can be a calendar quarter too.
  * @returns The last day, as YYYY-MM-DD.
  */
-export const lastDayOf = (day: string, granularity: Granularity) => {
+export const lastDayOf = (day: string, granularity: Granularity | 'quarter') => {
   const date = toUtcDate(day);
+  const month = date.getUTCMonth();
 
   if (granularity === 'month') {
-    date.setUTCMonth(date.getUTCMonth() + 1, dayBeforeTheFirst);
+    date.setUTCMonth(month + 1, dayBeforeTheFirst);
+  } else if (granularity === 'quarter') {
+    date.setUTCMonth(month - (month % 3) + 3, dayBeforeTheFirst);
   } else if (granularity === 'year') {
     date.setUTCMonth(12, dayBeforeTheFirst);
   }
@@ -89,14 +92,14 @@ export const addDays = (day: string, days: number) => {
  * Splits a period at the start of each point.
  *
  * @param period - Range of days to split.
- * @param granularity - Size of the points.
+ * @param granularity - Size of the points, which can be calendar quarters too.
  * @param lastStart - Last day that a part can start on, the end of the period by default.
  * @returns The parts, in order: one per point, except that the points that start after `lastStart`
  * stay in the last part.
  */
 export const splitByPoint = (
   period: Period,
-  granularity: Granularity,
+  granularity: Granularity | 'quarter',
   lastStart = period.end,
 ): readonly Period[] => {
   const { start, end } = period;
@@ -110,17 +113,6 @@ export const splitByPoint = (
         ...splitByPoint({ start: nextStart, end }, granularity, lastStart),
       ];
 };
-
-/**
- * Splits a period at the start of each calendar year.
- *
- * @param period - Range of days to split.
- * @param lastStart - Last day that a part can start on, the end of the period by default.
- * @returns The parts, in order: one per year, except that the years that start after `lastStart` stay
- * in the last part.
- */
-export const splitByYear = (period: Period, lastStart = period.end) =>
-  splitByPoint(period, 'year', lastStart);
 
 /**
  * Tells whether a period has some day of a point.

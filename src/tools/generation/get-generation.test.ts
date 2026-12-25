@@ -43,6 +43,19 @@ const errorWith = (status: number, description: string) =>
 
 const noData = 'No hay datos para los filtros seleccionados.';
 
+const respondByStart = (bodies: Readonly<Record<string, unknown>>) =>
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        const { searchParams } = new URL(input instanceof Request ? input.url : input);
+        const body = bodies[searchParams.get('start_date')?.slice(0, 10) ?? ''];
+
+        return body === undefined ? errorWith(502, noData) : Response.json(body);
+      },
+      { preconnect: () => {} },
+    ),
+  );
+
 const textOf = ({ content }: CallToolResult) =>
   content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
@@ -322,14 +335,14 @@ describe('get_generation', () => {
   });
 
   test('rounds the figures to three decimals', async () => {
-    respondWith(
-      bodyWith({
+    respondByStart({
+      '2025-01-01': bodyWith({
         '10291': { '2025-01-01T00:00:00.000+01:00': 100000000.1230004 },
         '10295': { '2025-01-01T00:00:00.000+01:00': 54270.3992 },
         '1446': { '2025-01-01T00:00:00.000+01:00': 157307590.6638003 },
         '10296': { '2025-01-01T00:00:00.000+01:00': 257361861.1860007 },
       }),
-    );
+    });
 
     const result = await getGeneration({
       period: { start: '2025-01-01', end: '2025-12-31' },
@@ -365,7 +378,7 @@ describe('get_generation', () => {
   });
 
   test('gives only the technologies of the whole period in one of 32 points', async () => {
-    respondWith(
+    respondToEveryRequestWith(
       bodyWith({
         '10291': { '2024-03-01T00:00:00.000+01:00': 200000.5 },
         '10296': { '2024-03-01T00:00:00.000+01:00': 700000.5 },
@@ -471,9 +484,7 @@ describe('get_generation', () => {
     const currentYear = bodyWith({ '10296': { '2026-01-01T00:00:00.000+01:00': 250000.5 } });
 
     test('lists a year with no data yet as missing, and gives the rest', async () => {
-      spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(Response.json(currentYear))
-        .mockResolvedValueOnce(errorWith(502, noData));
+      respondByStart({ '2026-01-01': currentYear });
 
       const result = await getGeneration({
         period: { start: '2026-01-01', end: '2027-12-31' },
@@ -488,18 +499,16 @@ describe('get_generation', () => {
     });
 
     test('says that there is no data when no year has any', async () => {
-      spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(errorWith(502, noData))
-        .mockResolvedValueOnce(errorWith(502, noData));
+      respondByStart({});
 
       const result = await getGeneration({
-        period: { start: '2027-01-01', end: '2028-12-31' },
+        period: { start: '2024-01-01', end: '2025-12-31' },
         granularity: 'year',
       });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no generation data for "spain" from 2027-01-01 to 2028-12-31. Use earlier dates.',
+        'There is no generation data for "spain" from 2024-01-01 to 2025-12-31. Use earlier dates.',
       );
     });
 
@@ -638,8 +647,8 @@ describe('get_generation', () => {
   test.each([
     [
       'says that there is no data for Spain',
-      { period: { start: '2027-01-01', end: '2027-01-31' } },
-      'There is no generation data for "spain" from 2027-01-01 to 2027-01-31. Use earlier dates.',
+      { period: { start: '2024-01-01', end: '2024-01-31' } },
+      'There is no generation data for "spain" from 2024-01-01 to 2024-01-31. Use earlier dates.',
     ],
     [
       'warns that communities are published late when there is no data for one',

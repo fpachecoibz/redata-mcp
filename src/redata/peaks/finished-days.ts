@@ -1,13 +1,16 @@
 import { requestDemand } from '../shared/demand-points.ts';
 import type { Period } from '../shared/period.schema.ts';
 import type { Query } from '../shared/query.ts';
-import { requestByYear } from '../shared/request-by-year.ts';
-import { requestIndicators } from '../shared/request.ts';
+import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 
 const requestRenewableGeneration = async (query: Query) => {
-  const indicators = await requestIndicators('generacion/evolucion-renovable-no-renovable', query);
+  const indicators = await requestIndicatorsInParts(
+    'generacion/evolucion-renovable-no-renovable',
+    query,
+  );
+
   const pointsOf = (indicatorId: string) =>
     indicators.find(({ id }) => id === indicatorId)?.points ?? [];
 
@@ -41,7 +44,7 @@ export const requestFinishedDays = async (
   period: Period,
   today: string,
 ) => {
-  const days = await requestByYear({ region, period, granularity: 'day' }, requestFigures[metric]);
+  const days = await requestFigures[metric]({ region, period, granularity: 'day' });
 
   return days.filter(({ day }) => day < today);
 };

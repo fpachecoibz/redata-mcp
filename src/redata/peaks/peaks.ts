@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { getToday } from '../shared/periods.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
@@ -33,11 +34,11 @@ export type PeaksQuery = Readonly<{
  * @returns The peaks: the power in MW, and the hour and the day in MWh.
  * @throws {Error} If the period is not supported, there is no data, or REData fails.
  */
-export const getPeaks = async (query: PeaksQuery): Promise<Peaks> => {
+export const getPeaks = asCall(async (query: PeaksQuery): Promise<Peaks> => {
   const { metric, region, period } = query;
   const today = getToday();
 
   return period
     ? getPeaksOfPeriod(metric, region, period, today)
     : getRecords(metric, region, today);
-};
+});

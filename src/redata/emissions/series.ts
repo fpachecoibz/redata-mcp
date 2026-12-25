@@ -1,13 +1,14 @@
 import type { Granularity } from '../shared/granularity.schema.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { requestIndicators } from '../shared/request.ts';
+import { findFirstRecentDay } from '../shared/publication.ts';
+import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 import { requestGeneration } from '../shared/technology-generation.ts';
 import { joinByPoint } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
 import type { EmissionsRegion } from './emissions-region.schema.ts';
 import type { EmittingTechnology } from './emitting-technology.schema.ts';
 import { correctNationalCoal } from './national-coal.ts';
-import { planRanges } from './ranges.ts';
+import { planRange } from './range.ts';
 
 /**
  * Region, period and granularity of the emissions to get.
@@ -55,10 +56,11 @@ const codes: Readonly<Record<EmittingTechnology, string>> = {
   non_renewable_waste: '10318',
 };
 
-const requestEmissions = async (query: EmissionsQuery) => {
-  const indicators = await requestIndicators(
+const requestEmissions = async (query: EmissionsQuery, firstRecentDay: string) => {
+  const indicators = await requestIndicatorsInParts(
     'generacion/no-renovables-detalle-emisiones-CO2',
     query,
+    firstRecentDay,
   );
 
   return joinByPoint(indicators, { total: 'tCO2 eq.', technologies: codes });
@@ -73,24 +75,20 @@ const requestEmissions = async (query: EmissionsQuery) => {
  * @throws {Error} If REData fails.
  */
 export const requestSeries = async (query: EmissionsQuery, today: string): Promise<Series> => {
-  const { region, granularity } = query;
+  const { region, period, granularity } = query;
+  const firstRecentDay = findFirstRecentDay(today);
+  const range = planRange(period, granularity, firstRecentDay, today);
 
-  const queries = planRanges(query.period, granularity, today).map((period) => ({
-    region,
-    period,
-    granularity,
-  }));
-
-  const [emissionsByRange, generationByRange] = await Promise.all([
-    Promise.all(queries.map(requestEmissions)),
-    Promise.all(queries.map(requestGeneration)),
+  const [emissions, generation] = await Promise.all([
+    requestEmissions({ region, period: range, granularity }, firstRecentDay),
+    requestGeneration({ region, period: range, granularity }),
   ]);
 
-  const emissions = emissionsByRange.flat().toSorted((a, b) => a.day.localeCompare(b.day));
-  const generation = generationByRange.flat();
+  const emissionsInOrder = emissions.toSorted((a, b) => a.day.localeCompare(b.day));
 
   return {
-    emissions: region === 'spain' ? correctNationalCoal(emissions, generation) : emissions,
+    emissions:
+      region === 'spain' ? correctNationalCoal(emissionsInOrder, generation) : emissionsInOrder,
     generation,
   };
 };

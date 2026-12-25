@@ -173,6 +173,9 @@ describe('get_storage', () => {
           '10297': 257170665.082,
         },
       }),
+      'year from 2025-04-01': noData(),
+      'year from 2025-07-01': noData(),
+      'year from 2025-10-01': noData(),
     });
 
     const result = await getStorage({
@@ -551,12 +554,15 @@ describe('get_storage', () => {
   ])('gives December in January as %s', async (_case, lastBatteryDay, partialPoints) => {
     setSystemTime(new Date('2027-01-05T12:00:00+01:00'));
 
+    const daysUntilToday = bodyWith({
+      [lastBatteryDay]: dayWithBatteries,
+      '2027-01-03': dayWithoutBatteries,
+    });
+
     respondWith({
       'month from 2026-12-01': bodyWith({ '2026-12-01': dayWithBatteries }),
-      'day from 2026-11-06': bodyWith({
-        [lastBatteryDay]: dayWithBatteries,
-        '2027-01-03': dayWithoutBatteries,
-      }),
+      'day from 2026-11-06': daysUntilToday,
+      'day from 2027-01-01': daysUntilToday,
     });
 
     const result = await getStorage({
@@ -629,6 +635,7 @@ describe('get_storage', () => {
         '2026-08-01': { '10338': 1046402.271, '1694': 38130.359, '1721': -75222.47 },
       }),
       'month from 2025-01-01': galicianMonths,
+      'month from 2026-01-01': galicianMonths,
     });
 
     const result = await getStorage({
@@ -657,6 +664,7 @@ describe('get_storage', () => {
         },
       }),
       'month from 2025-01-01': galicianMonths,
+      'month from 2026-01-01': galicianMonths,
     });
 
     const result = await getStorage({
@@ -681,7 +689,10 @@ describe('get_storage', () => {
   ])(
     'gives the technologies of each point in a period of up to 31 points: %i',
     async (_points, end, isDetailed) => {
-      respondWith({ 'day from 2024-03-01': bodyWith({ '2024-03-01': dayWithBatteries }) });
+      respondWith({
+        'day from 2024-03-01': bodyWith({ '2024-03-01': dayWithBatteries }),
+        'day from 2024-04-01': noData(),
+      });
 
       const result = await getStorage({
         period: { start: '2024-03-01', end },
@@ -716,7 +727,11 @@ describe('get_storage', () => {
   });
 
   test('explains until which month there is data of an autonomous community', async () => {
-    respondWith({ 'month from 2026-09-01': noData(), 'month from 2025-01-01': galicianMonths });
+    respondWith({
+      'month from 2026-09-01': noData(),
+      'month from 2025-01-01': galicianMonths,
+      'month from 2026-01-01': galicianMonths,
+    });
 
     const result = await getStorage({
       region: 'galicia',

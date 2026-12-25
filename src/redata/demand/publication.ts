@@ -3,20 +3,16 @@ import type { Period } from '../shared/period.schema.ts';
 import { getLastYear, splitByPoint } from '../shared/periods.ts';
 import { findPublication } from '../shared/publication.ts';
 import type { Publication } from '../shared/publication.ts';
-import { requestIndicators } from '../shared/request.ts';
+import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 
 const exchangesId = '1722';
 
-const requestMonthsWithExchanges = async (
-  community: Community,
-  period: Period,
-  deadline: AbortSignal,
-) => {
-  const indicators = await requestIndicators(
-    'balance/balance-electrico',
-    { region: community, period, granularity: 'month' },
-    deadline,
-  );
+const requestMonthsWithExchanges = async (community: Community, period: Period) => {
+  const indicators = await requestIndicatorsInParts('balance/balance-electrico', {
+    region: community,
+    period,
+    granularity: 'month',
+  });
 
   const exchanges = indicators.find(({ id }) => id === exchangesId)?.points ?? [];
 
@@ -30,7 +26,6 @@ const requestMonthsWithExchanges = async (
  * @param community - Autonomous community.
  * @param period - Range of days asked for.
  * @param today - Current day.
- * @param deadline - Deadline to answer by.
  * @returns The end of the finished months in a row with exchanges, or nothing for a period that is
  * old enough to be published whole.
  * @throws {Error} If REData fails.
@@ -39,7 +34,6 @@ export const requestPublication = async (
   community: Community,
   period: Period,
   today: string,
-  deadline: AbortSignal,
 ): Promise<Publication | undefined> => {
   const { start } = getLastYear(today);
 
@@ -48,7 +42,7 @@ export const requestPublication = async (
   }
 
   const recentPeriod = { start, end: today };
-  const monthsWithExchanges = await requestMonthsWithExchanges(community, recentPeriod, deadline);
+  const monthsWithExchanges = await requestMonthsWithExchanges(community, recentPeriod);
   const months = splitByPoint(recentPeriod, 'month');
 
   const firstPendingMonth = months.findIndex(

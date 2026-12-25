@@ -1,5 +1,5 @@
 import type { Period } from '../shared/period.schema.ts';
-import { addDays, splitByYear } from '../shared/periods.ts';
+import { addDays, splitByPoint } from '../shared/periods.ts';
 import { noRecordsError } from './no-data.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 import { requestPublishedPeaks } from './published-peaks.ts';
@@ -9,7 +9,7 @@ import { isInSummer, isInWinter } from './seasons.ts';
 const maxYearsPerRequest = 5;
 
 const splitByRequest = (period: Period) => {
-  const years = splitByYear(period);
+  const years = splitByPoint(period, 'year');
 
   return years
     .filter((_, index) => index % maxYearsPerRequest === 0)

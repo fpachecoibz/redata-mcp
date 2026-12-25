@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import type { Granularity } from '../shared/granularity.schema.ts';
 import { checkPeriod } from '../shared/limits.ts';
@@ -80,7 +81,7 @@ const firstDays: Readonly<Record<Granularity, string>> = {
  * @returns The exchanges, in MWh.
  * @throws {Error} If the period is not supported, there is no data, or REData fails.
  */
-export const getExchanges = async (query: ExchangesQuery): Promise<Exchanges> => {
+export const getExchanges = asCall(async (query: ExchangesQuery): Promise<Exchanges> => {
   const { country, period, granularity } = query;
   const today = getToday();
 
@@ -142,4 +143,4 @@ export const getExchanges = async (query: ExchangesQuery): Promise<Exchanges> =>
     ),
     missing,
   };
-};
+});

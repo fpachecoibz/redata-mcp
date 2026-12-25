@@ -102,6 +102,30 @@ const errorWith = (status: number, description: string) =>
 
 const noData = 'No hay datos para los filtros seleccionados.';
 
+const respondByStart = (bodies: Readonly<Record<string, unknown>>) =>
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
+        const widget = pathname.replace('/es/datos/', '');
+        const start = searchParams.get('start_date')?.slice(0, 10);
+        const body = bodies[`${widget} from ${start}`] ?? bodies[widget];
+
+        return body === undefined ? errorWith(502, noData) : Response.json(body);
+      },
+      { preconnect: () => {} },
+    ),
+  );
+
+const widgetsOf = (fetch: ReturnType<typeof respondByStart>) =>
+  new Set(
+    fetch.mock.calls.map(([input]) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input);
+
+      return pathname.replace('/es/datos/', '');
+    }),
+  );
+
 const textOf = ({ content }: CallToolResult) =>
   content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
@@ -425,7 +449,7 @@ describe('get_demand', () => {
       });
 
       test('returns the days updated after they ended, and lists the rest as missing', async () => {
-        respondWith(
+        respondToEveryRequestWith(
           bodyWith(
             '10297',
             {
@@ -467,7 +491,7 @@ describe('get_demand', () => {
       });
 
       test('leaves only today out when REData does not say when it was updated', async () => {
-        respondWith(
+        respondToEveryRequestWith(
           bodyWith('10297', {
             '2026-12-24T23:00:00.000+01:00': 950.5,
             '2026-12-25T00:00:00.000+01:00': 880.25,
@@ -512,18 +536,18 @@ describe('get_demand', () => {
 
       test('checks each month against its own update', async () => {
         setSystemTime(new Date('2026-12-04T10:00:00+01:00'));
-        respondWith(
-          bodyWith(
+        respondByStart({
+          'demanda/evolucion from 2026-11-30': bodyWith(
             '10297',
             { '2026-11-30T12:00:00.000+01:00': 950.5 },
             '2026-12-01T11:38:05.000+01:00',
           ),
-          bodyWith(
+          'demanda/evolucion from 2026-12-01': bodyWith(
             '10297',
             { '2026-12-01T12:00:00.000+01:00': 940.5, '2026-12-02T12:00:00.000+01:00': 930.5 },
             '2026-12-02T11:38:05.000+01:00',
           ),
-        );
+        });
 
         const result = await getDemand({
           region: 'balearic_islands',
@@ -541,33 +565,22 @@ describe('get_demand', () => {
       });
 
       test.each([
-        ['today', '2026-12-25', () => errorWith(502, noData)],
-        [
-          'a day updated before it ended',
-          '2026-12-23',
-          () =>
-            Response.json(
-              bodyWith('10297', { '2026-12-23T00:00:00.000+01:00': 880.25 }, lastUpdate),
-            ),
-        ],
+        ['today', '2026-12-25'],
+        ['a day updated before it ended', '2026-12-23'],
       ])(
         'gives the last published day, and says that only Spain has today, for %s',
-        async (_case, day, buildResponse) => {
-          spyOn(globalThis, 'fetch')
-            .mockResolvedValueOnce(buildResponse())
-            .mockResolvedValueOnce(
-              Response.json(
-                bodyWith(
-                  '10297',
-                  {
-                    '2026-12-21T23:00:00.000+01:00': 940.5,
-                    '2026-12-22T23:00:00.000+01:00': 960.5,
-                    '2026-12-23T23:00:00.000+01:00': 950.5,
-                  },
-                  lastUpdate,
-                ),
-              ),
-            );
+        async (_case, day) => {
+          respondToEveryRequestWith(
+            bodyWith(
+              '10297',
+              {
+                '2026-12-21T23:00:00.000+01:00': 940.5,
+                '2026-12-22T23:00:00.000+01:00': 960.5,
+                '2026-12-23T23:00:00.000+01:00': 950.5,
+              },
+              lastUpdate,
+            ),
+          );
 
           const result = await getDemand({
             region: 'canary_islands',
@@ -901,10 +914,14 @@ describe('get_demand', () => {
   });
 
   test('marks the current year as partial', async () => {
-    respondWith(
-      bodyWith('10297', { '2025-01-01T00:00:00.000+01:00': 256000000.5 }),
-      bodyWith('10297', { '2026-01-01T00:00:00.000+01:00': 251000000.5 }),
-    );
+    respondByStart({
+      'demanda/evolucion from 2025-01-01': bodyWith('10297', {
+        '2025-01-01T00:00:00.000+01:00': 256000000.5,
+      }),
+      'demanda/evolucion from 2026-01-01': bodyWith('10297', {
+        '2026-01-01T00:00:00.000+01:00': 251000000.5,
+      }),
+    });
 
     const result = await getDemand({
       period: { start: '2025-01-01', end: '2026-12-31' },
@@ -919,15 +936,15 @@ describe('get_demand', () => {
 
   describe('for an autonomous community', () => {
     test('gives the months that have exchanges, and lists the rest as one missing period', async () => {
-      respondWith(
-        balanceWithExchangesUntil('2026-06'),
-        bodyWith('10339', {
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2026-06'),
+        'demanda/evolucion': bodyWith('10339', {
           '2026-05-01T00:00:00.000+02:00': 2125711.84,
           '2026-06-01T00:00:00.000+02:00': 2497961.625,
           '2026-07-01T00:00:00.000+02:00': 123119.802,
           '2026-08-01T00:00:00.000+02:00': 109028.623,
         }),
-      );
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -951,11 +968,16 @@ describe('get_demand', () => {
     });
 
     test('marks the current year as partial, and lists its months not published yet as missing', async () => {
-      respondWith(
-        balanceWithExchangesUntil('2026-06'),
-        bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 13735387.829 }),
-        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 8648249.106 }),
-      );
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2026-06'),
+        'demanda/evolucion': bodyWith('10339', {
+          '2025-01-01T00:00:00.000+01:00': 7000000.5,
+          '2025-12-01T00:00:00.000+01:00': 6735387.329,
+          '2026-01-01T00:00:00.000+01:00': 5000000.106,
+          '2026-06-01T00:00:00.000+02:00': 3648249,
+          '2026-07-01T00:00:00.000+02:00': 123119.802,
+        }),
+      });
 
       const result = await getDemand({
         region: 'galicia',
@@ -975,10 +997,18 @@ describe('get_demand', () => {
     });
 
     test('stops before a month without exchanges, although later ones have them', async () => {
-      respondWith(
-        balanceWithExchangesIn((month) => month <= '2026-06' && month !== '2026-04'),
-        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 7628216.678 }),
-      );
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesIn(
+          (month) => month <= '2026-06' && month !== '2026-04',
+        ),
+        'demanda/evolucion': bodyWith('10339', {
+          '2026-01-01T00:00:00.000+01:00': 2867080.713,
+          '2026-02-01T00:00:00.000+01:00': 2414081.913,
+          '2026-03-01T00:00:00.000+01:00': 2347054.052,
+          '2026-04-01T00:00:00.000+02:00': 107196.92,
+          '2026-05-01T00:00:00.000+02:00': 2125711.84,
+        }),
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -993,13 +1023,13 @@ describe('get_demand', () => {
     });
 
     test('leaves the current month out, although it already has exchanges', async () => {
-      respondWith(
-        balanceWithExchangesUntil('2026-12'),
-        bodyWith('10339', {
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2026-12'),
+        'demanda/evolucion': bodyWith('10339', {
           '2026-11-01T00:00:00.000+01:00': 2388421.5,
           '2026-12-01T00:00:00.000+01:00': 1904377.25,
         }),
-      );
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -1015,10 +1045,13 @@ describe('get_demand', () => {
     });
 
     test('gives only the years before the last one when no month since then has exchanges', async () => {
-      respondWith(
-        balanceWithExchangesIn(() => false),
-        bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }),
-      );
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesIn(() => false),
+        'demanda/evolucion': bodyWith('10339', {
+          '2024-01-01T00:00:00.000+01:00': 27000000.5,
+          '2025-01-01T00:00:00.000+01:00': 109028.623,
+        }),
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -1059,7 +1092,11 @@ describe('get_demand', () => {
     ['month', '2026-12-01'],
     ['year', '2026-01-01'],
   ])('accepts the current %s until today', async (granularity, start) => {
-    respondWith(bodyWith('10297', { [`${start}T00:00:00.000+01:00`]: 17532234.323 }));
+    respondByStart({
+      [`demanda/evolucion from ${start}`]: bodyWith('10297', {
+        [`${start}T00:00:00.000+01:00`]: 17532234.323,
+      }),
+    });
 
     const result = await getDemand({ period: { start, end: '2026-12-23' }, granularity });
 
@@ -1101,9 +1138,7 @@ describe('get_demand', () => {
     const currentYear = bodyWith('10297', { '2026-01-01T00:00:00.000+01:00': 251000.5 });
 
     test('lists a year with no data yet as missing, and gives the rest', async () => {
-      spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(Response.json(currentYear))
-        .mockResolvedValueOnce(errorWith(502, noData));
+      respondByStart({ 'demanda/evolucion from 2026-01-01': currentYear });
 
       const result = await getDemand({
         period: { start: '2026-01-01', end: '2027-12-31' },
@@ -1118,18 +1153,16 @@ describe('get_demand', () => {
     });
 
     test('says that there is no data when no year has any', async () => {
-      spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(errorWith(502, noData))
-        .mockResolvedValueOnce(errorWith(502, noData));
+      respondByStart({});
 
       const result = await getDemand({
-        period: { start: '2027-01-01', end: '2028-12-31' },
+        period: { start: '2024-01-01', end: '2025-12-31' },
         granularity: 'year',
       });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand data for "spain" from 2027-01-01 to 2028-12-31. Use earlier dates.',
+        'There is no demand data for "spain" from 2024-01-01 to 2025-12-31. Use earlier dates.',
       );
     });
 
@@ -1151,10 +1184,12 @@ describe('get_demand', () => {
   });
 
   describe('for the last year of a community', () => {
-    const years = [
-      bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }),
-      bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 18000000.5 }),
-    ];
+    const publishedMonths = {
+      '2024-01-01T00:00:00.000+01:00': 15000000.25,
+      '2024-12-01T00:00:00.000+01:00': 12000000.25,
+      '2025-01-01T00:00:00.000+01:00': 10000000.25,
+      '2025-08-01T00:00:00.000+02:00': 8000000.25,
+    };
 
     const query = {
       region: 'madrid',
@@ -1165,7 +1200,14 @@ describe('get_demand', () => {
     test('marks it as partial when it has months not published yet, joined to those of this year', async () => {
       setSystemTime(new Date('2026-02-10T12:00:00+01:00'));
 
-      const fetch = respondWith(balanceWithExchangesUntil('2025-08'), ...years);
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2025-08'),
+        'demanda/evolucion': bodyWith('10339', {
+          ...publishedMonths,
+          '2025-09-01T00:00:00.000+02:00': 123119.802,
+          '2026-01-01T00:00:00.000+01:00': 109028.623,
+        }),
+      });
 
       const result = await getDemand({
         ...query,
@@ -1180,11 +1222,13 @@ describe('get_demand', () => {
         ],
         missing: [{ start: '2025-09-01', end: '2026-12-31' }],
       });
-      expect(fetch).toHaveBeenCalledTimes(3);
     });
 
     test('does not mark it when its 12 months are published', async () => {
-      respondWith(balanceWithExchangesUntil('2025-12'), ...years);
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2025-12'),
+        'demanda/evolucion': bodyWith('10339', publishedMonths),
+      });
 
       const result = await getDemand(query);
 
@@ -1207,7 +1251,7 @@ describe('get_demand', () => {
         { ...query, period: { start: '2023-01-01', end: '2024-12-31' } },
       ],
       ['Spain by year', '10297', { ...query, region: 'spain' }],
-    ])('asks only for its two years for %s', async (_case, id, args) => {
+    ])('asks only for the demand for %s', async (_case, id, args) => {
       const fetch = respondToEveryRequestWith(
         bodyWith(id, { '2024-01-01T00:00:00.000+01:00': 2700000.5 }),
       );
@@ -1215,7 +1259,7 @@ describe('get_demand', () => {
       const result = await getDemand(args);
 
       expect(result.isError).toBeFalsy();
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(widgetsOf(fetch)).toEqual(new Set(['demanda/evolucion']));
     });
   });
 
@@ -1374,14 +1418,24 @@ describe('get_demand', () => {
     });
 
     test('says that it took too long after 55 seconds', async () => {
-      const signal = AbortSignal.abort(new DOMException('Timed out.', 'TimeoutError'));
-      const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(signal);
-      const fetch = spyOn(globalThis, 'fetch').mockRejectedValueOnce(signal.reason);
+      const deadline = new AbortController();
+      const timeout = spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
+
+      spyOn(globalThis, 'fetch').mockImplementationOnce(
+        Object.assign(
+          async (_input: string | URL | Request, init?: RequestInit) => {
+            deadline.abort(new DOMException('Timed out.', 'TimeoutError'));
+            init?.signal?.throwIfAborted();
+
+            return Response.json({ included: [] });
+          },
+          { preconnect: () => {} },
+        ),
+      );
 
       const result = await getDemand(query);
 
       expect(timeout).toHaveBeenCalledWith(55_000);
-      expect(fetch).toHaveBeenCalledWith(expect.any(URL), { signal });
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
         'The data source (REData) took too long to answer. The request is valid: try again, or use a shorter period.',
@@ -1428,11 +1482,13 @@ describe('get_demand', () => {
       const { signal } = new AbortController();
       const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(signal);
 
-      const fetch = respondWith(
-        balanceWithExchangesUntil('2026-06'),
-        bodyWith('10339', { '2025-12-01T00:00:00.000+01:00': 2645118.75 }),
-        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 2867080.713 }),
-      );
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2026-06'),
+        'demanda/evolucion': bodyWith('10339', {
+          '2025-12-01T00:00:00.000+01:00': 2645118.75,
+          '2026-01-01T00:00:00.000+01:00': 2867080.713,
+        }),
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -1441,7 +1497,6 @@ describe('get_demand', () => {
       });
 
       expect(result.isError).toBeFalsy();
-      expect(fetch).toHaveBeenCalledTimes(3);
       expect(timeout.mock.calls).toEqual([[55_000]]);
     });
 
@@ -1462,22 +1517,25 @@ describe('get_demand', () => {
   });
 
   describe('when REData has no data', () => {
-    test('says so for Spain', async () => {
-      spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+    test.each([
+      ['in the past', '2024-01-01', '2024-01-31'],
+      ['still to come', '2027-01-01', '2027-01-31'],
+    ])('says so for a period of Spain %s', async (_case, start, end) => {
+      respondByStart({});
 
-      const result = await getDemand({
-        period: { start: '2027-01-01', end: '2027-01-31' },
-        granularity: 'month',
-      });
+      const result = await getDemand({ period: { start, end }, granularity: 'month' });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand data for "spain" from 2027-01-01 to 2027-01-31. Use earlier dates.',
+        `There is no demand data for "spain" from ${start} to ${end}. Use earlier dates.`,
       );
     });
 
-    test('says until when a community has data, without asking for the demand', async () => {
-      const fetch = respondWith(balanceWithExchangesUntil('2026-06'));
+    test('says until when a community has data, although REData gives figures not published yet', async () => {
+      respondByStart({
+        'balance/balance-electrico': balanceWithExchangesUntil('2026-06'),
+        'demanda/evolucion': bodyWith('10339', { '2026-07-01T00:00:00.000+02:00': 123119.802 }),
+      });
 
       const result = await getDemand({
         region: 'madrid',
@@ -1489,11 +1547,10 @@ describe('get_demand', () => {
       expect(textOf(result)).toBe(
         'There is no demand data for "madrid" from 2026-07-01 to 2026-08-31 yet. The demand of autonomous communities is published about six months late, and the last day with data is 2026-06-30. Use the month of that day or an earlier one.',
       );
-      expect(fetch).toHaveBeenCalledTimes(1);
     });
 
     test('says since when a community has nothing when no recent month has exchanges', async () => {
-      const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+      respondByStart({});
 
       const result = await getDemand({
         region: 'madrid',
@@ -1505,7 +1562,6 @@ describe('get_demand', () => {
       expect(textOf(result)).toBe(
         'There is no demand data for "madrid" from 2025-01-01 to 2025-12-31 yet. The demand of autonomous communities is published about six months late, and there is none since 2025-01-01. Use an earlier "end".',
       );
-      expect(fetch).toHaveBeenCalledTimes(1);
     });
 
     test('does not say that an old period of a community is still to be published', async () => {
@@ -1526,18 +1582,18 @@ describe('get_demand', () => {
     test.each([
       ['no indicators', { included: [] }],
       ['no values', bodyWith('10297', {})],
-      ['only days after the end', bodyWith('10297', { '2027-02-01T00:00:00.000+01:00': 700000 })],
+      ['only days after the end', bodyWith('10297', { '2024-02-01T00:00:00.000+01:00': 700000 })],
     ])('says so when it answers with %s', async (_case, body) => {
       respondWith(body);
 
       const result = await getDemand({
-        period: { start: '2027-01-30', end: '2027-01-31' },
+        period: { start: '2024-01-30', end: '2024-01-31' },
         granularity: 'day',
       });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand data for "spain" from 2027-01-30 to 2027-01-31. Use earlier dates.',
+        'There is no demand data for "spain" from 2024-01-30 to 2024-01-31. Use earlier dates.',
       );
     });
   });

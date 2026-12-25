@@ -235,11 +235,11 @@ A 200 does not guarantee the data asked for:
 
 Split the widgets that take 3 s or more per year, and send the parts together:
 
-| Scope                 | Period              | Parts                                              | Time                                      |
-| --------------------- | ------------------- | -------------------------------------------------- | ----------------------------------------- |
-| National, mainland    | Up to two years     | One per calendar quarter                           | 4 to 6 s for one year, about 10 s for two |
-| National, mainland    | Three to five years | One per calendar year: smaller parts are no faster | 10 to 15 s                                |
-| Other systems, `ccaa` | Any                 | One per calendar year                              | 3 to 5 s for one year                     |
+| Scope                 | Period              | Parts                                              | Time                                                                            |
+| --------------------- | ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| National, mainland    | Up to two years     | One per calendar quarter                           | 4 to 6 s for one year, 3 to 10 s for two, and up to 18 s for two of the balance |
+| National, mainland    | Three to five years | One per calendar year: smaller parts are no faster | 10 to 15 s                                                                      |
+| Other systems, `ccaa` | Any                 | One per calendar year                              | 3 to 5 s for one year                                                           |
 
 - **Parts add up exactly** to the figure of the whole range, with any `time_trunc`.
 - **By `year`, every part is dated 1 January**, even one that starts in July. Add the points that share a `datetime`.

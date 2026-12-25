@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import { requestDemand } from '../shared/demand-points.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
@@ -5,7 +6,6 @@ import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
 import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
-import { requestByYear } from '../shared/request-by-year.ts';
 import { getCommunityDemand } from './community-demand.ts';
 import type { DemandGranularity } from './demand-granularity.schema.ts';
 import type { Demand } from './demand.schema.ts';
@@ -28,7 +28,7 @@ const series = {
 } as const;
 
 const getSystemDemand = async (query: Query, today: string) => {
-  const points = await requestByYear(query, requestDemand);
+  const points = await requestDemand(query);
 
   if (points.length === 0) {
     throw noDataError(query, 'demand');
@@ -56,11 +56,13 @@ const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
     basis: 'metered',
     unit: 'MWh',
     total: sum(points.map(({ value }) => value)),
-    points: points.map(({ day, time, value }) =>
-      lastDayOf(day, granularity) >= firstPendingDay
-        ? { time, demand: value, partial: true }
-        : { time, demand: value },
-    ),
+    points: points.map(({ day, time, value }) => {
+      const demand = sum([value]);
+
+      return lastDayOf(day, granularity) >= firstPendingDay
+        ? { time, demand, partial: true }
+        : { time, demand };
+    }),
     missing,
   };
 };
@@ -72,10 +74,10 @@ const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
  * @returns The demand, in MWh.
  * @throws {Error} If the query is not supported, there is no data, or REData fails.
  */
-export const getDemand = async (query: DemandQuery): Promise<Demand> => {
+export const getDemand = asCall(async (query: DemandQuery): Promise<Demand> => {
   const { region, period, granularity } = query;
 
   return granularity === 'hour'
     ? getHourlyDemand(region, period)
     : getDemandByDayOrLonger({ region, period, granularity });
-};
+});

@@ -1,11 +1,21 @@
 /**
+ * Adds up figures that something else will be added to, because rounding more than once can change the
+ * last decimal.
+ *
+ * @param values - Figures to add.
+ * @returns The sum, with the noise of adding decimals.
+ */
+export const sumWithoutRounding = (values: readonly number[]) =>
+  values.reduce((total, value) => total + value, 0);
+
+/**
  * Adds figures up and rounds the sum to three decimals, which removes the noise of adding decimals.
  *
  * @param values - Figures to add.
  * @returns The sum, with three decimals at most.
  */
 export const sum = (values: readonly number[]) =>
-  Math.round(values.reduce((total, value) => total + value, 0) * 1000) / 1000;
+  Math.round(sumWithoutRounding(values) * 1000) / 1000;
 
 /**
  * Calculates the share of a figure in a total.

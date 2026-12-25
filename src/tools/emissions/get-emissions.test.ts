@@ -33,7 +33,9 @@ const respondWith = (bodies: Readonly<Record<string, unknown>>) =>
     Object.assign(
       async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
-        const body = bodies[`${names[url.pathname]} by ${url.searchParams.get('time_trunc')}`];
+        const widget = `${names[url.pathname]} by ${url.searchParams.get('time_trunc')}`;
+        const start = url.searchParams.get('start_date')?.slice(0, 10);
+        const body = bodies[`${widget} from ${start}`] ?? bodies[widget];
 
         if (body === undefined) {
           throw new Error(`Unexpected request to ${url.href}.`);
@@ -90,7 +92,9 @@ const textOf = ({ content }: CallToolResult) =>
 const year2025 = '2025-01-01T00:00:00.000+01:00';
 
 const spainIn2025 = {
-  'emissions by year': bodyWith({
+  'emissions by year': noData(),
+  'generation by year': noData(),
+  'emissions by year from 2025-01-01': bodyWith({
     '10315': { [year2025]: 1361145.0429999982 },
     '10316': { [year2025]: 0.001 },
     '10357': { [year2025]: 1731191.9869999997 },
@@ -102,7 +106,7 @@ const spainIn2025 = {
     'tCO2 eq.': { [year2025]: 29424475.421000004 },
     MWh: { [year2025]: 0.10770502812428909 },
   }),
-  'generation by year': bodyWith({
+  'generation by year from 2025-01-01': bodyWith({
     '1446': { [year2025]: 51846903.119 },
     '10289': { [year2025]: 1413502.2539999 },
     '1454': { [year2025]: 45734121.735 },

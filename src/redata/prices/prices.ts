@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import { dayOf, findRuns, getCurrentHour, listHours } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { getToday } from '../shared/periods.ts';
@@ -64,7 +65,7 @@ const noPricesError = ({ start, end }: Period, today: string) =>
  * @returns The prices, in €/MWh.
  * @throws {Error} If the period is not supported, there are no prices, or REData fails.
  */
-export const getPrices = async (query: PricesQuery): Promise<Prices> => {
+export const getPrices = asCall(async (query: PricesQuery): Promise<Prices> => {
   const { period, granularity } = query;
 
   checkPeriod(period, granularity);
@@ -97,4 +98,4 @@ export const getPrices = async (query: PricesQuery): Promise<Prices> => {
       ...findMissingHours('spot', prices.spot, hours, today),
     ],
   };
-};
+});

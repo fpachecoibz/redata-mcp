@@ -10,6 +10,10 @@ describe('lastDayOf', () => {
     ['2024-01-31', 'month', '2024-01-31'],
     ['2024-12-15', 'month', '2024-12-31'],
     ['2024-02-29', 'year', '2024-12-31'],
+    ['2024-01-01', 'quarter', '2024-03-31'],
+    ['2024-05-31', 'quarter', '2024-06-30'],
+    ['2024-09-30', 'quarter', '2024-09-30'],
+    ['2024-12-31', 'quarter', '2024-12-31'],
   ] as const)('of %s by %s is %s', (day, granularity, lastDay) => {
     expect(lastDayOf(day, granularity)).toBe(lastDay);
   });

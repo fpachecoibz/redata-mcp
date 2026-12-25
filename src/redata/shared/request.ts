@@ -1,10 +1,13 @@
 import { bodySchema } from './body.schema.ts';
 import type { Body } from './body.schema.ts';
+import { getCallSignal } from './call.ts';
 import { errorSchema } from './error.schema.ts';
 import type { Granularity } from './granularity.schema.ts';
 import type { Period } from './period.schema.ts';
+import { firstDayOf } from './periods.ts';
 import type { Region } from './region.schema.ts';
 import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
+import { sendInTurn } from './turns.ts';
 import type { Values } from './values.schema.ts';
 
 const noDataCause = 'No hay datos';
@@ -24,26 +27,15 @@ const tookTooLong =
 const unexpected =
   'The data source (REData) gave an unexpected answer. The problem is not in the request, and changing it will not help.';
 
-const callerTimeout = 60_000;
-
-const marginToAnswerCaller = 5_000;
-
-const timeout = callerTimeout - marginToAnswerCaller;
-
-/**
- * Starts counting the time that REData has to answer before the caller gives up.
- *
- * @returns The signal that aborts the requests when the time runs out.
- */
-export const startDeadline = () => AbortSignal.timeout(timeout);
-
-const send = async (url: URL, deadline: AbortSignal) => {
+const send = async (url: URL, signal: AbortSignal) => {
   try {
-    const response = await fetch(url, { signal: deadline });
+    return await sendInTurn(signal, async () => {
+      const response = await fetch(url, { signal });
 
-    return { status: response.status, text: await response.text() };
+      return { status: response.status, text: await response.text() };
+    });
   } catch (error) {
-    throw new Error(deadline.aborted ? tookTooLong : notAvailable, { cause: error });
+    throw new Error(signal.aborted ? tookTooLong : notAvailable, { cause: error });
   }
 };
 
@@ -106,9 +98,6 @@ const toPoints = (values: Values): Indicator['points'] =>
     value,
   }));
 
-const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Period) =>
-  points.filter(({ day }) => day >= start && day <= end);
-
 const takeOutOfGroups = ({ included }: Body) =>
   included.flatMap((item) => ('id' in item ? [item] : item.attributes.content));
 
@@ -132,19 +121,27 @@ type WidgetQuery = Readonly<{
   granularity: Granularity | 'hour';
 }>;
 
+const leaveOutDaysNotAskedFor = (
+  points: Indicator['points'],
+  { period, granularity }: WidgetQuery,
+) => {
+  const { start, end } = period;
+  const firstPossibleDay = granularity === 'year' ? firstDayOf(start, granularity) : start;
+
+  return points.filter(({ day }) => day >= firstPossibleDay && day <= end);
+};
+
 /**
- * Requests a widget to REData.
+ * Requests a widget to REData, with a single request.
  *
  * @param widget - Path of the widget: its category and its name.
  * @param query - Region, period and granularity of the data.
- * @param deadline - Deadline to answer by, one of its own by default. Requests that go one after
- * another for the same call share one.
  * @returns The indicators of the widget that have data, if any.
+ * @throws {Error} If REData fails, or does not answer before the deadline of the call.
  */
 export const requestIndicators = async (
   widget: string,
   query: WidgetQuery,
-  deadline = startDeadline(),
 ): Promise<readonly Indicator[]> => {
   const { region, period, granularity } = query;
   const scope = region && scopesDecidedByUncheckedGeoIds[region];
@@ -161,7 +158,7 @@ export const requestIndicators = async (
     url.searchParams.set('geo_ids', scope.geoIds);
   }
 
-  const { status, text } = await send(url, deadline);
+  const { status, text } = await send(url, getCallSignal());
   const body = parseIfJson(text);
 
   if (status === 502 && isNoData(body)) {
@@ -185,7 +182,7 @@ export const requestIndicators = async (
   return takeOutOfGroups(data).map(({ id, attributes }) => ({
     id,
     lastUpdate: attributes['last-update'],
-    points: leaveOutDaysNotAskedFor(toPoints(attributes.values), period),
+    points: leaveOutDaysNotAskedFor(toPoints(attributes.values), query),
     records: toPoints([...(attributes.maxValueWinter ?? []), ...(attributes.maxValueSummer ?? [])]),
   }));
 };
