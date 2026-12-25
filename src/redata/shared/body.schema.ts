@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { valuesSchema } from './values.schema.ts';
+
 /**
  * Body of a widget whose indicators are not in groups.
  */
@@ -26,19 +28,17 @@ export const bodySchema = z.object({
         /**
          * Values over time, in order.
          */
-        values: z.array(
-          z.object({
-            /**
-             * The figure, in the unit of the indicator.
-             */
-            value: z.number(),
+        values: valuesSchema,
 
-            /**
-             * Start of the point, with milliseconds and the Madrid offset.
-             */
-            datetime: z.iso.datetime({ offset: true }),
-          }),
-        ),
+        /**
+         * All-time record of the months from October to May, only in the widgets of peaks.
+         */
+        maxValueWinter: valuesSchema.optional(),
+
+        /**
+         * All-time record of the months from June to September, only in the widgets of peaks.
+         */
+        maxValueSummer: valuesSchema.optional(),
       }),
     }),
   ),
