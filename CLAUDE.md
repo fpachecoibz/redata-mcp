@@ -16,7 +16,7 @@ MCP server that answers questions about the Spanish electricity system with data
 
 `README.md`, `CONTRIBUTING.md` and `SECURITY.md` describe the project as it is now. Update them yourself, as part of every change that affects them, in `src/` or outside it:
 
-- `README.md`: what the server answers, and how to install and use it. Every tool has its row in the Tools table. The `description` in `package.json` tells the same on npm, so they change together.
+- `README.md`: what the server answers, and how to install and use it. Every tool has its row in the Tools table, with the question it answers, and its section in Notes, with what its data covers and how to read it, one fact per bullet. The `description` in `package.json` tells the same on npm, so they change together.
 - `CONTRIBUTING.md`: setup, commands, guidelines, pull requests and releases.
 - `SECURITY.md`: supported versions, and how to report a vulnerability.
 

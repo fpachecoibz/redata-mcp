@@ -47,6 +47,16 @@ export type Period = Readonly<z.infer<typeof periodSchema>>;
 - Parse what comes from outside, such as a REData response, with its schema.
 - Write a type by hand when there is no data to validate, such as the type of a function.
 
+## Requests to REData
+
+A call takes as long as its slowest request, plus every wait between requests. The `redata-api` skill has the figures: which widgets are slow, what parts to split them into and how many requests can go out at once.
+
+- **Send together what does not depend on an answer.** A request waits for another only when it cannot be written without it. Saving a request, or trimming a range that can be trimmed afterwards, is no reason to wait.
+- **Split what is slow**, and only that. The answer is the same however the period is split.
+- **One limit for the whole process.** The requests of every call count together, because the LLM can call several tools at the same time. The next request goes out as soon as one ends, not when a whole group does.
+- **One deadline per call**, for all its requests and the time they wait for their turn.
+- **The first failure ends the call**, and cancels the requests it has left.
+
 ## JSDoc
 
 Every export has JSDoc, and so does every type, exported or not, and each property of a type or a Zod schema. Use a multi-line block and one sentence that says what the thing is or does.

@@ -25,9 +25,7 @@ src/
 │   ├── demand/
 │   │   ├── get-demand.ts
 │   │   └── get-demand.test.ts
-│   ├── generation/
-│   └── shared/
-│       └── query.schema.ts
+│   └── generation/
 └── redata/
     ├── demand/
     │   ├── demand.schema.ts
@@ -98,7 +96,9 @@ These concepts have the same name and shape wherever they appear:
 
 `src/redata/index.ts` is the whole interface of the gateway, and everything else in the folder is private to it. It exports the domain model, as Zod schemas and their types, and the functions of each area, such as `getDemand` or `getExchanges`. Those functions take and return the domain model, and their errors speak its language too.
 
-Everything that depends on how REData works stays behind that interface: widgets, codes, date limits, response shapes and error bodies. What every area needs, such as sending a request, is written once.
+Everything that depends on how REData works stays behind that interface: widgets, codes, date limits, response shapes and error bodies.
+
+What every area needs is written once, in `shared/`: splitting a period into requests, limiting how many go out at once and sending them. An area says what data it needs, and joins the answers into the domain model.
 
 Translating a code takes its context. `wind` is `10291`, but `10333` for an autonomous community, and the same code can mean different things in different widgets.
 
