@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.3.0...v0.4.0) (2026-12-25)
+
+
+### Features
+
+* add hourly and live demand to get_demand ([#17](https://github.com/fpachecoibz/redata-mcp/issues/17)) ([c56add1](https://github.com/fpachecoibz/redata-mcp/commit/c56add1bbe203764785f2045af84e280e7b599f9))
+* add monthly and yearly averages to get_prices ([#20](https://github.com/fpachecoibz/redata-mcp/issues/20)) ([970c484](https://github.com/fpachecoibz/redata-mcp/commit/970c4848c96cc7ac648791fe3d828b0bc18b53e7))
+* add peaks tool ([#19](https://github.com/fpachecoibz/redata-mcp/issues/19)) ([8e432bb](https://github.com/fpachecoibz/redata-mcp/commit/8e432bbe4bd454e155fa61f1da7b81ab33733354))
+* add storage tool ([#21](https://github.com/fpachecoibz/redata-mcp/issues/21)) ([1f1d264](https://github.com/fpachecoibz/redata-mcp/commit/1f1d264032bf5aacd12f15271d4bc031dfc71fa5))
+
+
+### Bug Fixes
+
+* accept answers with a wrong last update ([#24](https://github.com/fpachecoibz/redata-mcp/issues/24)) ([9900197](https://github.com/fpachecoibz/redata-mcp/commit/99001975937f2cbe7ddd17d69f1d034085b6a439))
+* leave out community demand without exchanges ([#22](https://github.com/fpachecoibz/redata-mcp/issues/22)) ([0cc11b6](https://github.com/fpachecoibz/redata-mcp/commit/0cc11b642562db1dcb2444945c3c4f744781801f))
+
+
+### Performance Improvements
+
+* split slow requests and send them together ([#25](https://github.com/fpachecoibz/redata-mcp/issues/25)) ([9ec6c43](https://github.com/fpachecoibz/redata-mcp/commit/9ec6c433f57a2d6ff27f178528bd9c986368998d))
+
 ## [0.3.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 
