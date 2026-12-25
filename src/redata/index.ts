@@ -4,6 +4,8 @@ export { periodSchema } from './shared/period.schema.ts';
 export type { Period } from './shared/period.schema.ts';
 export { regionSchema } from './shared/region.schema.ts';
 export type { Region } from './shared/region.schema.ts';
+export { demandGranularitySchema } from './demand/demand-granularity.schema.ts';
+export type { DemandGranularity } from './demand/demand-granularity.schema.ts';
 export { demandSchema } from './demand/demand.schema.ts';
 export type { Demand } from './demand/demand.schema.ts';
 export { getDemand } from './demand/demand.ts';

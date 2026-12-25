@@ -86,6 +86,32 @@ export const addDays = (day: string, days: number) => {
 };
 
 /**
+ * Splits a period at the start of each point.
+ *
+ * @param period - Range of days to split.
+ * @param granularity - Size of the points.
+ * @param lastStart - Last day that a part can start on, the end of the period by default.
+ * @returns The parts, in order: one per point, except that the points that start after `lastStart`
+ * stay in the last part.
+ */
+export const splitByPoint = (
+  period: Period,
+  granularity: Granularity,
+  lastStart = period.end,
+): readonly Period[] => {
+  const { start, end } = period;
+  const endOfPoint = lastDayOf(start, granularity);
+  const nextStart = addDays(endOfPoint, 1);
+
+  return nextStart > end || nextStart > lastStart
+    ? [{ start, end }]
+    : [
+        { start, end: endOfPoint },
+        ...splitByPoint({ start: nextStart, end }, granularity, lastStart),
+      ];
+};
+
+/**
  * Splits a period at the start of each calendar year.
  *
  * @param period - Range of days to split.
@@ -93,15 +119,8 @@ export const addDays = (day: string, days: number) => {
  * @returns The parts, in order: one per year, except that the years that start after `lastStart` stay
  * in the last part.
  */
-export const splitByYear = (period: Period, lastStart = period.end): readonly Period[] => {
-  const { start, end } = period;
-  const endOfYear = lastDayOf(start, 'year');
-  const nextYear = addDays(endOfYear, 1);
-
-  return nextYear > end || nextYear > lastStart
-    ? [{ start, end }]
-    : [{ start, end: endOfYear }, ...splitByYear({ start: nextYear, end }, lastStart)];
-};
+export const splitByYear = (period: Period, lastStart = period.end) =>
+  splitByPoint(period, 'year', lastStart);
 
 /**
  * Tells whether a period has some day of a point.

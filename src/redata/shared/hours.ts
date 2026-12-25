@@ -1,4 +1,4 @@
-import type { Period } from '../shared/period.schema.ts';
+import type { Period } from './period.schema.ts';
 
 const madridHour = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Madrid',
@@ -45,6 +45,46 @@ export const listHours = (period: Period) => {
   return Array.from({ length: count }, (_, index) =>
     toMadridHour(new Date(first + index * hourInMilliseconds)),
   ).filter((hour) => dayOf(hour) >= start && dayOf(hour) <= end);
+};
+
+/**
+ * Run of hours in a row.
+ */
+type Run = {
+  /**
+   * Start of the first hour, in ISO 8601 with the Madrid offset.
+   */
+  firstHour: string;
+
+  /**
+   * Start of the last hour, included, in the same format.
+   */
+  lastHour: string;
+};
+
+/**
+ * Finds the runs of hours in a row that meet a condition.
+ *
+ * @param hours - Hours to look at, in order and with none left out.
+ * @param meetsCondition - Tells whether an hour meets it.
+ * @returns The runs, in order.
+ */
+export const findRuns = (hours: readonly string[], meetsCondition: (hour: string) => boolean) => {
+  const runs: Run[] = [];
+  let run: Run | undefined;
+
+  for (const hour of hours) {
+    if (!meetsCondition(hour)) {
+      run = undefined;
+    } else if (run) {
+      run.lastHour = hour;
+    } else {
+      run = { firstHour: hour, lastHour: hour };
+      runs.push(run);
+    }
+  }
+
+  return runs;
 };
 
 /**

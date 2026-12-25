@@ -72,7 +72,7 @@ export const getEmissions = async (query: EmissionsQuery): Promise<Emissions> =>
     throw noLateDataError(
       { name, delay: 'Some technologies are published about four weeks late' },
       query,
-      isRecent ? findPublication(publishedDays, today) : undefined,
+      isRecent ? findPublication(publishedDays, firstRecentDay) : undefined,
     );
   }
 

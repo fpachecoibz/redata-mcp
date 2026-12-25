@@ -1,8 +1,8 @@
+import { dayOf, findRuns, getCurrentHour, hourOf, listHours } from '../shared/hours.ts';
 import { sum } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { getToday } from '../shared/periods.ts';
 import { requestIndicators } from '../shared/request.ts';
-import { dayOf, getCurrentHour, hourOf, listHours } from './hours.ts';
 import { checkPeriod } from './limits.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 import type { Prices } from './prices.schema.ts';
@@ -97,34 +97,29 @@ const summarize = (prices: HourlyPrices) => {
   };
 };
 
-/**
- * Run of hours in a row without one of the prices.
- */
-type MissingHours = Prices['missing'][number];
-
 const findMissingHours = (
-  price: MissingHours['price'],
+  price: Prices['missing'][number]['price'],
   prices: HourlyPrices,
   hours: readonly string[],
   today: string,
 ) => {
-  const missing: MissingHours[] = [];
-  let run: MissingHours | undefined;
+  const untilToday = findRuns(hours, (hour) => !prices.has(hour) && dayOf(hour) <= today);
+  const stillToCome = findRuns(hours, (hour) => !prices.has(hour) && dayOf(hour) > today);
 
-  for (const hour of hours) {
-    const reason = dayOf(hour) > today ? 'not_published_yet' : 'no_data';
-
-    if (prices.has(hour)) {
-      run = undefined;
-    } else if (run?.reason === reason) {
-      run.lastHour = hour;
-    } else {
-      run = { price, firstHour: hour, lastHour: hour, reason };
-      missing.push(run);
-    }
-  }
-
-  return missing;
+  return [
+    ...untilToday.map(({ firstHour, lastHour }) => ({
+      price,
+      firstHour,
+      lastHour,
+      reason: 'no_data' as const,
+    })),
+    ...stillToCome.map(({ firstHour, lastHour }) => ({
+      price,
+      firstHour,
+      lastHour,
+      reason: 'not_published_yet' as const,
+    })),
+  ];
 };
 
 const noPricesError = ({ start, end }: Period, today: string) =>

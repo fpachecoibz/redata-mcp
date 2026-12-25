@@ -10,13 +10,15 @@ import { requestIndicators } from '../shared/request.ts';
  * @throws {Error} If REData fails.
  */
 export const requestPublication = async (today: string): Promise<Publication> => {
+  const firstRecentDay = findFirstRecentDay(today);
+
   const indicators = await requestIndicators('intercambios/frontera-fisicos', {
-    period: { start: findFirstRecentDay(today), end: today },
+    period: { start: firstRecentDay, end: today },
     granularity: 'day',
   });
 
   return findPublication(
     indicators.flatMap(({ points }) => points),
-    today,
+    firstRecentDay,
   );
 };

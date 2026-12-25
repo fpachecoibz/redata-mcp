@@ -32,29 +32,29 @@ export type Publication = Readonly<{
 /**
  * Finds how far late data is published.
  *
- * @param points - Points by day with data, from the first recent day at the latest.
- * @param today - Current day.
+ * @param points - Points with data, by day or by hour, from the first recent day at the latest.
+ * @param firstRecentDay - First day that may not be published yet.
  * @returns The point that the publication has reached.
  */
-export const findPublication = (points: readonly Point[], today: string): Publication => {
+export const findPublication = (points: readonly Point[], firstRecentDay: string): Publication => {
   const lastDay = points
     .map(({ day }) => day)
     .toSorted()
     .at(-1);
 
-  return { lastDay, firstPendingDay: lastDay ? addDays(lastDay, 1) : findFirstRecentDay(today) };
+  return { lastDay, firstPendingDay: lastDay ? addDays(lastDay, 1) : firstRecentDay };
 };
 
 const explainPublication = (
   { lastDay, firstPendingDay }: Publication,
-  granularity: Granularity,
+  granularity: Granularity | 'hour',
 ) => {
   if (!lastDay) {
     return `there is none since ${firstPendingDay}. Use an earlier "end".`;
   }
 
   const advice =
-    granularity === 'day'
+    granularity === 'day' || granularity === 'hour'
       ? 'Use it or an earlier day as "end".'
       : `Use the ${granularity} of that day or an earlier one.`;
 
@@ -77,6 +77,17 @@ type LateData = Readonly<{
 }>;
 
 /**
+ * What the data that is published late is asked for.
+ */
+type LateQuery = Pick<Query, 'period'> &
+  Readonly<{
+    /**
+     * Size of each point.
+     */
+    granularity: Granularity | 'hour';
+  }>;
+
+/**
  * Creates the error for a period with none of the data that is published late.
  *
  * @param data - Data asked for.
@@ -87,7 +98,7 @@ type LateData = Readonly<{
  */
 export const noLateDataError = (
   data: LateData,
-  query: Pick<Query, 'period' | 'granularity'>,
+  query: LateQuery,
   publication: Publication | undefined,
 ) => {
   const { period, granularity } = query;
@@ -138,7 +149,10 @@ export const findPendingDay = async (
  * @param data - Data asked for.
  * @returns The error, to be thrown.
  */
-export const noDataError = (query: Query, data: 'demand' | 'generation') => {
+export const noDataError = (
+  query: Pick<Query, 'region' | 'period'>,
+  data: 'demand' | 'generation',
+) => {
   const { region, period } = query;
   const reason = isCommunity(region)
     ? ' It may not be published yet: autonomous communities are published a few months late.'

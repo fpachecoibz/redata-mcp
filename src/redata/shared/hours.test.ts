@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { getCurrentHour, listHours } from './hours.ts';
+import { findRuns, getCurrentHour, listHours } from './hours.ts';
 
 describe('listHours', () => {
   test.each([
@@ -44,6 +44,34 @@ describe('listHours', () => {
 
     expect(hours).toHaveLength(48);
     expect(hours.slice(23, 25)).toEqual(['2025-12-31T23:00:00+01:00', '2026-01-01T00:00:00+01:00']);
+  });
+});
+
+describe('findRuns', () => {
+  const hours = listHours({ start: '2025-10-26', end: '2025-10-26' }).slice(0, 5);
+
+  test.each([
+    ['nothing when no hour meets the condition', [], []],
+    [
+      'a single hour as a run of its own',
+      ['2025-10-26T01:00:00+02:00'],
+      [{ firstHour: '2025-10-26T01:00:00+02:00', lastHour: '2025-10-26T01:00:00+02:00' }],
+    ],
+    [
+      'the hours in a row as one run, across the clock change',
+      ['2025-10-26T01:00:00+02:00', '2025-10-26T02:00:00+02:00', '2025-10-26T02:00:00+01:00'],
+      [{ firstHour: '2025-10-26T01:00:00+02:00', lastHour: '2025-10-26T02:00:00+01:00' }],
+    ],
+    [
+      'the runs at the start and at the end apart',
+      ['2025-10-26T00:00:00+02:00', '2025-10-26T01:00:00+02:00', '2025-10-26T03:00:00+01:00'],
+      [
+        { firstHour: '2025-10-26T00:00:00+02:00', lastHour: '2025-10-26T01:00:00+02:00' },
+        { firstHour: '2025-10-26T03:00:00+01:00', lastHour: '2025-10-26T03:00:00+01:00' },
+      ],
+    ],
+  ])('gives %s', (_case, found, runs) => {
+    expect(findRuns(hours, (hour) => found.includes(hour))).toEqual(runs);
   });
 });
 

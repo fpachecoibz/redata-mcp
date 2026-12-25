@@ -58,6 +58,12 @@ export type Indicator = Readonly<{
   id: string;
 
   /**
+   * When REData last recalculated the first month of the points, even if they go on to another, in
+   * ISO 8601 with the Madrid offset.
+   */
+  lastUpdate: string | undefined;
+
+  /**
    * Values over time, in order.
    */
   points: ReadonlyArray<
@@ -152,6 +158,7 @@ export const requestIndicators = async (
 
   return data.included.map(({ id, attributes }) => ({
     id,
+    lastUpdate: attributes['last-update'],
     points: leaveOutDaysNotAskedFor(
       attributes.values.map(({ datetime, value }) => ({
         day: datetime.slice(0, 10),
