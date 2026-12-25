@@ -4,14 +4,14 @@ import { checkPeriod } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { getToday } from '../shared/periods.ts';
+import { findFirstRecentDay, noLateDataError } from '../shared/publication.ts';
 import type { CountryOrAll } from './country-or-all.schema.ts';
 import { countrySchema } from './country.schema.ts';
 import type { Exchanges } from './exchanges.schema.ts';
 import { requestFlows } from './flows.ts';
 import type { Flow } from './flows.ts';
 import { findGaps, isPartial } from './gaps.ts';
-import { explainPublication, findFirstRecentDay, requestPublication } from './publication.ts';
-import type { Publication } from './publication.ts';
+import { requestPublication } from './publication.ts';
 
 /**
  * Country, period and granularity of the exchanges to get.
@@ -73,18 +73,6 @@ const firstDays: Readonly<Record<Granularity, string>> = {
   year: '1990-01-01',
 };
 
-const noDataError = (query: ExchangesQuery, publication: Publication | undefined) => {
-  const { country, period, granularity } = query;
-  const noData = `There is no exchange data for "${country}" from ${period.start} to ${period.end}`;
-  const isPending = publication !== undefined && period.start >= publication.firstPendingDay;
-
-  return new Error(
-    isPending
-      ? `${noData} yet. ${explainPublication(publication, granularity)}`
-      : `${noData}. Use other dates.`,
-  );
-};
-
 /**
  * Gets the electricity that crossed the borders of Spain over a period.
  *
@@ -115,7 +103,11 @@ export const getExchanges = async (query: ExchangesQuery): Promise<Exchanges> =>
   const flows = flowsByCountry.flat();
 
   if (flows.length === 0) {
-    throw noDataError(
+    throw noLateDataError(
+      {
+        name: `exchange data for "${country}"`,
+        delay: 'Exchanges are published about two weeks late',
+      },
       query,
       isRecent ? (publication ?? (await requestPublication(today))) : undefined,
     );

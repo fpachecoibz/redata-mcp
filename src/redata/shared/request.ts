@@ -51,7 +51,7 @@ const parseIfJson = (text: string): unknown => {
 /**
  * Series of values of a widget.
  */
-type Indicator = Readonly<{
+export type Indicator = Readonly<{
   /**
    * Code of the indicator.
    */

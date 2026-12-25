@@ -32,6 +32,21 @@ const respondWith = (body: unknown) => {
   };
 };
 
+const respondInOrderWith = (...bodies: readonly unknown[]) => {
+  const fetch = spyOn(globalThis, 'fetch');
+
+  for (const body of bodies) {
+    fetch.mockResolvedValueOnce(Response.json(body));
+  }
+
+  return () =>
+    fetch.mock.calls.map(([input]) => {
+      const { searchParams } = input instanceof URL ? input : new URL('about:blank');
+
+      return `${searchParams.get('start_date')} to ${searchParams.get('end_date')} by ${searchParams.get('time_trunc')}`;
+    });
+};
+
 const january = { start: '2024-01-01', end: '2024-01-31' };
 
 describe('getDemand', () => {
@@ -162,6 +177,11 @@ describe('getDemand', () => {
       bodyWith('10297', {
         '2023-12-31T00:00:00.000+01:00': 566000.1,
         '2024-01-01T00:00:00.000+01:00': 554000.2,
+      }),
+    );
+    respondWith(
+      bodyWith('10297', {
+        '2024-01-01T00:00:00.000+01:00': 554000.2,
         '2024-01-02T00:00:00.000+01:00': 688000.3,
         '2024-01-03T00:00:00.000+01:00': 702000.4,
       }),
@@ -199,8 +219,106 @@ describe('getDemand', () => {
     expect(missing).toEqual([]);
   });
 
+  test('asks for each of five years on its own, and joins them in order', async () => {
+    const requestedRanges = respondInOrderWith(
+      bodyWith('10297', { '2020-01-01T00:00:00.000+01:00': 249991.5 }),
+      bodyWith('10297', { '2021-01-01T00:00:00.000+01:00': 256462.25 }),
+      bodyWith('10297', { '2022-01-01T00:00:00.000+01:00': 250421.5 }),
+      bodyWith('10297', { '2023-01-01T00:00:00.000+01:00': 244686.25 }),
+      bodyWith('10297', { '2024-01-01T00:00:00.000+01:00': 248811.5 }),
+    );
+
+    const { points, total, missing } = await getDemand({
+      region: 'spain',
+      period: { start: '2020-01-01', end: '2024-12-31' },
+      granularity: 'year',
+    });
+
+    expect(requestedRanges()).toEqual([
+      '2020-01-01T00:00 to 2020-12-31T23:59 by year',
+      '2021-01-01T00:00 to 2021-12-31T23:59 by year',
+      '2022-01-01T00:00 to 2022-12-31T23:59 by year',
+      '2023-01-01T00:00 to 2023-12-31T23:59 by year',
+      '2024-01-01T00:00 to 2024-12-31T23:59 by year',
+    ]);
+    expect(points).toEqual([
+      { time: '2020-01-01T00:00:00+01:00', demand: 249991.5 },
+      { time: '2021-01-01T00:00:00+01:00', demand: 256462.25 },
+      { time: '2022-01-01T00:00:00+01:00', demand: 250421.5 },
+      { time: '2023-01-01T00:00:00+01:00', demand: 244686.25 },
+      { time: '2024-01-01T00:00:00+01:00', demand: 248811.5 },
+    ]);
+    expect(total).toBe(1250373);
+    expect(missing).toEqual([]);
+  });
+
+  test('asks for the five years at once, without waiting for any answer', async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const body = bodyWith('10297', { '2020-01-01T00:00:00.000+01:00': 249991.5 });
+
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async () => {
+          await held;
+
+          return Response.json(body);
+        },
+        { preconnect: () => {} },
+      ),
+    );
+
+    const answer = getDemand({
+      region: 'spain',
+      period: { start: '2020-01-01', end: '2024-12-31' },
+      granularity: 'year',
+    });
+    const requestsBeforeAnyAnswer = fetch.mock.calls.length;
+
+    release();
+    await answer;
+
+    expect(requestsBeforeAnyAnswer).toBe(5);
+  });
+
+  test('splits 24 months of a community at the start of each year', async () => {
+    const requestedRanges = respondInOrderWith(
+      bodyWith('10339', { '2022-07-01T00:00:00.000+02:00': 7 }),
+      bodyWith('10339', { '2023-01-01T00:00:00.000+01:00': 1 }),
+      bodyWith('10339', { '2024-06-01T00:00:00.000+02:00': 6 }),
+    );
+
+    const { points } = await getDemand({
+      region: 'madrid',
+      period: { start: '2022-07-01', end: '2024-06-30' },
+      granularity: 'month',
+    });
+
+    expect(requestedRanges()).toEqual([
+      '2022-07-01T00:00 to 2022-12-31T23:59 by month',
+      '2023-01-01T00:00 to 2023-12-31T23:59 by month',
+      '2024-01-01T00:00 to 2024-06-30T23:59 by month',
+    ]);
+    expect(points.map(({ demand }) => demand)).toEqual([7, 1, 6]);
+  });
+
+  test('makes a single request for a whole calendar year', async () => {
+    const requestedRanges = respondInOrderWith(
+      bodyWith('10297', { '2024-01-01T00:00:00.000+01:00': 22431084.482 }),
+    );
+
+    await getDemand({
+      region: 'spain',
+      period: { start: '2024-01-01', end: '2024-12-31' },
+      granularity: 'month',
+    });
+
+    expect(requestedRanges()).toEqual(['2024-01-01T00:00 to 2024-12-31T23:59 by month']);
+  });
+
   test('asks for the months of last year when a community has it by year', async () => {
+    respondWith(bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }));
     respondWith(bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 27000000.5 }));
+    respondWith(bodyWith('10339', {}));
 
     const requestedUrl = respondWith(
       bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 2600000.5 }),
