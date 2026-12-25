@@ -792,18 +792,18 @@ describe('get_storage', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity storage gave back to the grid and took from it in Spain, or in one part of it, over a period: pumped hydro and batteries, the net consumption, and the evolution by day, month or year. Use it for questions about batteries, pumped storage or pumping, whether batteries are growing, or why generation does not match demand: "balance" has the generation, the net imports and the demand of the period, and demand = generation - total.netConsumed + netImports. What storage delivers is not new generation: it was generated before, and get_generation already counts it, so never add them. Do not work out an efficiency by dividing "delivered" by "consumed": some electricity is still stored, and battery figures are incomplete in some months. Batteries have data since 2023 and arrive about two weeks late, and what they delivered in the current month can be far below the final figure: check "partial" and "missing", and to see whether they grow, compare whole months or the same months of each year. To compare regions, call it once for each. For the generation mix, use get_generation; for demand alone, get_demand; for each country, get_exchanges. It does not cover installed power or capacity, hourly data, individual plants, forecasts or records.',
+        'How much electricity storage gave back to the grid and took from it in Spain, or in one part of it, over a period: pumped hydro and batteries, the net consumption, and the evolution by day, month or year. Use it for questions about batteries, pumped storage or pumping, whether batteries are growing, or why generation does not match demand: "balance" has the generation, the net imports and the demand of the period, and demand = generation - total.netConsumed + netImports. What storage delivers is not new generation: it was generated before, and get_generation already counts it, so never add them. Do not work out an efficiency by dividing "delivered" by "consumed": some electricity is still stored. The figures of Spain and its electricity systems reach today or a couple of days ago, except those of batteries, which have data since 2023 and arrive about two weeks late: check "partial" and "missing", and to see whether they grow, compare whole months or the same months of each year. To compare regions, call it once for each. For the generation mix, use get_generation; for demand alone, get_demand; for each country, get_exchanges. It does not cover installed power or capacity, hourly data, individual plants, forecasts or records.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
           region: {
             default: 'spain',
             description:
-              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. Autonomous communities have data by month and year only, published about four months late, without "balance", and they leave out most of the batteries installed since 2026: do not add them up or compare their batteries with those of "spain".',
+              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late and without "balance".',
           },
           period: {
             description:
-              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years.',
+              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years. Data starts in 2011 by day. By month and year it starts in 2007, except in "mainland", in 1990, in "canary_islands" and "balearic_islands", in 2006, and in the autonomous communities, in 2011.',
             required: ['start', 'end'],
           },
           granularity: {
@@ -852,7 +852,7 @@ describe('get_storage', () => {
         },
         balance: {
           description:
-            'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". It can differ slightly for recent days. Absent for autonomous communities. "netImports" can differ from get_exchanges in recent months, which are revised.',
+            'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". Absent for autonomous communities.',
           properties: {
             generation: {
               description: 'Electricity generated. It does not include what storage delivered.',
@@ -879,7 +879,7 @@ describe('get_storage', () => {
               },
               partial: {
                 description:
-                  'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open, and what they delivered can be far below the final figure. Its figures, and those of the whole period, will change.',
+                  'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open. Its figures, and those of the whole period, will change.',
               },
             },
           },

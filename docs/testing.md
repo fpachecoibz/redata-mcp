@@ -50,7 +50,7 @@ When the result depends on today, fix the clock with `setSystemTime(date)` and r
 - The answer to a typical request.
 - Both directions of the gateway: the domain model in and the REData URL out; a REData body in and the domain model out.
 - Each failure the LLM can recover from, with its message.
-- Each REData quirk the code handles.
+- Each part of REData's contract that the code handles, such as the error for a period with no data.
 - Requests that do not depend on each other: all are sent before the first is answered.
 
 Write expected values as literals, worked out from the body and the domain model, not copied from what the code returns.

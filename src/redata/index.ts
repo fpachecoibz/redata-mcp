@@ -53,7 +53,7 @@ export type { PriceBreakdownGranularity } from './price-breakdown/price-breakdow
 export { priceBreakdownSchema } from './price-breakdown/price-breakdown.schema.ts';
 export type { PriceBreakdown } from './price-breakdown/price-breakdown.schema.ts';
 export { getPriceBreakdown } from './price-breakdown/price-breakdown.ts';
-export type { PriceBreakdownQuery } from './price-breakdown/monthly-prices.ts';
+export type { PriceBreakdownQuery } from './price-breakdown/published-prices.ts';
 export { storageSchema } from './storage/storage.schema.ts';
 export type { Storage } from './storage/storage.schema.ts';
 export { getStorage } from './storage/storage.ts';

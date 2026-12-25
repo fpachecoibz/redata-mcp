@@ -44,9 +44,9 @@ export const demandSchema = z.object({
    * What the figures measure.
    */
   basis: z
-    .enum(['metered', 'real_time', 'real_time_with_self_consumption'])
+    .enum(['metered', 'real_time'])
     .describe(
-      'What the figures measure. "metered": electricity taken from the grid. "real_time": real-time measurements of the same, which differ slightly. "real_time_with_self_consumption": real-time measurements plus an estimate of the solar electricity that homes and businesses generate and consume themselves, which adds the most around midday. Only compare figures with the same basis.',
+      'What the figures measure. "metered": electricity taken from the grid, once metered. "real_time": real-time measurements, which are not comparable with "metered". Only compare figures with the same basis.',
     ),
 
   /**
@@ -98,7 +98,7 @@ export const demandSchema = z.object({
   max: hourDemandSchema
     .optional()
     .describe(
-      'Hour of the period with the highest demand, without the hour in progress. The first one if several tie. Only with granularity "hour".',
+      'Hour of the period with the highest demand, without those that are partial. The first one if several tie. Only with granularity "hour".',
     ),
 
   /**
@@ -107,7 +107,7 @@ export const demandSchema = z.object({
   min: hourDemandSchema
     .optional()
     .describe(
-      'Hour of the period with the lowest demand, without the hour in progress. The first one if several tie. Only with granularity "hour".',
+      'Hour of the period with the lowest demand, without those that are partial. The first one if several tie. Only with granularity "hour".',
     ),
 
   /**
@@ -127,13 +127,13 @@ export const demandSchema = z.object({
         demand: z.number().describe('Electricity consumed in the point.'),
 
         /**
-         * Present when the point does not have all its data yet.
+         * Present when the point does not have all its data.
          */
         partial: z
           .literal(true)
           .optional()
           .describe(
-            'Present when the point does not have all its data yet, such as the hour in progress or the current month. Its demand, and the total, will grow.',
+            'Present when the point does not have all its data, such as the hour in progress, the current month or the last months of an autonomous community. Its demand, and the total, only cover the data there is.',
           ),
       }),
     )

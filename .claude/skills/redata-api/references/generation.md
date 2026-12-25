@@ -109,5 +109,5 @@ The emission factor is in the same `included` list as the tonnes: exclude id `MW
 
 `datetime` is the day of the maximum.
 
-- `maxima-renovable` returns one point per month. With `year` it returns **two indicators with the same id: first the winter maximum of each year, then the summer one**, and the first adds the all-time records in `maxValueWinter` and `maxValueSummer`.
+- `maxima-renovable` returns one point per month. With `year` it returns **two indicators with the same id: first the winter maximum of each year (October to May), then the summer one (June to September)**, and the first adds the all-time records in `maxValueWinter` and `maxValueSummer`.
 - The two `-historico` widgets return **a single point: the record in force at `end_date`**, which can be earlier than `start_date`. `start_date` and `time_trunc` do not change it. To get the current record, end the range today.

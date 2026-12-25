@@ -11,11 +11,12 @@ import {
 
 import { getDemand } from '../index.ts';
 
-const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
+const bodyWith = (id: string, values: Readonly<Record<string, number>>, lastUpdate?: string) => ({
   included: [
     {
       id,
       attributes: {
+        'last-update': lastUpdate,
         values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
       },
     },
@@ -156,6 +157,7 @@ describe('getDemand', () => {
     });
 
     test.each([
+      ['mainland', 'peninsular', '8741'],
       ['canary_islands', 'canarias', '8742'],
       ['balearic_islands', 'baleares', '8743'],
       ['ceuta', 'ceuta', '8744'],
@@ -377,6 +379,69 @@ describe('getDemand', () => {
     ]);
   });
 
+  test('marks the days by the update of their own month, and not by that of the first one', async () => {
+    const december = {
+      '2026-12-21T00:00:00.000+01:00': 789792.006,
+      '2026-12-22T00:00:00.000+01:00': 771858.351,
+    };
+
+    const bodies = {
+      'evolucion by day from 2026-10-15 to 2026-12-23': bodyWith(
+        '10297',
+        { '2026-10-31T00:00:00.000+01:00': 616914.026, ...december },
+        '2026-12-11T16:41:09.000+01:00',
+      ),
+      'evolucion by day from 2026-12-13 to 2026-12-23': bodyWith(
+        '10297',
+        december,
+        '2026-12-22T11:38:05.000+01:00',
+      ),
+    };
+    const urls = respondByRange(bodies);
+
+    const { points } = await getDemand({
+      region: 'spain',
+      period: { start: '2026-10-15', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    expect(urls.map(rangeOf).toSorted()).toEqual(Object.keys(bodies));
+    expect(points).toEqual([
+      { time: '2026-10-31T00:00:00+01:00', demand: 616914.026 },
+      { time: '2026-12-21T00:00:00+01:00', demand: 789792.006 },
+      { time: '2026-12-22T00:00:00+01:00', demand: 771858.351, partial: true },
+    ]);
+  });
+
+  test('asks which of the last days are partial without waiting for the demand', async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const body = bodyWith('10297', { '2026-12-22T00:00:00.000+01:00': 771858.351 });
+
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async () => {
+          await held;
+
+          return Response.json(body);
+        },
+        { preconnect: () => {} },
+      ),
+    );
+
+    const answer = getDemand({
+      region: 'spain',
+      period: { start: '2026-12-22', end: '2026-12-22' },
+      granularity: 'day',
+    });
+    const requestsBeforeAnyAnswer = fetch.mock.calls.length;
+
+    release();
+    await answer;
+
+    expect(requestsBeforeAnyAnswer).toBeGreaterThan(1);
+    expect(fetch).toHaveBeenCalledTimes(requestsBeforeAnyAnswer);
+  });
+
   test('asks for whole years by year', async () => {
     const requestedUrl = respondWith(
       bodyWith('10297', { '2024-01-01T00:00:00.000+01:00': 8911482.115 }),
@@ -447,6 +512,8 @@ describe('getDemand', () => {
     setSystemTime(new Date('2026-05-10T12:00:00+02:00'));
 
     const bodies = {
+      'evolucion by day from 2026-04-30 to 2026-04-30': { included: [] },
+      'evolucion by day from 2026-05-01 to 2026-05-10': { included: [] },
       'evolucion by year from 2026-01-01 to 2026-03-31': bodyWith('10297', {
         '2026-01-01T00:00:00.000+01:00': 64000000.25,
       }),
@@ -582,15 +649,13 @@ describe('getDemand', () => {
     },
   );
 
-  test('rounds the total of two years of a community once, and shows no noise in each year', async () => {
+  test('rounds the total of two years of a community once, and not after rounding each year', async () => {
     respondByRange({
-      'evolucion by month from 2023-01-01 to 2023-12-31': bodyWith('10339', {
-        '2023-01-01T00:00:00.000+01:00': 0.1,
-        '2023-02-01T00:00:00.000+01:00': 0.2004,
+      'evolucion by year from 2023-01-01 to 2023-12-31': bodyWith('10339', {
+        '2023-01-01T00:00:00.000+01:00': 0.3004,
       }),
-      'evolucion by month from 2024-01-01 to 2024-12-31': bodyWith('10339', {
-        '2024-01-01T00:00:00.000+01:00': 0.1,
-        '2024-02-01T00:00:00.000+01:00': 0.2004,
+      'evolucion by year from 2024-01-01 to 2024-12-31': bodyWith('10339', {
+        '2024-01-01T00:00:00.000+01:00': 0.3004,
       }),
     });
 
@@ -628,18 +693,15 @@ describe('getDemand', () => {
     const bodies = {
       'balance-electrico by month from 2025-01-01 to 2025-12-31': balance,
       'balance-electrico by month from 2026-01-01 to 2026-12-23': { included: [] },
-      'evolucion by month from 2024-01-01 to 2024-12-31': bodyWith('10339', {
-        '2024-01-01T00:00:00.000+01:00': 15000000.25,
-        '2024-07-01T00:00:00.000+02:00': 12000000.25,
+      'evolucion by year from 2024-01-01 to 2024-12-31': bodyWith('10339', {
+        '2024-01-01T00:00:00.000+01:00': 27000000.5,
       }),
-      'evolucion by month from 2025-01-01 to 2025-12-31': bodyWith('10339', {
-        '2025-01-01T00:00:00.000+01:00': 2720113.625,
-        '2025-02-01T00:00:00.000+01:00': 2382334.125,
-        '2025-03-01T00:00:00.000+01:00': 109028.625,
+      'evolucion by year from 2025-01-01 to 2025-12-31': bodyWith('10339', {
+        '2025-01-01T00:00:00.000+01:00': 5211476.375,
       }),
     };
 
-    test('asks for its months and its electricity balance, and adds up by year those with exchanges', async () => {
+    test('asks for its years and for the months of its electricity balance, which tell the partial ones', async () => {
       const urls = respondByRange(bodies);
 
       const { points, total, missing } = await getDemand(query);
@@ -647,10 +709,10 @@ describe('getDemand', () => {
       expect(urls.map(rangeOf).toSorted()).toEqual(Object.keys(bodies));
       expect(points).toEqual([
         { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
-        { time: '2025-01-01T00:00:00+01:00', demand: 5102447.75, partial: true },
+        { time: '2025-01-01T00:00:00+01:00', demand: 5211476.375, partial: true },
       ]);
-      expect(total).toBe(32102448.25);
-      expect(missing).toEqual([{ start: '2025-03-01', end: '2025-12-31' }]);
+      expect(total).toBe(32211476.875);
+      expect(missing).toEqual([]);
     });
 
     test('asks for the balance and the demand of the community, and not of Spain', async () => {

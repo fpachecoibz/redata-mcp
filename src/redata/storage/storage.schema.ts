@@ -115,7 +115,7 @@ export const storageSchema = z.object({
     })
     .optional()
     .describe(
-      'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". It can differ slightly for recent days. Absent for autonomous communities. "netImports" can differ from get_exchanges in recent months, which are revised.',
+      'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". Absent for autonomous communities.',
     ),
 
   /**
@@ -148,7 +148,7 @@ export const storageSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open, and what they delivered can be far below the final figure. Its figures, and those of the whole period, will change.',
+            'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open. Its figures, and those of the whole period, will change.',
           ),
       }),
     )

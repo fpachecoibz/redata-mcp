@@ -41,12 +41,11 @@ const addUp = (flows: readonly Flow[]) => {
     return values.length > 0 ? sum(values) : undefined;
   };
 
-  const imports = sumOf('imports');
-  const exports = sumOf('exports');
-  const netImports =
-    imports === undefined || exports === undefined ? undefined : sum([imports, -exports]);
-
-  return { imports, exports, netImports };
+  return {
+    imports: sumOf('imports'),
+    exports: sumOf('exports'),
+    netImports: sumOf('netImports'),
+  };
 };
 
 const addUpByCountry = (flows: readonly Flow[]) =>
@@ -65,8 +64,6 @@ const groupByPoint = (flows: readonly Flow[]) => {
     .map(([day, time]) => ({ day, time, flowsOfPoint: flowsByDay.get(day) ?? [] }))
     .toSorted((a, b) => a.day.localeCompare(b.day));
 };
-
-const firstReliableDay = '2011-01-01';
 
 const firstDays: Readonly<Record<Granularity, string>> = {
   day: '2011-01-01',
@@ -135,7 +132,6 @@ export const getExchanges = asCall(async (query: ExchangesQuery): Promise<Exchan
   return {
     ...query,
     unit: 'MWh',
-    ...(period.start < firstReliableDay && { approximate: true }),
     total: addUp(flows),
     ...(isAll && { countries: addUpByCountry(flows) }),
     points: groupByPoint(flows).map(({ day, time, flowsOfPoint }) =>

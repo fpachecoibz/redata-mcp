@@ -1,7 +1,7 @@
 import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
-import { sum } from '../shared/numbers.ts';
+import { sum, sumIfComplete } from '../shared/numbers.ts';
 import { getToday } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
@@ -45,12 +45,6 @@ const addUpByTechnology = (flows: readonly Flow[]) =>
       addUp(itsFlows),
     ]),
   );
-
-const sumIfComplete = (values: ReadonlyArray<number | undefined>) => {
-  const figures = values.filter((value) => value !== undefined);
-
-  return figures.length === values.length ? sum(figures) : undefined;
-};
 
 const addUpBalance = (points: readonly BalancePoint[]) => ({
   generation: sum(points.map(({ generation }) => generation)),

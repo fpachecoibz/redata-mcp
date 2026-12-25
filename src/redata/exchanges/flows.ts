@@ -4,7 +4,7 @@ import { requestIndicators } from '../shared/request.ts';
 import type { Country } from './country.schema.ts';
 
 /**
- * Electricity that crossed a border in one direction, in a point.
+ * Published figure of the electricity that crossed a border, in a point.
  */
 export type Flow = Readonly<{
   /**
@@ -13,9 +13,9 @@ export type Flow = Readonly<{
   country: Country;
 
   /**
-   * Direction, seen from Spain.
+   * Direction, seen from Spain, or the net balance of both.
    */
-  direction: 'imports' | 'exports';
+  direction: 'imports' | 'exports' | 'netImports';
 
   /**
    * First day of the point, as YYYY-MM-DD.
@@ -28,16 +28,31 @@ export type Flow = Readonly<{
   time: string;
 
   /**
-   * Energy, as a positive number.
+   * Energy, as a positive number, except a balance with more exports than imports.
    */
   value: number;
 }>;
 
-const widgets: Readonly<Record<Country, string>> = {
-  france: 'intercambios/francia-frontera',
-  portugal: 'intercambios/portugal-frontera',
-  morocco: 'intercambios/marruecos-frontera',
-  andorra: 'intercambios/andorra-frontera',
+/**
+ * Where REData publishes the exchanges with a country.
+ */
+type Border = Readonly<{
+  /**
+   * Path of the widget: its category and its name.
+   */
+  widget: string;
+
+  /**
+   * Code of the indicator of the net balance.
+   */
+  balanceId: string;
+}>;
+
+const borders: Readonly<Record<Country, Border>> = {
+  france: { widget: 'intercambios/francia-frontera', balanceId: 'Francia' },
+  portugal: { widget: 'intercambios/portugal-frontera', balanceId: 'Portugal' },
+  morocco: { widget: 'intercambios/marruecos-frontera', balanceId: 'Marruecos' },
+  andorra: { widget: 'intercambios/andorra-frontera', balanceId: 'Andorra' },
 };
 
 /**
@@ -46,7 +61,7 @@ const widgets: Readonly<Record<Country, string>> = {
  * @param country - Country on the other side of the border.
  * @param period - Range of days to cover.
  * @param granularity - Size of each point.
- * @returns The flows that have data: the imports in order, and then the exports.
+ * @returns The figures that have data: the imports in order, then the exports, and then the balance.
  * @throws {Error} If REData fails.
  */
 export const requestFlows = async (
@@ -54,25 +69,24 @@ export const requestFlows = async (
   period: Period,
   granularity: Granularity,
 ): Promise<readonly Flow[]> => {
-  const indicators = await requestIndicators(widgets[country], { period, granularity });
+  const { widget, balanceId } = borders[country];
+  const indicators = await requestIndicators(widget, { period, granularity });
 
-  const pointsOf = (code: string) => indicators.find(({ id }) => id === code)?.points ?? [];
+  const flowsOf = (code: string, direction: Flow['direction']): readonly Flow[] => {
+    const points = indicators.find(({ id }) => id === code)?.points ?? [];
 
-  const imports = pointsOf('10309').map(({ day, time, value }): Flow => ({
-    country,
-    direction: 'imports',
-    day,
-    time,
-    value,
-  }));
+    return points.map(({ day, time, value }) => ({
+      country,
+      direction,
+      day,
+      time,
+      value: direction === 'exports' ? -value : value,
+    }));
+  };
 
-  const exports = pointsOf('10310').map(({ day, time, value }): Flow => ({
-    country,
-    direction: 'exports',
-    day,
-    time,
-    value: -value,
-  }));
-
-  return [...imports, ...exports];
+  return [
+    ...flowsOf('10309', 'imports'),
+    ...flowsOf('10310', 'exports'),
+    ...flowsOf(balanceId, 'netImports'),
+  ];
 };
