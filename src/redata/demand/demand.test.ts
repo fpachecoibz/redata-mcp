@@ -489,28 +489,65 @@ describe('getDemand', () => {
     expect(requestedRanges()).toEqual(['2024-01-01T00:00 to 2024-12-31T23:59 by month']);
   });
 
-  test('asks for the months of last year when a community has it by year', async () => {
-    respondWith(bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }));
-    respondWith(bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 27000000.5 }));
-    respondWith(bodyWith('10339', {}));
-
-    const requestedUrl = respondWith(
-      bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 2600000.5 }),
-    );
-
-    await getDemand({
+  describe('for a recent period of an autonomous community', () => {
+    const query = {
       region: 'madrid',
-      period: { start: '2024-01-01', end: '2026-12-31' },
+      period: { start: '2024-01-01', end: '2025-12-31' },
       granularity: 'year',
+    } as const;
+
+    const balance = {
+      included: [
+        {
+          id: 'Demanda en b.c.',
+          attributes: {
+            content: bodyWith('1722', {
+              '2025-01-01T00:00:00.000+01:00': 2615538.266,
+              '2025-02-01T00:00:00.000+01:00': 2284619.125,
+            }).included,
+          },
+        },
+      ],
+    };
+
+    test('asks for its electricity balance by month, from January of last year to today', async () => {
+      const requestedUrl = respondWith({ included: [] });
+
+      await expect(
+        getDemand({ ...query, period: { start: '2025-01-01', end: '2025-12-31' } }),
+      ).rejects.toThrow('there is none since 2025-01-01');
+
+      const { origin, pathname, searchParams } = requestedUrl();
+
+      expect(origin + pathname).toBe('https://apidatos.ree.es/es/datos/balance/balance-electrico');
+      expect(Object.fromEntries(searchParams)).toEqual({
+        start_date: '2025-01-01T00:00',
+        end_date: '2026-12-23T23:59',
+        time_trunc: 'month',
+        geo_trunc: 'electric_system',
+        geo_limit: 'ccaa',
+        geo_ids: '13',
+      });
     });
 
-    expect(Object.fromEntries(requestedUrl().searchParams)).toEqual({
-      start_date: '2025-01-01T00:00',
-      end_date: '2025-12-31T23:59',
-      time_trunc: 'month',
-      geo_trunc: 'electric_system',
-      geo_limit: 'ccaa',
-      geo_ids: '13',
+    test('asks for the demand until the last month with exchanges', async () => {
+      const requestedRanges = respondInOrderWith(
+        balance,
+        bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }),
+        bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 5102447.75 }),
+      );
+
+      const { points } = await getDemand(query);
+
+      expect(requestedRanges()).toEqual([
+        '2025-01-01T00:00 to 2026-12-23T23:59 by month',
+        '2024-01-01T00:00 to 2024-12-31T23:59 by year',
+        '2025-01-01T00:00 to 2025-02-28T23:59 by year',
+      ]);
+      expect(points).toEqual([
+        { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
+        { time: '2025-01-01T00:00:00+01:00', demand: 5102447.75, partial: true },
+      ]);
     });
   });
 

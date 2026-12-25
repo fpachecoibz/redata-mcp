@@ -12,7 +12,7 @@ export const demandQuerySchema = z.object({
   region: regionSchema
     .default('spain')
     .describe(
-      'Part of Spain. "spain", the default, is the whole country, with data by hour, day, month and year, and the only one with the hours of today. "canary_islands", "balearic_islands", "ceuta" and "melilla" have the same, but their hours are published a few days late. "mainland" has data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
+      'Part of Spain. "spain", the default, is the whole country, with data by hour, day, month and year, and the only one with the hours of today. "canary_islands", "balearic_islands", "ceuta" and "melilla" have the same, but their hours are published a few days late. "mainland" has data by day, month and year. The rest are autonomous communities: data by month and year only, published about six months late.',
     ),
 
   /**
