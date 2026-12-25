@@ -94,7 +94,33 @@ The last indicator is the sum of the other three. All are percentage points.
 | Adjusted demand (`Demanda corregida`): underlying change once the other two are removed | 1731 / 1572             | 1734 / 1575 | 1737 / 1578 |
 | Total variation                                                                         | `1`                     | `1`         | `1`         |
 
-First id for the national scope, second for the others. `day` and `year` return 502.
+First id for the national scope, second for the others. `day` and `year` return 502. So do Ceuta and Melilla, and `ccaa` returns 400. The three widgets have every month since January 2011.
+
+**Ask up to the last day of a month.** The figures are worked out over the days in the range, and a cut month is wrong in the named scopes, even one that ended long ago: the Balearic Islands from 1 to 10 October 2026 give +4.56, and their daily demand gives +12.27. In the national scope a cut month holds in `variacion-componentes`, but not in `-movil`. The first day of the range changes nothing.
+
+- **The month in progress is always cut**, with data up to about two days ago, and it moves `-anual` and `-movil` too. Use the last month whose last day has data in `evolucion`.
+- **Full year:** December of `-anual`, the same as December of `-movil`. A request for that month alone is enough.
+- **Revisions:** a month is recalculated around the 12th of the next two, and again almost a year later. The total or the adjusted demand can move by up to about one point: adjusted demand of October 2026 went from +1.8 to +2.77.
+- **Sum:** the three components differ from the total by up to 0.022 in a few months.
+
+The total does not always match the change worked out from `evolucion`. Published minus calculated, in points:
+
+| Period                            | Scope              | Difference                          |
+| --------------------------------- | ------------------ | ----------------------------------- |
+| 2012 to 2022, and 2024            | all                | 0, except in the rows below         |
+| 2023                              | national, mainland | -0.65 the year, up to -0.82 a month |
+| 2023                              | `canarias`         | -1.1 the year, up to -1.24 a month  |
+| 2023                              | `baleares`         | -0.7 the year, up to -1.1 a month   |
+| 2025                              | national, mainland | -0.35 the year, up to -0.43 a month |
+| 2025                              | `canarias`         | 0                                   |
+| 2025                              | `baleares`         | +0.07                               |
+| 2026                              | all                | between -0.4 and +0.2 by month      |
+| Months of 2011                    | national, mainland | up to 7; the whole year, 0.1        |
+| Some months, October 2013 to 2015 | `canarias`         | up to 7; the whole years, 0.5 to 1  |
+
+In 2023 and 2025 `evolucion` steps up to a new level, and the published change compares like with like. This is deduced from the figures: Red Eléctrica does not document it.
+
+**In February of a leap year and of the year after**, the extra day falls in a different component depending on the scope and the year: working patterns in February 2017 are -0.25 in the national scope and -3.54 on the mainland, with the difference in temperature.
 
 ## perdidas-transporte
 

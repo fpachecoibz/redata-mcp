@@ -203,7 +203,7 @@ For an autonomous community, `geo_limit=ccaa` and one of these `geo_ids`: Andalu
 | **502**  | `No hay datos para los filtros seleccionados.`                                     | **Valid request with no data**: future dates, before the series starts, wrong `geo_ids`. Retrying does not help                                                                                                                           |
 | 500      | `No se pudo conectar al servidor de datos.`                                        | Permanent in `mercados/componentes-precio`                                                                                                                                                                                                |
 | 500      | HTML body                                                                          | `start_date` too early for a named scope (immediate), a range of Ceuta or Melilla with no published day in `no-renovables-detalle-emisiones-CO2` (immediate), or server timeout (after 60 s, see [Limits and timing](#limits-and-timing)) |
-| 403, 503 | HTML body from Imperva, the firewall in front of the API                           | 403: request blocked. 503: the firewall got no answer from the API within 15 s; it carries `Retry-After: 5`                                                                                                                               |
+| 403, 503 | HTML body from Imperva, the firewall in front of the API                           | 403: request blocked. 503: the firewall got no answer from the API within 15 s; it carries `Retry-After: 5`, but after a [burst](#limits-and-timing) it lasts one or two minutes                                                          |
 
 Error bodies can be HTML, so check `Content-Type` before parsing.
 
@@ -219,6 +219,7 @@ A 200 does not guarantee the data asked for:
 
 - **Rate limit:** about 50 requests per minute. This is an unofficial estimate; the API does not publish or announce a limit in its headers.
 - **At once:** up to 12 requests.
+- **After a burst**, the firewall answers 503 to everything, single requests too, for one or two minutes.
 - **Freshness:** daily data includes the current day, and the current month or year is returned with what has accumulated so far, with nothing to mark it as partial. Small technologies can arrive days later than the rest. Slower series are noted in each category file.
 - **Latency** grows with the days a request covers, whatever its `time_trunc`. A repeated request takes under a second. A first one takes:
 

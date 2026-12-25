@@ -1,5 +1,5 @@
 import type { Granularity } from './granularity.schema.ts';
-import { addDays } from './periods.ts';
+import { addDays, firstDayOf } from './periods.ts';
 import type { Point } from './periods.ts';
 import type { Query } from './query.ts';
 import { isCommunity } from './regions.ts';
@@ -13,6 +13,14 @@ const maxDaysToPublish = 60;
  * @returns The day, as YYYY-MM-DD.
  */
 export const findFirstRecentDay = (today: string) => addDays(today, -maxDaysToPublish);
+
+/**
+ * Finds the last day that can be published, for the data that is published by whole months.
+ *
+ * @param today - Current day.
+ * @returns The last day of the month before the current one, as YYYY-MM-DD.
+ */
+export const findLastFinishedDay = (today: string) => addDays(firstDayOf(today, 'month'), -1);
 
 /**
  * Point that the publication of late data has reached.
