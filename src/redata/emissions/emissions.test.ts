@@ -360,6 +360,56 @@ describe('getEmissions', () => {
       expect(points.map(({ time }) => time)).toEqual(['2026-12-23T00:00:00+01:00']);
     });
 
+    test('returns the emissions of Melilla when REData gives their total a last update that is not a date', async () => {
+      setSystemTime(new Date('2026-12-25T12:00:00+01:00'));
+
+      const november26 = '2026-11-26T00:00:00.000+01:00';
+      const november27 = '2026-11-27T00:00:00.000+01:00';
+      const technologies = bodyWith({
+        '10357': { [november26]: 300.5 },
+        '1583': { [november26]: 10.25, [november27]: 12.5 },
+      });
+      const total = {
+        id: 'tCO2 eq.',
+        attributes: {
+          'last-update': '30.019',
+          values: [
+            { value: 310.75, datetime: november26 },
+            { value: 12.5, datetime: november27 },
+          ],
+        },
+      };
+      const emissions = { included: [...technologies.included, total] };
+      const generation = bodyWith({ '10296': { [november26]: 500, [november27]: 500 } });
+
+      spyOn(globalThis, 'fetch').mockImplementation(
+        Object.assign(
+          async (input: string | URL | Request) => {
+            const { pathname } = new URL(input instanceof Request ? input.url : input);
+
+            return Response.json(pathname === emissionsWidget ? emissions : generation);
+          },
+          { preconnect: () => {} },
+        ),
+      );
+
+      const answer = await getEmissions({
+        region: 'melilla',
+        period: { start: '2026-10-01', end: '2026-12-25' },
+        granularity: 'day',
+      });
+
+      expect(answer.total).toBe(323.25);
+      expect(answer.technologies).toEqual({
+        internal_combustion: { emissions: 300.5, percentage: 93 },
+        gas_turbine: { emissions: 22.75, percentage: 7 },
+      });
+      expect(answer.points.map((point) => [point.time, point.total])).toEqual([
+        ['2026-11-26T00:00:00+01:00', 310.75],
+        ['2026-11-27T00:00:00+01:00', 12.5],
+      ]);
+    });
+
     test.each([
       ['month', { start: '2026-12-01', end: '2026-12-31' }, '2026-10-01', '2026-12-24'],
       ['month', { start: '2026-01-01', end: '2026-12-31' }, '2026-01-01', '2026-12-24'],

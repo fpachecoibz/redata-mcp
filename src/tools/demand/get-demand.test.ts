@@ -486,6 +486,30 @@ describe('get_demand', () => {
         });
       });
 
+      test('leaves only today out when the last update that REData gives is not a date', async () => {
+        respondToEveryRequestWith(
+          bodyWith(
+            '10297',
+            {
+              '2026-12-24T23:00:00.000+01:00': 950.5,
+              '2026-12-25T00:00:00.000+01:00': 880.25,
+            },
+            '30.019',
+          ),
+        );
+
+        const result = await getDemand({
+          region: 'melilla',
+          period: { start: '2026-12-24', end: '2026-12-25' },
+          granularity: 'hour',
+        });
+
+        expect(result.structuredContent).toMatchObject({
+          points: [{ time: '2026-12-24T23:00:00+01:00', demand: 950.5 }],
+          missing: [{ start: '2026-12-25', end: '2026-12-25' }],
+        });
+      });
+
       test('checks each month against its own update', async () => {
         setSystemTime(new Date('2026-12-04T10:00:00+01:00'));
         respondWith(
@@ -1384,6 +1408,21 @@ describe('get_demand', () => {
         expect(logError).toHaveBeenCalledWith(expect.stringContaining(detail));
       },
     );
+
+    test.each([
+      ['a value that is not a number', { value: '30.019', datetime: '2024-01-01T00:00:00+01:00' }],
+      ['a point whose time is not a date', { value: 22436951.25, datetime: '30.019' }],
+    ])('does not accept %s', async (_case, point) => {
+      spyOn(console, 'error').mockImplementation(() => {});
+      respondWith({ included: [{ id: '10297', attributes: { values: [point] } }] });
+
+      const result = await getDemand(query);
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) gave an unexpected answer. The problem is not in the request, and changing it will not help.',
+      );
+    });
 
     test('gives all the requests for a community 55 seconds together', async () => {
       const { signal } = new AbortController();

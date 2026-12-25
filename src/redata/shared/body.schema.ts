@@ -16,9 +16,10 @@ const indicatorSchema = z.object({
    */
   attributes: z.object({
     /**
-     * When REData last recalculated the data of the first month of the values.
+     * When REData last recalculated the data of the first month of the values, absent when what it
+     * gives is not a date.
      */
-    'last-update': z.iso.datetime({ offset: true }).optional(),
+    'last-update': z.iso.datetime({ offset: true }).optional().catch(undefined),
 
     /**
      * Values over time, in order.
