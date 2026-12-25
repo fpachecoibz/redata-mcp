@@ -1,6 +1,6 @@
 import type { Query } from './query.ts';
 import { isCommunity } from './regions.ts';
-import { requestIndicators } from './request.ts';
+import { requestIndicatorsInParts } from './request-in-parts.ts';
 import { joinByPoint } from './technology-points.ts';
 import type { Technology } from './technology.schema.ts';
 
@@ -51,7 +51,7 @@ const communityCodes: Readonly<Record<Exclude<Technology, 'fuel_and_gas'>, strin
  * @throws {Error} If REData fails.
  */
 export const requestGeneration = async (query: Query) => {
-  const indicators = await requestIndicators('generacion/estructura-generacion', query);
+  const indicators = await requestIndicatorsInParts('generacion/estructura-generacion', query);
 
   return joinByPoint(
     indicators,

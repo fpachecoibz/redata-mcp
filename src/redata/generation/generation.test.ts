@@ -51,6 +51,37 @@ const respondInOrderWith = (...bodies: readonly unknown[]) => {
     });
 };
 
+const rangeOf = ({ searchParams }: URL) => {
+  const start = searchParams.get('start_date')?.slice(0, 10);
+  const end = searchParams.get('end_date')?.slice(0, 10);
+
+  return `by ${searchParams.get('time_trunc')} from ${start} to ${end}`;
+};
+
+const respondByRange = (bodies: Readonly<Record<string, unknown>>) => {
+  const urls: URL[] = [];
+
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const body = bodies[rangeOf(url)];
+
+        urls.push(url);
+
+        if (body === undefined) {
+          throw new Error(`Unexpected request to ${url.href}.`);
+        }
+
+        return Response.json(body);
+      },
+      { preconnect: () => {} },
+    ),
+  );
+
+  return urls;
+};
+
 const january = { start: '2024-01-01', end: '2024-01-31' };
 const januaryStart = '2024-01-01T00:00:00.000+01:00';
 
@@ -376,18 +407,73 @@ describe('getGeneration', () => {
     expect(total).toBe(1120000.75);
   });
 
-  test('makes a single request for a whole calendar year', async () => {
-    const requestedRanges = respondInOrderWith(
-      bodyWith({ '10296': { '2024-01-01T00:00:00.000+01:00': 23000000.5 } }),
-    );
+  test('adds up each technology of the quarters of a year of Spain, also when one quarter lacks it', async () => {
+    const start = '2024-01-01T00:00:00.000+01:00';
+    const bodies = {
+      'by year from 2024-01-01 to 2024-03-31': bodyWith({
+        '10291': { [start]: 20000.25 },
+        '10289': { [start]: 1000.5 },
+        '10296': { [start]: 60000.75 },
+      }),
+      'by year from 2024-04-01 to 2024-06-30': bodyWith({
+        '10291': { [start]: 12000.5 },
+        '10296': { [start]: 58000.5 },
+      }),
+      'by year from 2024-07-01 to 2024-09-30': bodyWith({
+        '10291': { [start]: 11000.25 },
+        '10289': { [start]: 500.25 },
+        '10296': { [start]: 65000.25 },
+      }),
+      'by year from 2024-10-01 to 2024-12-31': bodyWith({
+        '10291': { [start]: 18000.5 },
+        '10296': { [start]: 61000.5 },
+      }),
+    };
+    const urls = respondByRange(bodies);
 
-    await getGeneration({
+    const { points, missing } = await getGeneration({
       region: 'spain',
       period: { start: '2024-01-01', end: '2024-12-31' },
-      granularity: 'month',
+      granularity: 'year',
     });
 
-    expect(requestedRanges()).toEqual(['2024-01-01T00:00 to 2024-12-31T23:59 by month']);
+    expect(urls.map(rangeOf).toSorted()).toEqual(Object.keys(bodies));
+    expect(points).toEqual([
+      {
+        time: '2024-01-01T00:00:00+01:00',
+        total: 244002,
+        renewable: 61001.5,
+        renewablePercentage: 25,
+        technologies: { wind: 61001.5, coal: 1500.75 },
+      },
+    ]);
+    expect(missing).toEqual([]);
+  });
+
+  test('rounds the total of two years once, and not the figure of each year before', async () => {
+    const quarterOf2023 = yearWith(2023, 200000.0309, 200000.0309);
+    const quarterOf2024 = yearWith(2024, 200000.0309, 200000.0309);
+
+    respondByRange({
+      'by year from 2023-01-01 to 2023-03-31': quarterOf2023,
+      'by year from 2023-04-01 to 2023-06-30': quarterOf2023,
+      'by year from 2023-07-01 to 2023-09-30': quarterOf2023,
+      'by year from 2023-10-01 to 2023-12-31': quarterOf2023,
+      'by year from 2024-01-01 to 2024-03-31': quarterOf2024,
+      'by year from 2024-04-01 to 2024-06-30': quarterOf2024,
+      'by year from 2024-07-01 to 2024-09-30': quarterOf2024,
+      'by year from 2024-10-01 to 2024-12-31': quarterOf2024,
+    });
+
+    const { total, technologies, points } = await getGeneration({
+      region: 'spain',
+      period: { start: '2023-01-01', end: '2024-12-31' },
+      granularity: 'year',
+    });
+
+    expect(total).toBe(1600000.247);
+    expect(technologies).toEqual({ wind: 1600000.247 });
+    expect(points.map((point) => point.total)).toEqual([800000.124, 800000.124]);
   });
 
   test('asks for the months of last year when a community has it by year', async () => {

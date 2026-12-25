@@ -129,6 +129,33 @@ describe('getExchanges', () => {
     },
   );
 
+  test('sends all the requests at once, without waiting for any answer', async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async () => {
+          await held;
+
+          return Response.json({ included: [] });
+        },
+        { preconnect: () => {} },
+      ),
+    );
+
+    const answer = getExchanges({
+      country: 'all',
+      period: { start: '2026-12-01', end: '2026-12-24' },
+      granularity: 'month',
+    });
+    const requestsBeforeAnyAnswer = fetch.mock.calls.length;
+
+    release();
+
+    await expect(answer).rejects.toThrow('there is none since 2026-10-25');
+    expect(fetch).toHaveBeenCalledTimes(requestsBeforeAnyAnswer);
+  });
+
   test('returns exports as a positive number', async () => {
     respondWith(-434909.499, 914786.953, '2023-10-01T00:00:00.000+02:00');
 

@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkPeriod, firstDayByDay, firstDayByMonthAndYear } from '../shared/limits.ts';
 import { sum, toPercentage } from '../shared/numbers.ts';
@@ -38,7 +39,7 @@ const addUp = (
  * @returns The emissions, in tonnes, and their intensity.
  * @throws {Error} If the period is not supported, there is no data, or REData fails.
  */
-export const getEmissions = async (query: EmissionsQuery): Promise<Emissions> => {
+export const getEmissions = asCall(async (query: EmissionsQuery): Promise<Emissions> => {
   const { region, period, granularity } = query;
   const today = getToday();
   const isDaily = granularity === 'day';
@@ -106,4 +107,4 @@ export const getEmissions = async (query: EmissionsQuery): Promise<Emissions> =>
     points: emissions.map((point) => describePoint(point)),
     missing,
   };
-};
+});

@@ -1,10 +1,10 @@
+import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum, toPercentage } from '../shared/numbers.ts';
 import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
 import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
-import { requestByYear } from '../shared/request-by-year.ts';
 import { requestGeneration } from '../shared/technology-generation.ts';
 import { sumByTechnology } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
@@ -67,14 +67,14 @@ const addUp = (points: readonly TechnologyPoint[]) => {
  * @returns The generation, in MWh.
  * @throws {Error} If the query is not supported, there is no data, or REData fails.
  */
-export const getGeneration = async (query: GenerationQuery): Promise<Generation> => {
+export const getGeneration = asCall(async (query: GenerationQuery): Promise<Generation> => {
   const { period, granularity } = query;
   const dayOfRequest = getToday();
 
   checkQuery(query, dayOfRequest, dataSeries);
 
   const [points, pendingDay] = await Promise.all([
-    requestByYear(query, requestGeneration),
+    requestGeneration(query),
     findPendingDay(query, dayOfRequest),
   ]);
 
@@ -100,4 +100,4 @@ export const getGeneration = async (query: GenerationQuery): Promise<Generation>
     }),
     missing: findMissing(period, granularity, points),
   };
-};
+});

@@ -28,17 +28,18 @@ const bodyWith = (indicators: Indicators) => ({
 const emissionsWidget = '/es/datos/generacion/no-renovables-detalle-emisiones-CO2';
 const generationWidget = '/es/datos/generacion/estructura-generacion';
 
-const respondWith = (emissions: Indicators, generation: Indicators) => {
+const respondFrom = (findIndicators: (widget: string, start: string) => Indicators) => {
   const urls: URL[] = [];
 
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
+        const start = url.searchParams.get('start_date')?.slice(0, 10) ?? '';
 
         urls.push(url);
 
-        return Response.json(bodyWith(url.pathname === emissionsWidget ? emissions : generation));
+        return Response.json(bodyWith(findIndicators(url.pathname, start)));
       },
       { preconnect: () => {} },
     ),
@@ -46,6 +47,17 @@ const respondWith = (emissions: Indicators, generation: Indicators) => {
 
   return urls;
 };
+
+const respondWith = (emissions: Indicators, generation: Indicators) =>
+  respondFrom((widget) => (widget === emissionsWidget ? emissions : generation));
+
+const respondByStart = (
+  emissions: Readonly<Record<string, Indicators>>,
+  generation: Readonly<Record<string, Indicators>>,
+) =>
+  respondFrom(
+    (widget, start) => (widget === emissionsWidget ? emissions : generation)[start] ?? {},
+  );
 
 const rangesOf = (urls: readonly URL[], widget: string, granularity: string) =>
   urls
@@ -55,7 +67,8 @@ const rangesOf = (urls: readonly URL[], widget: string, granularity: string) =>
     )
     .map(
       ({ searchParams }) => `${searchParams.get('start_date')} to ${searchParams.get('end_date')}`,
-    );
+    )
+    .toSorted();
 
 const january = { start: '2024-01-01', end: '2024-01-31' };
 const januaryStart = '2024-01-01T00:00:00.000+01:00';
@@ -232,6 +245,59 @@ describe('getEmissions', () => {
       expect(missing).toEqual([]);
     });
 
+    test('gives by year what is left of the total of its four quarters, also when some lack it', async () => {
+      const start = '2024-01-01T00:00:00.000+01:00';
+
+      const emissionsByQuarter: Readonly<Record<string, Indicators>> = {
+        '2024-01-01': {
+          '10315': { [start]: 100.5 },
+          '1587': { [start]: 900.25 },
+          'tCO2 eq.': { [start]: 1000.75 },
+        },
+        '2024-04-01': { '1587': { [start]: 700.5 }, 'tCO2 eq.': { [start]: 750.75 } },
+        '2024-07-01': {
+          '10315': { [start]: 10.125 },
+          '1587': { [start]: 1100.5 },
+          'tCO2 eq.': { [start]: 1300.625 },
+        },
+        '2024-10-01': { '1587': { [start]: 800.25 }, 'tCO2 eq.': { [start]: 800.25 } },
+      };
+
+      const generationByQuarter: Readonly<Record<string, Indicators>> = {
+        '2024-01-01': { '10289': { [start]: 110.5 }, '10296': { [start]: 9000.5 } },
+        '2024-04-01': { '10289': { [start]: 60.5 }, '10296': { [start]: 8000.5 } },
+        '2024-07-01': { '10289': { [start]: 210.5 }, '10296': { [start]: 9500.5 } },
+        '2024-10-01': { '10296': { [start]: 8500.5 } },
+      };
+
+      const urls = respondByStart(emissionsByQuarter, generationByQuarter);
+
+      const { points, missing } = await getEmissions({
+        region: 'spain',
+        period: { start: '2024-01-01', end: '2024-12-31' },
+        granularity: 'year',
+      });
+
+      const quarters = [
+        '2024-01-01T00:00 to 2024-03-31T23:59',
+        '2024-04-01T00:00 to 2024-06-30T23:59',
+        '2024-07-01T00:00 to 2024-09-30T23:59',
+        '2024-10-01T00:00 to 2024-12-31T23:59',
+      ];
+
+      expect(rangesOf(urls, emissionsWidget, 'year')).toEqual(quarters);
+      expect(rangesOf(urls, generationWidget, 'year')).toEqual(quarters);
+      expect(points).toEqual([
+        {
+          time: '2024-01-01T00:00:00+01:00',
+          total: 3852.375,
+          intensity: 0.1101,
+          technologies: { coal: 350.875, combined_cycle: 3501.5 },
+        },
+      ]);
+      expect(missing).toEqual([]);
+    });
+
     test('keeps the figure of REData in the mainland', async () => {
       respondWith({ ...withoutCoal, '10315': { [day]: 120.5 } }, generation);
 
@@ -309,7 +375,7 @@ describe('getEmissions', () => {
       ]);
     });
 
-    test('splits 24 months at the start of each year', async () => {
+    test('splits 24 months of a system at the start of each year', async () => {
       const values = {
         '2022-07-01T00:00:00.000+02:00': 7,
         '2023-01-01T00:00:00.000+01:00': 1,
@@ -318,7 +384,7 @@ describe('getEmissions', () => {
       const urls = respondWith({ 'tCO2 eq.': values }, { '10296': values });
 
       const { points } = await getEmissions({
-        region: 'mainland',
+        region: 'canary_islands',
         period: { start: '2022-07-01', end: '2024-06-30' },
         granularity: 'month',
       });
@@ -423,7 +489,40 @@ describe('getEmissions', () => {
       });
 
       expect(rangesOf(urls, emissionsWidget, 'year')).toEqual(ranges);
-      expect(rangesOf(urls, generationWidget, 'year')).toEqual(ranges);
+    });
+
+    test('joins the days since the last quarter of Spain to the part before while all of them are recent', async () => {
+      setSystemTime(new Date('2026-11-15T12:00:00+01:00'));
+
+      const january2026 = { '2026-01-01T00:00:00.000+01:00': 1 };
+      const may2026 = { '2026-05-01T00:00:00.000+02:00': 5 };
+      const october2026 = { '2026-10-01T00:00:00.000+02:00': 10 };
+
+      const urls = respondByStart(
+        {
+          '2026-01-01': { 'tCO2 eq.': january2026 },
+          '2026-04-01': { 'tCO2 eq.': may2026 },
+          '2026-07-01': { 'tCO2 eq.': october2026 },
+        },
+        {
+          '2026-01-01': { '10296': january2026 },
+          '2026-04-01': { '10296': may2026 },
+          '2026-10-01': { '10296': october2026 },
+        },
+      );
+
+      const { points } = await getEmissions({
+        region: 'spain',
+        period: { start: '2026-01-01', end: '2026-12-31' },
+        granularity: 'month',
+      });
+
+      expect(rangesOf(urls, emissionsWidget, 'month')).toEqual([
+        '2026-01-01T00:00 to 2026-03-31T23:59',
+        '2026-04-01T00:00 to 2026-06-30T23:59',
+        '2026-07-01T00:00 to 2026-11-15T23:59',
+      ]);
+      expect(points.map(({ total }) => total)).toEqual([1, 5, 10]);
     });
   });
 });

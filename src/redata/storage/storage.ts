@@ -1,3 +1,4 @@
+import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
@@ -5,7 +6,6 @@ import { getToday } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
-import { requestByYear } from '../shared/request-by-year.ts';
 import { requestBalance } from './balance.ts';
 import type { BalancePoint, Flow } from './balance.ts';
 import { findGaps, isPartial } from './gaps.ts';
@@ -66,14 +66,14 @@ const addUpBalance = (points: readonly BalancePoint[]) => ({
  * @returns The storage, in MWh.
  * @throws {Error} If the query is not supported, there is no data, or REData fails.
  */
-export const getStorage = async (query: StorageQuery): Promise<Storage> => {
+export const getStorage = asCall(async (query: StorageQuery): Promise<Storage> => {
   const { region, period, granularity } = query;
   const today = getToday();
 
   checkQuery(query, today, dataSeries);
 
   const [points, publication] = await Promise.all([
-    requestByYear(query, requestBalance),
+    requestBalance(query),
     requestPublication(query, today),
   ]);
 
@@ -113,4 +113,4 @@ export const getStorage = async (query: StorageQuery): Promise<Storage> => {
     points: points.filter((point) => point.flows.length > 0).map((point) => describePoint(point)),
     missing,
   };
-};
+});

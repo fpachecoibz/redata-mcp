@@ -3,7 +3,7 @@ import { sum } from '../shared/numbers.ts';
 import type { Query } from '../shared/query.ts';
 import type { Region } from '../shared/region.schema.ts';
 import { isCommunity } from '../shared/regions.ts';
-import { requestIndicators } from '../shared/request.ts';
+import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 import type { Indicator } from '../shared/request.ts';
 import { storageTechnologySchema } from './storage-technology.schema.ts';
 import type { StorageTechnology } from './storage-technology.schema.ts';
@@ -164,7 +164,7 @@ const listFlows = (
  * @throws {Error} If REData fails.
  */
 export const requestBalance = async (query: Query): Promise<readonly BalancePoint[]> => {
-  const indicators = await requestIndicators('balance/balance-electrico', query);
+  const indicators = await requestIndicatorsInParts('balance/balance-electrico', query);
   const codes = findCodes(query.region);
 
   const pointsOf = (code: string | undefined) =>

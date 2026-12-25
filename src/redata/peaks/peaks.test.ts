@@ -110,7 +110,7 @@ describe('getPeaks', () => {
   });
 
   describe('of a period', () => {
-    test('asks for the power of Spain by month without geographic parameters, and for its days year by year', async () => {
+    test('asks for the power of Spain by month without geographic parameters, and for its days quarter by quarter', async () => {
       const requestedUrls = respondWith({
         'demanda/potencia-maxima-instantanea': bodyWith('1606', {
           '2025-01-15T20:57:00.000+01:00': 40070,
@@ -125,11 +125,39 @@ describe('getPeaks', () => {
       });
 
       expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2024-07-01T00:00&end_date=2024-12-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-01-01T00:00&end_date=2025-12-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-06-30T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2024-07-01T00:00&end_date=2024-09-30T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2024-10-01T00:00&end_date=2024-12-31T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-01-01T00:00&end_date=2025-03-31T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-04-01T00:00&end_date=2025-06-30T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-07-01T00:00&end_date=2025-09-30T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-10-01T00:00&end_date=2025-12-31T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-03-31T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-04-01T00:00&end_date=2026-06-30T23:59&time_trunc=day',
         'https://apidatos.ree.es/es/datos/demanda/potencia-maxima-instantanea?start_date=2024-07-01T00:00&end_date=2026-06-30T23:59&time_trunc=month',
       ]);
+    });
+
+    test('asks for 366 days at most in each request of 24 months that go on after today', async () => {
+      const requestedUrls = respondWith({
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {
+          '2026-08-05T20:00:00.000+02:00': 1397.459,
+        }),
+        'demanda/evolucion': bodyWith('10297', { '2026-08-05T00:00:00.000+02:00': 29828.141 }),
+      });
+
+      const { day } = await getPeaks({
+        metric: 'demand',
+        region: 'canary_islands',
+        period: { start: '2026-01-01', end: '2027-12-31' },
+      });
+
+      const canaryIslands = 'geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742';
+
+      expect(requestedUrls()).toEqual([
+        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-horaria?start_date=2026-01-01T00:00&end_date=2027-12-31T23:59&time_trunc=month&${canaryIslands}`,
+        `https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-12-31T23:59&time_trunc=day&${canaryIslands}`,
+      ]);
+      expect(day).toMatchObject({ time: '2026-08-05T00:00:00+02:00', energy: 29828.141 });
     });
 
     test('sends all the requests at once, without waiting for any answer', async () => {
@@ -156,7 +184,7 @@ describe('getPeaks', () => {
       release();
       await answer;
 
-      expect(requestsBeforeAnyAnswer).toBe(4);
+      expect(fetch).toHaveBeenCalledTimes(requestsBeforeAnyAnswer);
     });
 
     test('asks for the power of the mainland, and never for its hours, which are false', async () => {
@@ -234,7 +262,8 @@ describe('getPeaks', () => {
       });
 
       expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-06-01T00:00&end_date=2026-07-31T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-06-01T00:00&end_date=2026-06-30T23:59&time_trunc=day',
+        'https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-07-01T00:00&end_date=2026-07-31T23:59&time_trunc=day',
       ]);
       expect(day).toMatchObject({ time: '2026-07-01T00:00:00+02:00', energy: 598113.684 });
     });
@@ -278,7 +307,10 @@ describe('getPeaks', () => {
 
       expect(requestedUrls()).toEqual([
         'https://apidatos.ree.es/es/datos/demanda/demanda-maxima-diaria?start_date=2026-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=year',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-12-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-03-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-04-01T00:00&end_date=2026-06-30T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-07-01T00:00&end_date=2026-09-30T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
+        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-10-01T00:00&end_date=2026-12-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
         'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2027-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
         'https://apidatos.ree.es/es/datos/demanda/potencia-maxima-instantanea?start_date=2026-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=year',
       ]);
@@ -303,11 +335,37 @@ describe('getPeaks', () => {
       ]);
     });
 
+    const quarters = [
+      'start_date=2025-01-01T00:00&end_date=2025-03-31T23:59',
+      'start_date=2025-04-01T00:00&end_date=2025-06-30T23:59',
+      'start_date=2025-07-01T00:00&end_date=2025-09-30T23:59',
+      'start_date=2025-10-01T00:00&end_date=2025-12-31T23:59',
+      'start_date=2026-01-01T00:00&end_date=2026-03-31T23:59',
+      'start_date=2026-04-01T00:00&end_date=2026-06-30T23:59',
+      'start_date=2026-07-01T00:00&end_date=2026-09-30T23:59',
+      'start_date=2026-10-01T00:00&end_date=2026-12-25T23:59',
+    ];
+
+    const years = [
+      'start_date=2025-01-01T00:00&end_date=2025-12-31T23:59',
+      'start_date=2026-01-01T00:00&end_date=2026-12-25T23:59',
+    ];
+
     test.each([
-      ['spain', '1823', ''],
-      ['mainland', '1609', '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741'],
-      ['balearic_islands', '1609', '&geo_trunc=electric_system&geo_limit=baleares&geo_ids=8743'],
-    ] as const)('asks for the renewable record of %s', async (region, id, scope) => {
+      ['spain', '1823', '', quarters],
+      [
+        'mainland',
+        '1609',
+        '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
+        quarters,
+      ],
+      [
+        'balearic_islands',
+        '1609',
+        '&geo_trunc=electric_system&geo_limit=baleares&geo_ids=8743',
+        years,
+      ],
+    ] as const)('asks for the renewable record of %s', async (region, id, scope, ranges) => {
       const requestedUrls = respondWith({
         'generacion/maxima-renovable': yearlyBodyWith(id, noPeaks, {
           winter: { '2024-05-29T00:00:00.000+02:00': 2986.768 },
@@ -321,8 +379,10 @@ describe('getPeaks', () => {
       const answer = await getPeaks({ metric: 'renewable_generation', region });
 
       expect(requestedUrls()).toEqual([
-        `https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2025-01-01T00:00&end_date=2025-12-31T23:59&time_trunc=day${scope}`,
-        `https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=day${scope}`,
+        ...ranges.map(
+          (range) =>
+            `https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?${range}&time_trunc=day${scope}`,
+        ),
         `https://apidatos.ree.es/es/datos/generacion/maxima-renovable?start_date=2025-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=year${scope}`,
       ]);
       expect(answer).toEqual({
