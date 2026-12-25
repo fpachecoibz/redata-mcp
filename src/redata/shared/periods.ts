@@ -86,6 +86,35 @@ export const addDays = (day: string, days: number) => {
 };
 
 /**
+ * Splits a period at the start of each calendar year.
+ *
+ * @param period - Range of days to split.
+ * @param lastStart - Last day that a part can start on, the end of the period by default.
+ * @returns The parts, in order: one per year, except that the years that start after `lastStart` stay
+ * in the last part.
+ */
+export const splitByYear = (period: Period, lastStart = period.end): readonly Period[] => {
+  const { start, end } = period;
+  const endOfYear = lastDayOf(start, 'year');
+  const nextYear = addDays(endOfYear, 1);
+
+  return nextYear > end || nextYear > lastStart
+    ? [{ start, end }]
+    : [{ start, end: endOfYear }, ...splitByYear({ start: nextYear, end }, lastStart)];
+};
+
+/**
+ * Tells whether a period has some day of a point.
+ *
+ * @param period - Range of days to check.
+ * @param day - First day of the point.
+ * @param granularity - Size of the point.
+ * @returns Whether they share a day.
+ */
+export const overlapsPoint = (period: Period, day: string, granularity: Granularity) =>
+  period.start <= lastDayOf(day, granularity) && period.end >= day;
+
+/**
  * Counts the points of a period.
  *
  * @param period - Range of days to count over.

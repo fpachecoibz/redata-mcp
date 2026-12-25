@@ -71,7 +71,7 @@ const checkLength = (period: Period, granularity: Granularity) => {
 };
 
 /**
- * Checks that REData can answer about a period with one request.
+ * Checks that REData can answer about a period.
  *
  * @param period - Range of days to check.
  * @param granularity - Size of each point.
@@ -113,7 +113,10 @@ const checkRegion = ({ region, granularity }: Query) => {
   }
 };
 
-const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>, string>> = {
+/**
+ * First day with data by month and year of Spain and of each electricity system.
+ */
+export const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>, string>> = {
   spain: '2007-01-01',
   mainland: '1990-01-01',
   canary_islands: '2006-01-01',
@@ -122,16 +125,21 @@ const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>, string
   melilla: '2007-01-01',
 };
 
+/**
+ * First day with data by day of every region that has it.
+ */
+export const firstDayByDay = '2011-01-01';
+
 const findFirstDay = ({ region, granularity }: Query, { communityStart }: Series) => {
   if (granularity === 'day') {
-    return '2011-01-01';
+    return firstDayByDay;
   }
 
   return isCommunity(region) ? communityStart[granularity] : firstDayByMonthAndYear[region];
 };
 
 /**
- * Checks that REData can answer a query with one request.
+ * Checks that REData can answer a query.
  *
  * @param query - Region, period and granularity to check.
  * @param today - Current day.

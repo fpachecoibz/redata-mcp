@@ -1,7 +1,105 @@
-import { findMissing, getLastYear } from './periods.ts';
+import type { Granularity } from './granularity.schema.ts';
+import { addDays, findMissing, getLastYear } from './periods.ts';
 import type { Point } from './periods.ts';
 import type { Query } from './query.ts';
 import { isCommunity } from './regions.ts';
+
+const maxDaysToPublish = 60;
+
+/**
+ * Finds the first day whose data may not be published yet, for the data that is published late.
+ *
+ * @param today - Current day.
+ * @returns The day, as YYYY-MM-DD.
+ */
+export const findFirstRecentDay = (today: string) => addDays(today, -maxDaysToPublish);
+
+/**
+ * Point that the publication of late data has reached.
+ */
+export type Publication = Readonly<{
+  /**
+   * Last day with data, as YYYY-MM-DD.
+   */
+  lastDay: string | undefined;
+
+  /**
+   * First day not published yet, as YYYY-MM-DD.
+   */
+  firstPendingDay: string;
+}>;
+
+/**
+ * Finds how far late data is published.
+ *
+ * @param points - Points by day with data, from the first recent day at the latest.
+ * @param today - Current day.
+ * @returns The point that the publication has reached.
+ */
+export const findPublication = (points: readonly Point[], today: string): Publication => {
+  const lastDay = points
+    .map(({ day }) => day)
+    .toSorted()
+    .at(-1);
+
+  return { lastDay, firstPendingDay: lastDay ? addDays(lastDay, 1) : findFirstRecentDay(today) };
+};
+
+const explainPublication = (
+  { lastDay, firstPendingDay }: Publication,
+  granularity: Granularity,
+) => {
+  if (!lastDay) {
+    return `there is none since ${firstPendingDay}. Use an earlier "end".`;
+  }
+
+  const advice =
+    granularity === 'day'
+      ? 'Use it or an earlier day as "end".'
+      : `Use the ${granularity} of that day or an earlier one.`;
+
+  return `the last day with data is ${lastDay}. ${advice}`;
+};
+
+/**
+ * Data that is published late.
+ */
+type LateData = Readonly<{
+  /**
+   * Name of the data and what it is about, to go in the middle of a sentence.
+   */
+  name: string;
+
+  /**
+   * How late it is published, to start a sentence with.
+   */
+  delay: string;
+}>;
+
+/**
+ * Creates the error for a period with none of the data that is published late.
+ *
+ * @param data - Data asked for.
+ * @param query - Period with no data, and granularity asked for.
+ * @param publication - Point that the publication has reached, absent for a period that is old
+ * enough to be published whole.
+ * @returns The error, to be thrown.
+ */
+export const noLateDataError = (
+  data: LateData,
+  query: Pick<Query, 'period' | 'granularity'>,
+  publication: Publication | undefined,
+) => {
+  const { period, granularity } = query;
+  const noData = `There is no ${data.name} from ${period.start} to ${period.end}`;
+  const isPending = publication !== undefined && period.start >= publication.firstPendingDay;
+
+  return new Error(
+    isPending
+      ? `${noData} yet. ${data.delay}, and ${explainPublication(publication, granularity)}`
+      : `${noData}. Use other dates.`,
+  );
+};
 
 /**
  * Finds the first day whose data may not be there yet.

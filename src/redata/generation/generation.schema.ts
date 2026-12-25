@@ -4,8 +4,8 @@ import { granularitySchema } from '../shared/granularity.schema.ts';
 import { missingSchema } from '../shared/missing.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { regionSchema } from '../shared/region.schema.ts';
+import { technologySchema } from '../shared/technology.schema.ts';
 import { timeSchema } from '../shared/time.schema.ts';
-import { technologySchema } from './technology.schema.ts';
 
 /**
  * Electricity generated in a region over a period.

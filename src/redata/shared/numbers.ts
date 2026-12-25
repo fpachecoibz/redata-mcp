@@ -6,3 +6,13 @@
  */
 export const sum = (values: readonly number[]) =>
   Math.round(values.reduce((total, value) => total + value, 0) * 1000) / 1000;
+
+/**
+ * Calculates the share of a figure in a total.
+ *
+ * @param part - Figure to compare with the total.
+ * @param total - Figure that is the 100%.
+ * @returns The share, from 0 to 100 and with one decimal at most, or 0 when the total is 0.
+ */
+export const toPercentage = (part: number, total: number) =>
+  total === 0 ? 0 : Math.round((part / total) * 1000) / 10;

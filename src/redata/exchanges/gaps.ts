@@ -1,6 +1,6 @@
 import type { Granularity } from '../shared/granularity.schema.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { addDays, firstDayOf, lastDayOf } from '../shared/periods.ts';
+import { addDays, firstDayOf, overlapsPoint } from '../shared/periods.ts';
 import type { Country } from './country.schema.ts';
 import type { Exchanges } from './exchanges.schema.ts';
 import type { Flow } from './flows.ts';
@@ -108,7 +108,4 @@ export const findGaps = (
  * @returns Whether some of its days are not published yet.
  */
 export const isPartial = (day: string, granularity: Granularity, gaps: readonly Gap[]) =>
-  gaps.some(
-    ({ reason, start, end }) =>
-      reason === 'not_published_yet' && start <= lastDayOf(day, granularity) && end >= day,
-  );
+  gaps.some((gap) => gap.reason === 'not_published_yet' && overlapsPoint(gap, day, granularity));

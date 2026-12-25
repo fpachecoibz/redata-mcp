@@ -33,6 +33,16 @@ const respondWith = (...bodies: readonly unknown[]) => {
   return fetch;
 };
 
+const respondToEveryRequestWith = (body: unknown) =>
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(async () => Response.json(body), { preconnect: () => {} }),
+  );
+
+const errorWith = (status: number, description: string) =>
+  Response.json({ errors: [{ status: String(status), description }] }, { status });
+
+const noData = 'No hay datos para los filtros seleccionados.';
+
 const textOf = ({ content }: CallToolResult) =>
   content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
@@ -157,7 +167,7 @@ describe('get_generation', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. For the electricity imported from or exported to other countries, use get_exchanges. It does not cover hourly generation, CO2 emissions, records or installed capacity.',
+        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. For the electricity imported from or exported to other countries, use get_exchanges. For the CO2 emitted by generating it, use get_emissions. It does not cover hourly generation, records or installed capacity.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -385,7 +395,7 @@ describe('get_generation', () => {
   ])(
     'marks the current %s as partial, and not the finished one',
     async (granularity, finished, current) => {
-      respondWith(
+      respondToEveryRequestWith(
         bodyWith({
           '10296': {
             [`${finished}T00:00:00.000+01:00`]: 700000.5,
@@ -457,13 +467,64 @@ describe('get_generation', () => {
     });
   });
 
-  describe('for the last year of a community', () => {
-    const years = bodyWith({
-      '10338': {
-        '2024-01-01T00:00:00.000+01:00': 1500000.5,
-        '2025-01-01T00:00:00.000+01:00': 1300000.5,
-      },
+  describe('for periods of several years', () => {
+    const currentYear = bodyWith({ '10296': { '2026-01-01T00:00:00.000+01:00': 250000.5 } });
+
+    test('lists a year with no data yet as missing, and gives the rest', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json(currentYear))
+        .mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getGeneration({
+        period: { start: '2026-01-01', end: '2027-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 250000.5,
+        points: [{ time: '2026-01-01T00:00:00+01:00', total: 250000.5, partial: true }],
+        missing: [{ start: '2027-01-01', end: '2027-12-31' }],
+      });
     });
+
+    test('says that there is no data when no year has any', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(errorWith(502, noData))
+        .mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getGeneration({
+        period: { start: '2027-01-01', end: '2028-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no generation data for "spain" from 2027-01-01 to 2028-12-31. Use earlier dates.',
+      );
+    });
+
+    test('fails, instead of leaving a year out, when one of the requests fails', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response('<html>Error</html>', { status: 503 }))
+        .mockResolvedValueOnce(Response.json(currentYear));
+
+      const result = await getGeneration({
+        period: { start: '2025-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+      );
+    });
+  });
+
+  describe('for the last year of a community', () => {
+    const years = [
+      bodyWith({ '10338': { '2024-01-01T00:00:00.000+01:00': 1500000.5 } }),
+      bodyWith({ '10338': { '2025-01-01T00:00:00.000+01:00': 1300000.5 } }),
+    ];
 
     const months = {
       '2025-01-01T00:00:00.000+01:00': 110000.5,
@@ -490,7 +551,7 @@ describe('get_generation', () => {
     });
 
     test('marks it as partial when it has months not published yet', async () => {
-      respondWith(years, bodyWith({ '10338': months }));
+      respondWith(...years, bodyWith({ '10338': months }));
 
       const result = await getGeneration(query);
 
@@ -500,7 +561,7 @@ describe('get_generation', () => {
 
     test('does not mark it when its 12 months are published', async () => {
       respondWith(
-        years,
+        ...years,
         bodyWith({ '10338': { ...months, '2025-12-01T00:00:00.000+01:00': 120000.5 } }),
       );
 

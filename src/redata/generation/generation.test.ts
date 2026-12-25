@@ -30,6 +30,27 @@ const respondWith = (body: unknown) => {
   };
 };
 
+const yearWith = (year: number, wind: number, total: number) => {
+  const start = `${year}-01-01T00:00:00.000+01:00`;
+
+  return bodyWith({ '10291': { [start]: wind }, '10296': { [start]: total } });
+};
+
+const respondInOrderWith = (...bodies: readonly unknown[]) => {
+  const fetch = spyOn(globalThis, 'fetch');
+
+  for (const body of bodies) {
+    fetch.mockResolvedValueOnce(Response.json(body));
+  }
+
+  return () =>
+    fetch.mock.calls.map(([input]) => {
+      const { searchParams } = input instanceof URL ? input : new URL('about:blank');
+
+      return `${searchParams.get('start_date')} to ${searchParams.get('end_date')} by ${searchParams.get('time_trunc')}`;
+    });
+};
+
 const january = { start: '2024-01-01', end: '2024-01-31' };
 const januaryStart = '2024-01-01T00:00:00.000+01:00';
 
@@ -249,8 +270,130 @@ describe('getGeneration', () => {
     expect(missing).toEqual([]);
   });
 
+  test('asks for each of five years on its own, and joins them in order', async () => {
+    const requestedRanges = respondInOrderWith(
+      yearWith(2018, 49570.5, 260974.5),
+      yearWith(2019, 54238.25, 260828.25),
+      yearWith(2020, 54899.5, 251398.5),
+      yearWith(2021, 60526.25, 259905.25),
+      yearWith(2022, 61176.5, 276315.5),
+    );
+
+    const { points, total, technologies, missing } = await getGeneration({
+      region: 'spain',
+      period: { start: '2018-01-01', end: '2022-12-31' },
+      granularity: 'year',
+    });
+
+    expect(requestedRanges()).toEqual([
+      '2018-01-01T00:00 to 2018-12-31T23:59 by year',
+      '2019-01-01T00:00 to 2019-12-31T23:59 by year',
+      '2020-01-01T00:00 to 2020-12-31T23:59 by year',
+      '2021-01-01T00:00 to 2021-12-31T23:59 by year',
+      '2022-01-01T00:00 to 2022-12-31T23:59 by year',
+    ]);
+    expect(points.map((point) => [point.time, point.total])).toEqual([
+      ['2018-01-01T00:00:00+01:00', 260974.5],
+      ['2019-01-01T00:00:00+01:00', 260828.25],
+      ['2020-01-01T00:00:00+01:00', 251398.5],
+      ['2021-01-01T00:00:00+01:00', 259905.25],
+      ['2022-01-01T00:00:00+01:00', 276315.5],
+    ]);
+    expect(total).toBe(1309422);
+    expect(technologies).toEqual({ wind: 280411 });
+    expect(missing).toEqual([]);
+  });
+
+  test('asks for the five years at once, without waiting for any answer', async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const body = yearWith(2018, 49570.5, 260974.5);
+
+    const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async () => {
+          await held;
+
+          return Response.json(body);
+        },
+        { preconnect: () => {} },
+      ),
+    );
+
+    const answer = getGeneration({
+      region: 'spain',
+      period: { start: '2018-01-01', end: '2022-12-31' },
+      granularity: 'year',
+    });
+    const requestsBeforeAnyAnswer = fetch.mock.calls.length;
+
+    release();
+    await answer;
+
+    expect(requestsBeforeAnyAnswer).toBe(5);
+  });
+
+  test('splits 24 months of a community at the start of each year', async () => {
+    const requestedRanges = respondInOrderWith(
+      bodyWith({ '10338': { '2022-07-01T00:00:00.000+02:00': 7 } }),
+      bodyWith({ '10338': { '2023-01-01T00:00:00.000+01:00': 1 } }),
+      bodyWith({ '10338': { '2024-06-01T00:00:00.000+02:00': 6 } }),
+    );
+
+    const { points } = await getGeneration({
+      region: 'madrid',
+      period: { start: '2022-07-01', end: '2024-06-30' },
+      granularity: 'month',
+    });
+
+    expect(requestedRanges()).toEqual([
+      '2022-07-01T00:00 to 2022-12-31T23:59 by month',
+      '2023-01-01T00:00 to 2023-12-31T23:59 by month',
+      '2024-01-01T00:00 to 2024-06-30T23:59 by month',
+    ]);
+    expect(points.map(({ total }) => total)).toEqual([7, 1, 6]);
+  });
+
+  test('splits a period by day that crosses 1 January, and counts each day once', async () => {
+    const daysWithSomeNotAskedFor = bodyWith({
+      '10296': {
+        '2023-12-31T00:00:00.000+01:00': 566000.5,
+        '2024-01-01T00:00:00.000+01:00': 554000.25,
+      },
+    });
+    const requestedRanges = respondInOrderWith(daysWithSomeNotAskedFor, daysWithSomeNotAskedFor);
+
+    const { points, total } = await getGeneration({
+      region: 'spain',
+      period: { start: '2023-12-31', end: '2024-01-01' },
+      granularity: 'day',
+    });
+
+    expect(requestedRanges()).toEqual([
+      '2023-12-31T00:00 to 2023-12-31T23:59 by day',
+      '2024-01-01T00:00 to 2024-01-01T23:59 by day',
+    ]);
+    expect(points.map((point) => point.total)).toEqual([566000.5, 554000.25]);
+    expect(total).toBe(1120000.75);
+  });
+
+  test('makes a single request for a whole calendar year', async () => {
+    const requestedRanges = respondInOrderWith(
+      bodyWith({ '10296': { '2024-01-01T00:00:00.000+01:00': 23000000.5 } }),
+    );
+
+    await getGeneration({
+      region: 'spain',
+      period: { start: '2024-01-01', end: '2024-12-31' },
+      granularity: 'month',
+    });
+
+    expect(requestedRanges()).toEqual(['2024-01-01T00:00 to 2024-12-31T23:59 by month']);
+  });
+
   test('asks for the months of last year when a community has it by year', async () => {
+    respondWith(bodyWith({ '10338': { '2024-01-01T00:00:00.000+01:00': 1500000.5 } }));
     respondWith(bodyWith({ '10338': { '2025-01-01T00:00:00.000+01:00': 1300000.5 } }));
+    respondWith(bodyWith({ '10338': {} }));
 
     const requestedUrl = respondWith(
       bodyWith({ '10338': { '2025-01-01T00:00:00.000+01:00': 110000.5 } }),

@@ -4,6 +4,7 @@ import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
 import { findPendingDay, noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
+import { requestByYear } from '../shared/request-by-year.ts';
 import { requestIndicators } from '../shared/request.ts';
 import type { Demand } from './demand.schema.ts';
 
@@ -38,7 +39,7 @@ export const getDemand = async (query: DemandQuery): Promise<Demand> => {
   checkQuery(query, dayOfRequest, series);
 
   const [points, pendingDay] = await Promise.all([
-    requestPoints(query),
+    requestByYear(query, requestPoints),
     findPendingDay(query, dayOfRequest, requestPoints),
   ]);
 

@@ -35,6 +35,11 @@ const respondWith = (...bodies: readonly unknown[]) => {
   return fetch;
 };
 
+const respondToEveryRequestWith = (body: unknown) =>
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(async () => Response.json(body), { preconnect: () => {} }),
+  );
+
 const errorWith = (status: number, description: string) =>
   Response.json({ errors: [{ status: String(status), description }] }, { status });
 
@@ -251,10 +256,8 @@ describe('get_demand', () => {
 
   test('marks the current year as partial', async () => {
     respondWith(
-      bodyWith('10297', {
-        '2025-01-01T00:00:00.000+01:00': 256000000.5,
-        '2026-01-01T00:00:00.000+01:00': 251000000.5,
-      }),
+      bodyWith('10297', { '2025-01-01T00:00:00.000+01:00': 256000000.5 }),
+      bodyWith('10297', { '2026-01-01T00:00:00.000+01:00': 251000000.5 }),
     );
 
     const result = await getDemand({
@@ -342,18 +345,73 @@ describe('get_demand', () => {
     ['24 months', 'month', { start: '2023-01-01', end: '2024-12-31' }],
     ['5 years', 'year', { start: '2020-01-01', end: '2024-12-31' }],
   ])('accepts a period of %s', async (_length, granularity, period) => {
-    respondWith(bodyWith('10297', { [`${period.start}T00:00:00.000+01:00`]: 16823.5 }));
+    respondToEveryRequestWith(
+      bodyWith('10297', { [`${period.start}T00:00:00.000+01:00`]: 16823.5 }),
+    );
 
     const result = await getDemand({ granularity, period });
 
     expect(result.structuredContent).toMatchObject({ total: 16823.5 });
   });
 
-  describe('for the last year of a community', () => {
-    const years = bodyWith('10339', {
-      '2024-01-01T00:00:00.000+01:00': 27000000.5,
-      '2025-01-01T00:00:00.000+01:00': 18000000.5,
+  describe('for periods of several years', () => {
+    const currentYear = bodyWith('10297', { '2026-01-01T00:00:00.000+01:00': 251000.5 });
+
+    test('lists a year with no data yet as missing, and gives the rest', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json(currentYear))
+        .mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getDemand({
+        period: { start: '2026-01-01', end: '2027-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 251000.5,
+        points: [{ time: '2026-01-01T00:00:00+01:00', demand: 251000.5, partial: true }],
+        missing: [{ start: '2027-01-01', end: '2027-12-31' }],
+      });
     });
+
+    test('says that there is no data when no year has any', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(errorWith(502, noData))
+        .mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getDemand({
+        period: { start: '2027-01-01', end: '2028-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no demand data for "spain" from 2027-01-01 to 2028-12-31. Use earlier dates.',
+      );
+    });
+
+    test('fails, instead of leaving a year out, when one of the requests fails', async () => {
+      spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response('<html>Error</html>', { status: 503 }))
+        .mockResolvedValueOnce(Response.json(currentYear));
+
+      const result = await getDemand({
+        period: { start: '2025-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+      );
+    });
+  });
+
+  describe('for the last year of a community', () => {
+    const years = [
+      bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }),
+      bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 18000000.5 }),
+    ];
 
     const months = {
       '2025-01-01T00:00:00.000+01:00': 2600000.5,
@@ -380,7 +438,7 @@ describe('get_demand', () => {
     });
 
     test('marks it as partial when it has months not published yet', async () => {
-      const fetch = respondWith(years, bodyWith('10339', months));
+      const fetch = respondWith(...years, bodyWith('10339', months));
 
       const result = await getDemand(query);
 
@@ -388,12 +446,12 @@ describe('get_demand', () => {
         { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
         { time: '2025-01-01T00:00:00+01:00', demand: 18000000.5, partial: true },
       ]);
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(3);
     });
 
     test('does not mark it when its 12 months are published', async () => {
       respondWith(
-        years,
+        ...years,
         bodyWith('10339', { ...months, '2025-12-01T00:00:00.000+01:00': 2500000.5 }),
       );
 
@@ -413,13 +471,15 @@ describe('get_demand', () => {
         { ...query, period: { start: '2023-01-01', end: '2024-12-31' } },
       ],
       ['Spain by year', '10297', { ...query, region: 'spain' }],
-    ])('does not make a second request for %s', async (_case, id, args) => {
-      const fetch = respondWith(bodyWith(id, { '2024-01-01T00:00:00.000+01:00': 2700000.5 }));
+    ])('asks only for its two years for %s', async (_case, id, args) => {
+      const fetch = respondToEveryRequestWith(
+        bodyWith(id, { '2024-01-01T00:00:00.000+01:00': 2700000.5 }),
+      );
 
       const result = await getDemand(args);
 
       expect(result.isError).toBeFalsy();
-      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledTimes(2);
     });
   });
 
