@@ -18,6 +18,14 @@ export const sum = (values: readonly number[]) =>
   Math.round(sumWithoutRounding(values) * 1000) / 1000;
 
 /**
+ * Rounds a price to cents, once nothing else is calculated from it.
+ *
+ * @param price - Price to round.
+ * @returns The price, with two decimals at most, and 0 instead of the -0 that `Math.round` gives.
+ */
+export const roundToCents = (price: number) => Math.round(price * 100) / 100 + 0;
+
+/**
  * Calculates the share of a figure in a total.
  *
  * @param part - Figure to compare with the total.

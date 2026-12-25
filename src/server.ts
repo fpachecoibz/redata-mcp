@@ -6,6 +6,7 @@ import { registerGetEmissions } from './tools/emissions/get-emissions.ts';
 import { registerGetExchanges } from './tools/exchanges/get-exchanges.ts';
 import { registerGetGeneration } from './tools/generation/get-generation.ts';
 import { registerGetPeaks } from './tools/peaks/get-peaks.ts';
+import { registerGetPriceBreakdown } from './tools/price-breakdown/get-price-breakdown.ts';
 import { registerGetPrices } from './tools/prices/get-prices.ts';
 import { registerGetStorage } from './tools/storage/get-storage.ts';
 
@@ -24,6 +25,7 @@ export const createServer = () => {
   registerGetEmissions(server);
   registerGetExchanges(server);
   registerGetPrices(server);
+  registerGetPriceBreakdown(server);
 
   return server;
 };
