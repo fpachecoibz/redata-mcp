@@ -4,6 +4,7 @@ import type { Granularity } from './granularity.schema.ts';
 import type { Period } from './period.schema.ts';
 import type { Region } from './region.schema.ts';
 import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
+import type { Values } from './values.schema.ts';
 
 const noDataCause = 'No hay datos';
 
@@ -84,7 +85,20 @@ export type Indicator = Readonly<{
       value: number;
     }>
   >;
+
+  /**
+   * All-time records, one per season and usually outside the period, empty except in the widgets of
+   * peaks.
+   */
+  records: Indicator['points'];
 }>;
+
+const toPoints = (values: Values): Indicator['points'] =>
+  values.map(({ datetime, value }) => ({
+    day: datetime.slice(0, 10),
+    time: datetime.replace(/\.\d+/, ''),
+    value,
+  }));
 
 const leaveOutDaysNotAskedFor = (points: Indicator['points'], { start, end }: Period) =>
   points.filter(({ day }) => day >= start && day <= end);
@@ -159,13 +173,7 @@ export const requestIndicators = async (
   return data.included.map(({ id, attributes }) => ({
     id,
     lastUpdate: attributes['last-update'],
-    points: leaveOutDaysNotAskedFor(
-      attributes.values.map(({ datetime, value }) => ({
-        day: datetime.slice(0, 10),
-        time: datetime.replace(/\.\d+/, ''),
-        value,
-      })),
-      period,
-    ),
+    points: leaveOutDaysNotAskedFor(toPoints(attributes.values), period),
+    records: toPoints([...(attributes.maxValueWinter ?? []), ...(attributes.maxValueSummer ?? [])]),
   }));
 };

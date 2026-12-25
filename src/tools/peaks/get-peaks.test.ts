@@ -1,0 +1,877 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from 'bun:test';
+
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import type { CallToolResult } from '@modelcontextprotocol/client';
+
+import { createServer } from '../../server.ts';
+
+const toValues = (values: Readonly<Record<string, number>>) =>
+  Object.entries(values).map(([datetime, value]) => ({ value, datetime }));
+
+const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, number>>>>) => ({
+  included: Object.entries(indicators).map(([id, values]) => ({
+    id,
+    attributes: { values: toValues(values) },
+  })),
+});
+
+const respondWith = (bodies: Readonly<Record<string, unknown>>) =>
+  spyOn(globalThis, 'fetch').mockImplementation(
+    Object.assign(
+      async (input: string | URL | Request) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const body = bodies[url.pathname.replace('/es/datos/', '')];
+
+        if (body === undefined) {
+          throw new Error(`Unexpected request to ${url.href}.`);
+        }
+
+        return body instanceof Response ? body.clone() : Response.json(body);
+      },
+      { preconnect: () => {} },
+    ),
+  );
+
+const dayInMilliseconds = 86_400_000;
+
+const eachDayOf2026 = (start: string, end: string, value: number) => {
+  const first = Date.parse(start);
+  const length = (Date.parse(end) - first) / dayInMilliseconds + 1;
+
+  return Object.fromEntries(
+    Array.from({ length }, (_, index) => {
+      const day = new Date(first + index * dayInMilliseconds).toISOString().slice(0, 10);
+      const offset = day > '2026-03-29' && day <= '2026-10-25' ? '+02:00' : '+01:00';
+
+      return [`${day}T00:00:00.000${offset}`, value];
+    }),
+  );
+};
+
+const noData = () =>
+  Response.json(
+    { errors: [{ status: '502', description: 'No hay datos para los filtros seleccionados.' }] },
+    { status: 502 },
+  );
+
+const textOf = ({ content }: CallToolResult) =>
+  content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
+
+const demandOf2026 = {
+  'demanda/potencia-maxima-instantanea': bodyWith({
+    '1606': {
+      '2026-01-07T20:47:00.000+01:00': 41588,
+      '2026-07-06T20:58:00.000+02:00': 39429,
+      '2026-12-15T20:55:00.000+01:00': 39525,
+    },
+  }),
+  'demanda/evolucion': bodyWith({
+    '10297': {
+      ...eachDayOf2026('2026-01-01', '2026-12-23', 700000),
+      '2026-01-08T00:00:00.000+01:00': 872000.5,
+      '2026-07-23T00:00:00.000+02:00': 879420.402,
+    },
+  }),
+};
+
+const answerFor2026 = {
+  metric: 'demand',
+  region: 'spain',
+  period: { start: '2026-01-01', end: '2026-12-25' },
+  basis: 'metered',
+  power: { region: 'mainland', time: '2026-01-07T20:47:00+01:00', power: 41588, unit: 'MW' },
+  day: { region: 'spain', time: '2026-07-23T00:00:00+02:00', energy: 879420.402, unit: 'MWh' },
+  partial: true,
+  missing: [{ start: '2026-12-24', end: '2026-12-25' }],
+};
+
+const yearlyBodyWith = (
+  id: string,
+  { winter, summer }: Readonly<Record<'winter' | 'summer', Readonly<Record<string, number>>>>,
+  records: Readonly<Record<'winter' | 'summer', Readonly<Record<string, number>>>>,
+) => ({
+  included: [
+    {
+      id,
+      attributes: {
+        values: toValues(winter),
+        maxValueWinter: toValues(records.winter),
+        maxValueSummer: toValues(records.summer),
+      },
+    },
+    { id, attributes: { values: toValues(summer) } },
+  ],
+});
+
+const demandRecords = {
+  'demanda/potencia-maxima-instantanea': yearlyBodyWith(
+    '1606',
+    {
+      winter: { '2025-01-15T20:57:00.000+01:00': 40070, '2026-01-07T20:47:00.000+01:00': 41588 },
+      summer: { '2025-07-02T14:30:00.000+02:00': 37946, '2026-07-06T20:58:00.000+02:00': 39429 },
+    },
+    {
+      winter: { '2007-12-17T18:53:00.000+01:00': 45450 },
+      summer: { '2010-07-19T13:26:00.000+02:00': 41318 },
+    },
+  ),
+  'demanda/demanda-maxima-diaria': yearlyBodyWith(
+    '1607',
+    {
+      winter: { '2026-01-08T00:00:00.000+01:00': 822036 },
+      summer: { '2025-07-02T00:00:00.000+02:00': 805030 },
+    },
+    {
+      winter: { '2007-12-18T00:00:00.000+01:00': 905949 },
+      summer: { '2006-07-20T00:00:00.000+02:00': 821819 },
+    },
+  ),
+  'demanda/evolucion': bodyWith({ '10297': eachDayOf2026('2026-01-01', '2026-12-23', 700000) }),
+};
+
+const renewableRecords = {
+  'generacion/maxima-renovable': yearlyBodyWith(
+    '1823',
+    {
+      winter: { '2026-01-09T00:00:00.000+01:00': 610758.95 },
+      summer: { '2026-06-29T00:00:00.000+02:00': 546476.107 },
+    },
+    {
+      winter: { '2026-01-09T00:00:00.000+01:00': 610758.95 },
+      summer: { '2026-06-29T00:00:00.000+02:00': 546476.107 },
+    },
+  ),
+  'generacion/evolucion-renovable-no-renovable': bodyWith({
+    '10299': {
+      '2026-01-09T00:00:00.000+01:00': 610764.6445,
+      '2026-07-01T00:00:00.000+02:00': 598113.684,
+    },
+    '10298': {
+      '2026-01-09T00:00:00.000+01:00': 200000.5,
+      '2026-07-01T00:00:00.000+02:00': 300000.5,
+    },
+  }),
+};
+
+const seasonsWith = (properties: Readonly<Record<string, unknown>>) => ({
+  winter: {
+    description:
+      'All-time record of the months from October to May. Only for demand, without a period.',
+    properties,
+  },
+  summer: {
+    description:
+      'All-time record of the months from June to September. Only for demand, without a period.',
+    properties,
+  },
+});
+
+describe('get_peaks', () => {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+
+  const getPeaks = async (args: Readonly<Record<string, unknown>>) =>
+    client.callTool({ name: 'get_peaks', arguments: args });
+
+  const findTool = async () => {
+    const { tools } = await client.listTools();
+
+    return tools.find(({ name }) => name === 'get_peaks');
+  };
+
+  beforeEach(async () => {
+    setSystemTime(new Date('2026-12-25T12:00:00+01:00'));
+
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await createServer().connect(serverTransport);
+    await client.connect(clientTransport);
+  });
+
+  afterEach(async () => {
+    await client.close();
+    mock.restore();
+    setSystemTime();
+  });
+
+  test('returns the highest power and the highest day of demand of 2026, each with its region and unit', async () => {
+    respondWith(demandOf2026);
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-01-01', end: '2026-12-25' },
+    });
+
+    expect(result.structuredContent).toEqual(answerFor2026);
+  });
+
+  test('gives the same answer as text', async () => {
+    respondWith(demandOf2026);
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-01-01', end: '2026-12-25' },
+    });
+
+    expect(JSON.parse(textOf(result))).toEqual(answerFor2026);
+  });
+
+  test('gives a finished period as final, with nothing missing', async () => {
+    respondWith(demandOf2026);
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-06-01', end: '2026-09-30' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'demand',
+      region: 'spain',
+      period: { start: '2026-06-01', end: '2026-09-30' },
+      basis: 'metered',
+      power: { region: 'mainland', time: '2026-07-06T20:58:00+02:00', power: 39429, unit: 'MW' },
+      day: { region: 'spain', time: '2026-07-23T00:00:00+02:00', energy: 879420.402, unit: 'MWh' },
+      missing: [],
+    });
+  });
+
+  test('does not give today as the highest day, because it is not over', async () => {
+    respondWith({
+      ...demandOf2026,
+      'demanda/evolucion': bodyWith({
+        '10297': {
+          ...eachDayOf2026('2026-12-01', '2026-12-24', 700000),
+          '2026-12-16T00:00:00.000+01:00': 790000.5,
+          '2026-12-25T00:00:00.000+01:00': 999999,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-12-01', end: '2026-12-25' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { time: '2026-12-16T00:00:00+01:00', energy: 790000.5 },
+      partial: true,
+      missing: [{ start: '2026-12-25', end: '2026-12-25' }],
+    });
+  });
+
+  test('returns the highest hour and the highest day of an island system, which has no power', async () => {
+    respondWith({
+      'demanda/demanda-maxima-horaria': bodyWith({
+        '1608': {
+          '2026-08-05T20:00:00.000+02:00': 1489.5,
+          '2026-09-24T20:00:00.000+02:00': 1510.331,
+        },
+      }),
+      'demanda/evolucion': bodyWith({
+        '10297': {
+          ...eachDayOf2026('2026-08-01', '2026-09-30', 27000),
+          '2026-08-05T00:00:00.000+02:00': 29828.141,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      region: 'canary_islands',
+      period: { start: '2026-08-01', end: '2026-09-30' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'demand',
+      region: 'canary_islands',
+      period: { start: '2026-08-01', end: '2026-09-30' },
+      basis: 'metered',
+      hour: {
+        region: 'canary_islands',
+        time: '2026-09-24T20:00:00+02:00',
+        energy: 1510.331,
+        unit: 'MWh',
+      },
+      day: {
+        region: 'canary_islands',
+        time: '2026-08-05T00:00:00+02:00',
+        energy: 29828.141,
+        unit: 'MWh',
+      },
+      missing: [],
+    });
+  });
+
+  test('gives no hour in a period that starts before 2016, and does not ask for it', async () => {
+    const fetch = respondWith({
+      'demanda/evolucion': bodyWith({ '10297': { '2015-12-31T00:00:00.000+01:00': 625.5 } }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      region: 'melilla',
+      period: { start: '2015-12-01', end: '2016-01-31' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'demand',
+      region: 'melilla',
+      period: { start: '2015-12-01', end: '2016-01-31' },
+      basis: 'metered',
+      day: { region: 'melilla', time: '2015-12-31T00:00:00+01:00', energy: 625.5, unit: 'MWh' },
+      missing: [
+        { start: '2015-12-01', end: '2015-12-30' },
+        { start: '2016-01-01', end: '2016-01-31' },
+      ],
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('returns the day with the most renewable generation, without power, basis or non-renewables', async () => {
+    respondWith({
+      'generacion/evolucion-renovable-no-renovable': bodyWith({
+        '10299': {
+          ...eachDayOf2026('2026-06-01', '2026-09-30', 400000),
+          '2026-06-29T00:00:00.000+02:00': 546476.107,
+          '2026-07-01T00:00:00.000+02:00': 598113.684,
+        },
+        '10298': eachDayOf2026('2026-06-01', '2026-09-30', 900000),
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'renewable_generation',
+      period: { start: '2026-06-01', end: '2026-09-30' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'renewable_generation',
+      region: 'spain',
+      period: { start: '2026-06-01', end: '2026-09-30' },
+      day: { region: 'spain', time: '2026-07-01T00:00:00+02:00', energy: 598113.684, unit: 'MWh' },
+      missing: [],
+    });
+  });
+
+  test('rounds the energy to three decimals only after finding the highest day', async () => {
+    respondWith({
+      'generacion/evolucion-renovable-no-renovable': bodyWith({
+        '10299': {
+          '2026-05-10T00:00:00.000+02:00': 598113.6841,
+          '2026-05-20T00:00:00.000+02:00': 598113.6844,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'renewable_generation',
+      period: { start: '2026-05-01', end: '2026-05-31' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { time: '2026-05-20T00:00:00+02:00', energy: 598113.684 },
+    });
+  });
+
+  test('counts a day of Ceuta with only non-renewable generation as one without renewables, not as missing', async () => {
+    respondWith({
+      'generacion/evolucion-renovable-no-renovable': bodyWith({
+        '10298': eachDayOf2026('2026-03-01', '2026-03-31', 550),
+        '10299': {
+          '2026-03-10T00:00:00.000+01:00': 0.002,
+          '2026-03-28T00:00:00.000+01:00': 0.004,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'renewable_generation',
+      region: 'ceuta',
+      period: { start: '2026-03-01', end: '2026-03-31' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { region: 'ceuta', time: '2026-03-28T00:00:00+01:00', energy: 0.004 },
+      missing: [],
+    });
+  });
+
+  test('gives the peak so far of a winter that crosses two years, with the days still to come', async () => {
+    respondWith({
+      'demanda/potencia-maxima-instantanea': bodyWith({
+        '1606': { '2026-12-15T20:55:00.000+01:00': 39525 },
+      }),
+      'demanda/evolucion': bodyWith({
+        '10297': {
+          ...eachDayOf2026('2026-12-01', '2026-12-23', 700000),
+          '2026-12-16T00:00:00.000+01:00': 790000.5,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-12-01', end: '2027-02-28' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'demand',
+      region: 'spain',
+      period: { start: '2026-12-01', end: '2027-02-28' },
+      basis: 'metered',
+      power: { region: 'mainland', time: '2026-12-15T20:55:00+01:00', power: 39525, unit: 'MW' },
+      day: { region: 'spain', time: '2026-12-16T00:00:00+01:00', energy: 790000.5, unit: 'MWh' },
+      partial: true,
+      missing: [{ start: '2026-12-24', end: '2027-02-28' }],
+    });
+  });
+
+  test('gives the first of the days that tie for the highest', async () => {
+    respondWith({
+      ...demandOf2026,
+      'demanda/evolucion': bodyWith({
+        '10297': {
+          ...eachDayOf2026('2026-11-01', '2026-11-30', 700000),
+          '2026-11-10T00:00:00.000+01:00': 750000,
+          '2026-11-20T00:00:00.000+01:00': 750000,
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-11-01', end: '2026-11-30' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { time: '2026-11-10T00:00:00+01:00', energy: 750000 },
+    });
+  });
+
+  test('lists an old gap as missing without marking the period as partial', async () => {
+    respondWith({
+      ...demandOf2026,
+      'demanda/evolucion': bodyWith({
+        '10297': {
+          ...eachDayOf2026('2026-03-01', '2026-03-09', 700000),
+          ...eachDayOf2026('2026-03-11', '2026-03-31', 690000),
+        },
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2026-03-01', end: '2026-03-31' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      missing: [{ start: '2026-03-10', end: '2026-03-10' }],
+    });
+    expect(result.structuredContent).not.toHaveProperty('partial');
+  });
+
+  describe('without a period', () => {
+    test('returns the all-time records of demand, of the mainland for Spain, with those of winter and summer', async () => {
+      respondWith(demandRecords);
+
+      const result = await getPeaks({ metric: 'demand' });
+
+      expect(result.structuredContent).toEqual({
+        metric: 'demand',
+        region: 'spain',
+        basis: 'metered',
+        power: {
+          region: 'mainland',
+          time: '2007-12-17T18:53:00+01:00',
+          power: 45450,
+          unit: 'MW',
+          winter: { time: '2007-12-17T18:53:00+01:00', power: 45450 },
+          summer: { time: '2010-07-19T13:26:00+02:00', power: 41318 },
+        },
+        day: {
+          region: 'mainland',
+          time: '2007-12-18T00:00:00+01:00',
+          energy: 905949,
+          unit: 'MWh',
+          winter: { time: '2007-12-18T00:00:00+01:00', energy: 905949 },
+          summer: { time: '2006-07-20T00:00:00+02:00', energy: 821819 },
+        },
+      });
+    });
+
+    test('returns the all-time record of renewable generation of Spain, without winter and summer', async () => {
+      respondWith(renewableRecords);
+
+      const result = await getPeaks({ metric: 'renewable_generation' });
+
+      expect(result.structuredContent).toEqual({
+        metric: 'renewable_generation',
+        region: 'spain',
+        day: {
+          region: 'spain',
+          time: '2026-01-09T00:00:00+01:00',
+          energy: 610764.645,
+          unit: 'MWh',
+        },
+      });
+    });
+
+    test('fails, instead of passing a recent peak off as the record, when REData does not give the record', async () => {
+      respondWith({
+        ...demandRecords,
+        'demanda/demanda-maxima-diaria': noData(),
+      });
+
+      const result = await getPeaks({ metric: 'demand' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) did not give the all-time records. The request is valid: try again in a few minutes, or ask for the peaks of a "period".',
+      );
+    });
+
+    test.each([
+      ['demand', 'demanda/potencia-maxima-instantanea'],
+      ['demand', 'demanda/demanda-maxima-diaria'],
+      ['demand', 'demanda/evolucion'],
+      ['renewable_generation', 'generacion/maxima-renovable'],
+      ['renewable_generation', 'generacion/evolucion-renovable-no-renovable'],
+    ])('fails for %s when REData does not answer %s', async (metric, widget) => {
+      respondWith({
+        ...demandRecords,
+        ...renewableRecords,
+        [widget]: new Response('<html>Error</html>', { status: 503 }),
+      });
+
+      const result = await getPeaks({ metric });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+      );
+    });
+  });
+
+  test.each(['demanda/potencia-maxima-instantanea', 'demanda/evolucion'])(
+    'fails for a period when REData does not answer %s',
+    async (widget) => {
+      respondWith({
+        ...demandOf2026,
+        [widget]: new Response('<html>Error</html>', { status: 503 }),
+      });
+
+      const result = await getPeaks({
+        metric: 'demand',
+        period: { start: '2026-01-01', end: '2026-12-25' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+      );
+    },
+  );
+
+  describe('when there is nothing to answer with', () => {
+    test('explains, on the first day of a month, that it is not over and what to ask for', async () => {
+      setSystemTime(new Date('2027-01-01T12:00:00+01:00'));
+      respondWith({
+        'demanda/potencia-maxima-instantanea': noData(),
+        'demanda/evolucion': bodyWith({ '10297': { '2027-01-01T00:00:00.000+01:00': 250000 } }),
+      });
+
+      const result = await getPeaks({
+        metric: 'demand',
+        period: { start: '2027-01-01', end: '2027-01-01' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no demand data for "spain" from 2027-01-01 to 2027-01-01 yet. Each day is published about two days late, and today does not count because it is not over. Use an earlier "start", such as 2026-12-01.',
+      );
+    });
+
+    test('says that Ceuta has no renewable generation before 2023', async () => {
+      respondWith({
+        'generacion/evolucion-renovable-no-renovable': bodyWith({
+          '10298': {
+            '2022-06-01T00:00:00.000+02:00': 551.5,
+            '2022-06-02T00:00:00.000+02:00': 548.25,
+          },
+        }),
+      });
+
+      const result = await getPeaks({
+        metric: 'renewable_generation',
+        region: 'ceuta',
+        period: { start: '2022-06-01', end: '2022-06-30' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no renewable generation data for "ceuta" from 2022-06-01 to 2022-06-30. Use other dates: that of "ceuta" starts in 2023.',
+      );
+    });
+
+    test('says that Ceuta generated nothing renewable on the published days, and what to ask for instead', async () => {
+      respondWith({
+        'generacion/evolucion-renovable-no-renovable': bodyWith({
+          '10298': eachDayOf2026('2026-12-01', '2026-12-23', 620.5),
+        }),
+      });
+
+      const result = await getPeaks({
+        metric: 'renewable_generation',
+        region: 'ceuta',
+        period: { start: '2026-12-01', end: '2026-12-25' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There was no renewable generation in "ceuta" on the days published from 2026-12-01 to 2026-12-25, so there is no peak. Use another period, or leave "period" out for the all-time record.',
+      );
+    });
+
+    test.each([
+      ['melilla', { start: '2020-01-01', end: '2020-01-31' }],
+      ['ceuta', { start: '2024-01-01', end: '2024-01-31' }],
+    ])(
+      'does not say that the data of Ceuta starts in 2023 when that is not why "%s" has none',
+      async (region, period) => {
+        respondWith({ 'generacion/evolucion-renovable-no-renovable': noData() });
+
+        const result = await getPeaks({ metric: 'renewable_generation', region, period });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `There is no renewable generation data for "${region}" from ${period.start} to ${period.end}. Use other dates.`,
+        );
+      },
+    );
+
+    test('says so for an old period without inventing a reason', async () => {
+      respondWith({
+        'demanda/demanda-maxima-horaria': noData(),
+        'demanda/evolucion': noData(),
+      });
+
+      const result = await getPeaks({
+        metric: 'demand',
+        region: 'melilla',
+        period: { start: '2020-01-01', end: '2020-01-31' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no demand data for "melilla" from 2020-01-01 to 2020-01-31. Use other dates.',
+      );
+    });
+  });
+
+  describe('without calling REData', () => {
+    test('rejects an autonomous community, and says which regions have data', async () => {
+      const result = await getPeaks({ metric: 'demand', region: 'madrid' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(
+        'There is no daily data for autonomous communities such as "madrid", so there are no peaks. Use one of these regions: spain, mainland, canary_islands, balearic_islands, ceuta, melilla.',
+      );
+    });
+
+    test('rejects a region that does not exist, and lists the valid ones', async () => {
+      const result = await getPeaks({ metric: 'demand', region: 'portugal' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain(
+        '"spain"|"mainland"|"canary_islands"|"balearic_islands"|"ceuta"|"melilla"',
+      );
+      expect(textOf(result)).not.toContain('autonomous communities');
+    });
+
+    test.each([
+      [
+        'that starts in the middle of a month',
+        { start: '2026-01-15', end: '2026-02-28' },
+        'The period cuts a month. It must cover whole months, except the current one, which can end today: use 2026-01-01 to 2026-02-28.',
+      ],
+      [
+        'that ends in the middle of a finished month',
+        { start: '2026-01-01', end: '2026-02-10' },
+        'The period cuts a month. It must cover whole months, except the current one, which can end today: use 2026-01-01 to 2026-02-28.',
+      ],
+      [
+        'that ends before today in the current month',
+        { start: '2026-12-01', end: '2026-12-24' },
+        'The period cuts a month. It must cover whole months, except the current one, which can end today: use 2026-12-01 to 2026-12-31.',
+      ],
+      [
+        'that starts before 2011',
+        { start: '2010-12-01', end: '2011-02-28' },
+        'The peaks of a period start on 2011-01-01. Use that date or a later one as "start", or leave "period" out for the all-time record.',
+      ],
+      [
+        'of 25 months',
+        { start: '2024-01-01', end: '2026-01-31' },
+        'The period has 25 months, and the limit is 24. Use a shorter period, or split it into several calls and take the highest peak.',
+      ],
+      [
+        'still to come',
+        { start: '2027-01-01', end: '2027-02-28' },
+        'The period from 2027-01-01 to 2027-02-28 has not started yet: today is 2026-12-25. There are no forecasts. Use an earlier "start".',
+      ],
+    ])('rejects a period %s', async (_case, period, message) => {
+      const fetch = respondWith({});
+
+      const result = await getPeaks({ metric: 'demand', period });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(message);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  test('tells the LLM when to use it and how to fill it in', async () => {
+    expect(await findTool()).toMatchObject({
+      description:
+        'When electricity demand or renewable generation was at its highest in Spain, or in one part of it, and how high it was: the all-time record, or the peak of a period such as a year or a winter. Use it for questions about records, peaks, or the day with the highest consumption or the most renewable generation. Leave "period" out for the all-time record. For a winter, ask for 1 December to the end of February, across two years; for a summer, 1 June to 30 September. Demand has up to three peaks that measure different things and must not be compared with each other: "power" is the highest instant, in MW; "hour" and "day" are the hour and the day with the most electricity consumed, in MWh. Each peak has its own "region": the highest power only exists for the mainland, so it is also the one given for "spain". These figures leave out self-consumption, so do not compare them with the demand of Spain by hour or right now from get_demand. For the highest and lowest hours of a given day, use get_demand; for prices, get_prices. It does not cover minimums, forecasts, hourly generation or records by technology.',
+      inputSchema: {
+        required: ['metric'],
+        properties: {
+          metric: {
+            enum: ['demand', 'renewable_generation'],
+            description:
+              'What to look for the highest value of: "demand", the electricity consumed, or "renewable_generation", the electricity generated from renewable sources.',
+          },
+          region: {
+            enum: ['spain', 'mainland', 'canary_islands', 'balearic_islands', 'ceuta', 'melilla'],
+            default: 'spain',
+            description:
+              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" are its electricity systems. There is no data for autonomous communities.',
+          },
+          period: {
+            description:
+              'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, and have 24 months at most.',
+            required: ['start', 'end'],
+            properties: {
+              start: { description: 'First day, as YYYY-MM-DD.' },
+              end: { description: 'Last day, included, as YYYY-MM-DD.' },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test('is read-only and depends on an outside service', async () => {
+    const tool = await findTool();
+
+    expect(tool?.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
+  });
+
+  test('describes every field of the answer', async () => {
+    const tool = await findTool();
+
+    const powerFields = {
+      time: {
+        description: 'Moment of the peak, to the minute, in ISO 8601 with the Madrid offset.',
+      },
+      power: {
+        description: 'Power being consumed at that moment. It is a rate, not an amount of energy.',
+      },
+    };
+
+    const hourFields = {
+      time: { description: 'Start of the hour, in ISO 8601 with the Madrid offset.' },
+      energy: { description: 'Electricity consumed in that hour.' },
+    };
+
+    const dayFields = {
+      time: { description: 'Start of the day, in ISO 8601 with the Madrid offset.' },
+      energy: {
+        description:
+          'Electricity consumed in that day, or generated from renewable sources in it, according to "metric".',
+      },
+    };
+
+    expect(tool?.outputSchema).toMatchObject({
+      required: ['metric', 'region'],
+      properties: {
+        metric: { description: 'What the peaks are the highest values of.' },
+        region: { description: 'Part of Spain asked for. Each peak says which one it is about.' },
+        period: {
+          description:
+            'Range of days asked for, in Madrid time. Absent when the peaks are all-time records.',
+        },
+        basis: {
+          description:
+            'What the figures of demand measure. "metered": electricity taken from the grid, without the solar electricity that homes and businesses generate and consume themselves. Only compare figures with the same basis. Only for demand.',
+        },
+        power: {
+          description:
+            'Instant with the highest demand. Only for demand, in "spain" and "mainland". Do not compare it with "hour" or "day".',
+          properties: {
+            region: {
+              description:
+                'Part of Spain with that power: always the mainland, the only one with this data.',
+            },
+            ...powerFields,
+            unit: { description: 'Unit of "power".' },
+            ...seasonsWith(powerFields),
+          },
+        },
+        hour: {
+          description:
+            'Hour with the highest demand. Only for demand, in "canary_islands", "balearic_islands", "ceuta" and "melilla". Absent in a period that starts before 2016-01-01. Do not compare it with "power" or "day".',
+          properties: {
+            region: { description: 'Part of Spain that consumed it.' },
+            ...hourFields,
+            unit: { description: 'Unit of "energy".' },
+            ...seasonsWith(hourFields),
+          },
+        },
+        day: {
+          description:
+            'Day with the highest demand or renewable generation. The first one if several tie. Do not compare it with "power" or "hour".',
+          properties: {
+            region: {
+              description:
+                'Part of Spain that consumed or generated it. The all-time record of demand of "spain" is that of "mainland", because the daily data of the whole country starts in 2011.',
+            },
+            ...dayFields,
+            unit: { description: 'Unit of "energy".' },
+            ...seasonsWith(dayFields),
+          },
+        },
+        partial: {
+          description:
+            'Present when the period has days still to come or not published yet: its peaks are the highest so far, and can still change.',
+        },
+        missing: {
+          description:
+            'Days of the period with no daily data, such as future dates, those of the last two days, not published yet, or today, which is not over. Empty when nothing is missing. Absent for the all-time records.',
+        },
+      },
+    });
+  });
+
+  test('accepts 24 whole months', async () => {
+    respondWith(demandOf2026);
+
+    const result = await getPeaks({
+      metric: 'demand',
+      period: { start: '2024-12-01', end: '2026-11-30' },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { time: '2026-07-23T00:00:00+02:00', energy: 879420.402 },
+    });
+  });
+});

@@ -1,11 +1,10 @@
+import { requestDemand } from '../shared/demand-points.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
 import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
 import { findPendingDay, noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
-import { isCommunity } from '../shared/regions.ts';
 import { requestByYear } from '../shared/request-by-year.ts';
-import { requestIndicators } from '../shared/request.ts';
 import type { DemandGranularity } from './demand-granularity.schema.ts';
 import type { Demand } from './demand.schema.ts';
 import { getHourlyDemand } from './hourly-demand.ts';
@@ -26,13 +25,6 @@ const series = {
   communityStart: { month: '2011-01-01', year: '2011-01-01' },
 } as const;
 
-const requestPoints = async (query: Query) => {
-  const demandId = isCommunity(query.region) ? '10339' : '10297';
-  const indicators = await requestIndicators('demanda/evolucion', query);
-
-  return indicators.find(({ id }) => id === demandId)?.points ?? [];
-};
-
 const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
   const { period, granularity } = query;
   const dayOfRequest = getToday();
@@ -40,8 +32,8 @@ const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
   checkQuery(query, dayOfRequest, series);
 
   const [points, pendingDay] = await Promise.all([
-    requestByYear(query, requestPoints),
-    findPendingDay(query, dayOfRequest, requestPoints),
+    requestByYear(query, requestDemand),
+    findPendingDay(query, dayOfRequest, requestDemand),
   ]);
 
   if (points.length === 0) {
