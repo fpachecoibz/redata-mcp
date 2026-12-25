@@ -2,7 +2,7 @@ import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum, toPercentage } from '../shared/numbers.ts';
 import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
-import { findPendingDay, noDataError } from '../shared/publication.ts';
+import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { requestByYear } from '../shared/request-by-year.ts';
 import { requestGeneration } from '../shared/technology-generation.ts';
@@ -10,6 +10,7 @@ import { sumByTechnology } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
 import type { Technology } from '../shared/technology.schema.ts';
 import type { Generation } from './generation.schema.ts';
+import { findPendingDay } from './publication.ts';
 
 /**
  * Region, period and granularity of the generation to get.
@@ -74,7 +75,7 @@ export const getGeneration = async (query: GenerationQuery): Promise<Generation>
 
   const [points, pendingDay] = await Promise.all([
     requestByYear(query, requestGeneration),
-    findPendingDay(query, dayOfRequest, requestGeneration),
+    findPendingDay(query, dayOfRequest),
   ]);
 
   if (points.length === 0) {

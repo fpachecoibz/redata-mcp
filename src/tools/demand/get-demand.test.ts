@@ -26,6 +26,47 @@ const bodyWith = (id: string, values: Readonly<Record<string, number>>, lastUpda
   ],
 });
 
+const monthStarts = [2025, 2026].flatMap((year) => [
+  `${year}-01-01T00:00:00.000+01:00`,
+  `${year}-02-01T00:00:00.000+01:00`,
+  `${year}-03-01T00:00:00.000+01:00`,
+  `${year}-04-01T00:00:00.000+02:00`,
+  `${year}-05-01T00:00:00.000+02:00`,
+  `${year}-06-01T00:00:00.000+02:00`,
+  `${year}-07-01T00:00:00.000+02:00`,
+  `${year}-08-01T00:00:00.000+02:00`,
+  `${year}-09-01T00:00:00.000+02:00`,
+  `${year}-10-01T00:00:00.000+02:00`,
+  `${year}-11-01T00:00:00.000+01:00`,
+  `${year}-12-01T00:00:00.000+01:00`,
+]);
+
+const groupWith = (id: string, indicator: string, months: readonly string[]) => ({
+  id,
+  attributes: {
+    content: [
+      {
+        id: indicator,
+        attributes: { values: months.map((datetime) => ({ value: 2373317.38, datetime })) },
+      },
+    ],
+  },
+});
+
+const balanceWithExchangesIn = (hasExchanges: (month: string) => boolean) => ({
+  included: [
+    groupWith('Total', '10338', monthStarts),
+    groupWith(
+      'Demanda en b.c.',
+      '1722',
+      monthStarts.filter((datetime) => hasExchanges(datetime.slice(0, 7))),
+    ),
+  ],
+});
+
+const balanceWithExchangesUntil = (lastMonth: string) =>
+  balanceWithExchangesIn((month) => month <= lastMonth);
+
 const measure = (hour: string, offset: string, powers: readonly number[]) =>
   Object.fromEntries(
     powers.map((power, index) => [
@@ -663,7 +704,7 @@ describe('get_demand', () => {
           region: {
             default: 'spain',
             description:
-              'Part of Spain. "spain", the default, is the whole country, with data by hour, day, month and year, and the only one with the hours of today. "canary_islands", "balearic_islands", "ceuta" and "melilla" have the same, but their hours are published a few days late. "mainland" has data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
+              'Part of Spain. "spain", the default, is the whole country, with data by hour, day, month and year, and the only one with the hours of today. "canary_islands", "balearic_islands", "ceuta" and "melilla" have the same, but their hours are published a few days late. "mainland" has data by day, month and year. The rest are autonomous communities: data by month and year only, published about six months late.',
           },
           period: {
             description:
@@ -852,24 +893,121 @@ describe('get_demand', () => {
     ]);
   });
 
-  test('lists the months not published yet as one missing period', async () => {
-    respondWith(
-      bodyWith('10339', {
-        '2026-06-01T00:00:00.000+02:00': 2497962.5,
-        '2026-07-01T00:00:00.000+02:00': 2600000.5,
-        '2026-08-01T00:00:00.000+02:00': 2300000.5,
-      }),
-    );
+  describe('for an autonomous community', () => {
+    test('gives the months that have exchanges, and lists the rest as one missing period', async () => {
+      respondWith(
+        balanceWithExchangesUntil('2026-06'),
+        bodyWith('10339', {
+          '2026-05-01T00:00:00.000+02:00': 2125711.84,
+          '2026-06-01T00:00:00.000+02:00': 2497961.625,
+          '2026-07-01T00:00:00.000+02:00': 123119.802,
+          '2026-08-01T00:00:00.000+02:00': 109028.623,
+        }),
+      );
 
-    const result = await getDemand({
-      region: 'madrid',
-      period: { start: '2026-06-01', end: '2026-12-31' },
-      granularity: 'month',
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2026-05-01', end: '2026-12-31' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toEqual({
+        region: 'madrid',
+        period: { start: '2026-05-01', end: '2026-12-31' },
+        granularity: 'month',
+        basis: 'metered',
+        unit: 'MWh',
+        total: 4623673.465,
+        points: [
+          { time: '2026-05-01T00:00:00+02:00', demand: 2125711.84 },
+          { time: '2026-06-01T00:00:00+02:00', demand: 2497961.625 },
+        ],
+        missing: [{ start: '2026-07-01', end: '2026-12-31' }],
+      });
     });
 
-    expect(result.structuredContent).toMatchObject({
-      total: 7397963.5,
-      missing: [{ start: '2026-09-01', end: '2026-12-31' }],
+    test('marks the current year as partial, and lists its months not published yet as missing', async () => {
+      respondWith(
+        balanceWithExchangesUntil('2026-06'),
+        bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 13735387.829 }),
+        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 8648249.106 }),
+      );
+
+      const result = await getDemand({
+        region: 'galicia',
+        period: { start: '2025-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 22383636.935,
+        points: [
+          { time: '2025-01-01T00:00:00+01:00', demand: 13735387.829 },
+          { time: '2026-01-01T00:00:00+01:00', demand: 8648249.106, partial: true },
+        ],
+        missing: [{ start: '2026-07-01', end: '2026-12-31' }],
+      });
+      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+    });
+
+    test('stops before a month without exchanges, although later ones have them', async () => {
+      respondWith(
+        balanceWithExchangesIn((month) => month <= '2026-06' && month !== '2026-04'),
+        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 7628216.678 }),
+      );
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2026-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        points: [{ time: '2026-01-01T00:00:00+01:00', demand: 7628216.678, partial: true }],
+        missing: [{ start: '2026-04-01', end: '2026-12-31' }],
+      });
+    });
+
+    test('leaves the current month out, although it already has exchanges', async () => {
+      respondWith(
+        balanceWithExchangesUntil('2026-12'),
+        bodyWith('10339', {
+          '2026-11-01T00:00:00.000+01:00': 2388421.5,
+          '2026-12-01T00:00:00.000+01:00': 1904377.25,
+        }),
+      );
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2026-11-01', end: '2026-12-31' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 2388421.5,
+        points: [{ time: '2026-11-01T00:00:00+01:00', demand: 2388421.5 }],
+        missing: [{ start: '2026-12-01', end: '2026-12-31' }],
+      });
+    });
+
+    test('gives only the years before the last one when no month since then has exchanges', async () => {
+      respondWith(
+        balanceWithExchangesIn(() => false),
+        bodyWith('10339', { '2024-01-01T00:00:00.000+01:00': 27000000.5 }),
+      );
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2024-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 27000000.5,
+        points: [{ time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 }],
+        missing: [{ start: '2025-01-01', end: '2026-12-31' }],
+      });
+      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
     });
   });
 
@@ -994,50 +1132,39 @@ describe('get_demand', () => {
       bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 18000000.5 }),
     ];
 
-    const months = {
-      '2025-01-01T00:00:00.000+01:00': 2600000.5,
-      '2025-02-01T00:00:00.000+01:00': 2300000.5,
-      '2025-03-01T00:00:00.000+01:00': 2400000.5,
-      '2025-04-01T00:00:00.000+02:00': 2100000.5,
-      '2025-05-01T00:00:00.000+02:00': 2100000.5,
-      '2025-06-01T00:00:00.000+02:00': 2400000.5,
-      '2025-07-01T00:00:00.000+02:00': 2600000.5,
-      '2025-08-01T00:00:00.000+02:00': 2200000.5,
-      '2025-09-01T00:00:00.000+02:00': 2200000.5,
-      '2025-10-01T00:00:00.000+02:00': 2200000.5,
-      '2025-11-01T00:00:00.000+01:00': 2300000.5,
-    };
-
     const query = {
       region: 'madrid',
       period: { start: '2024-01-01', end: '2025-12-31' },
       granularity: 'year',
     };
 
-    beforeEach(() => {
+    test('marks it as partial when it has months not published yet, joined to those of this year', async () => {
       setSystemTime(new Date('2026-02-10T12:00:00+01:00'));
-    });
 
-    test('marks it as partial when it has months not published yet', async () => {
-      const fetch = respondWith(...years, bodyWith('10339', months));
+      const fetch = respondWith(balanceWithExchangesUntil('2025-08'), ...years);
 
-      const result = await getDemand(query);
+      const result = await getDemand({
+        ...query,
+        period: { start: '2024-01-01', end: '2026-12-31' },
+      });
 
-      expect(result.structuredContent).toHaveProperty('points', [
-        { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
-        { time: '2025-01-01T00:00:00+01:00', demand: 18000000.5, partial: true },
-      ]);
+      expect(result.structuredContent).toMatchObject({
+        total: 45000001,
+        points: [
+          { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
+          { time: '2025-01-01T00:00:00+01:00', demand: 18000000.5, partial: true },
+        ],
+        missing: [{ start: '2025-09-01', end: '2026-12-31' }],
+      });
       expect(fetch).toHaveBeenCalledTimes(3);
     });
 
     test('does not mark it when its 12 months are published', async () => {
-      respondWith(
-        ...years,
-        bodyWith('10339', { ...months, '2025-12-01T00:00:00.000+01:00': 2500000.5 }),
-      );
+      respondWith(balanceWithExchangesUntil('2025-12'), ...years);
 
       const result = await getDemand(query);
 
+      expect(result.structuredContent).toMatchObject({ missing: [] });
       expect(result.structuredContent).toHaveProperty('points', [
         { time: '2024-01-01T00:00:00+01:00', demand: 27000000.5 },
         { time: '2025-01-01T00:00:00+01:00', demand: 18000000.5 },
@@ -1045,7 +1172,11 @@ describe('get_demand', () => {
     });
 
     test.each([
-      ['a community by month', '10339', { ...query, granularity: 'month' }],
+      [
+        'a community by month without last year',
+        '10339',
+        { ...query, period: { start: '2023-07-01', end: '2024-06-30' }, granularity: 'month' },
+      ],
       [
         'a community by year without last year',
         '10339',
@@ -1254,12 +1385,31 @@ describe('get_demand', () => {
       },
     );
 
-    test('fails when it cannot tell whether the last year of a community is complete', async () => {
-      spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(
-          Response.json(bodyWith('10339', { '2025-01-01T00:00:00.000+01:00': 27000000.5 })),
-        )
-        .mockResolvedValueOnce(new Response('<html>Error</html>', { status: 503 }));
+    test('gives all the requests for a community 55 seconds together', async () => {
+      const { signal } = new AbortController();
+      const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(signal);
+
+      const fetch = respondWith(
+        balanceWithExchangesUntil('2026-06'),
+        bodyWith('10339', { '2025-12-01T00:00:00.000+01:00': 2645118.75 }),
+        bodyWith('10339', { '2026-01-01T00:00:00.000+01:00': 2867080.713 }),
+      );
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2025-12-01', end: '2026-01-31' },
+        granularity: 'month',
+      });
+
+      expect(result.isError).toBeFalsy();
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(timeout.mock.calls).toEqual([[55_000]]);
+    });
+
+    test('fails when it cannot tell how far the demand of a community is published', async () => {
+      spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response('<html>Error</html>', { status: 503 }),
+      );
 
       const result = await getDemand({
         region: 'madrid',
@@ -1287,18 +1437,50 @@ describe('get_demand', () => {
       );
     });
 
-    test('warns that communities are published late', async () => {
-      spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+    test('says until when a community has data, without asking for the demand', async () => {
+      const fetch = respondWith(balanceWithExchangesUntil('2026-06'));
 
       const result = await getDemand({
         region: 'madrid',
-        period: { start: '2026-10-01', end: '2026-11-30' },
+        period: { start: '2026-07-01', end: '2026-08-31' },
         granularity: 'month',
       });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand data for "madrid" from 2026-10-01 to 2026-11-30. It may not be published yet: autonomous communities are published a few months late. Use earlier dates.',
+        'There is no demand data for "madrid" from 2026-07-01 to 2026-08-31 yet. The demand of autonomous communities is published about six months late, and the last day with data is 2026-06-30. Use the month of that day or an earlier one.',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('says since when a community has nothing when no recent month has exchanges', async () => {
+      const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2025-01-01', end: '2025-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no demand data for "madrid" from 2025-01-01 to 2025-12-31 yet. The demand of autonomous communities is published about six months late, and there is none since 2025-01-01. Use an earlier "end".',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('does not say that an old period of a community is still to be published', async () => {
+      spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getDemand({
+        region: 'madrid',
+        period: { start: '2023-01-01', end: '2023-01-31' },
+        granularity: 'month',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no demand data for "madrid" from 2023-01-01 to 2023-01-31. Use other dates.',
       );
     });
 

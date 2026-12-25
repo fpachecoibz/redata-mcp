@@ -2,9 +2,11 @@ import { requestDemand } from '../shared/demand-points.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
 import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
-import { findPendingDay, noDataError } from '../shared/publication.ts';
+import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
+import { isCommunity } from '../shared/regions.ts';
 import { requestByYear } from '../shared/request-by-year.ts';
+import { getCommunityDemand } from './community-demand.ts';
 import type { DemandGranularity } from './demand-granularity.schema.ts';
 import type { Demand } from './demand.schema.ts';
 import { getHourlyDemand } from './hourly-demand.ts';
@@ -25,20 +27,29 @@ const series = {
   communityStart: { month: '2011-01-01', year: '2011-01-01' },
 } as const;
 
-const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
-  const { period, granularity } = query;
-  const dayOfRequest = getToday();
-
-  checkQuery(query, dayOfRequest, series);
-
-  const [points, pendingDay] = await Promise.all([
-    requestByYear(query, requestDemand),
-    findPendingDay(query, dayOfRequest, requestDemand),
-  ]);
+const getSystemDemand = async (query: Query, today: string) => {
+  const points = await requestByYear(query, requestDemand);
 
   if (points.length === 0) {
     throw noDataError(query, 'demand');
   }
+
+  return {
+    points,
+    firstPendingDay: today,
+    missing: findMissing(query.period, query.granularity, points),
+  };
+};
+
+const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
+  const { region, granularity } = query;
+  const today = getToday();
+
+  checkQuery(query, today, series);
+
+  const { points, firstPendingDay, missing } = isCommunity(region)
+    ? await getCommunityDemand({ ...query, region }, today)
+    : await getSystemDemand(query, today);
 
   return {
     ...query,
@@ -46,11 +57,11 @@ const getDemandByDayOrLonger = async (query: Query): Promise<Demand> => {
     unit: 'MWh',
     total: sum(points.map(({ value }) => value)),
     points: points.map(({ day, time, value }) =>
-      lastDayOf(day, granularity) >= pendingDay
+      lastDayOf(day, granularity) >= firstPendingDay
         ? { time, demand: value, partial: true }
         : { time, demand: value },
     ),
-    missing: findMissing(period, granularity, points),
+    missing,
   };
 };
 
