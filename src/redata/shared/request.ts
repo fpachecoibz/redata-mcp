@@ -3,6 +3,7 @@ import type { Body } from './body.schema.ts';
 import { getCallSignal } from './call.ts';
 import { errorSchema } from './error.schema.ts';
 import type { Granularity } from './granularity.schema.ts';
+import { addMadridOffset } from './hours.ts';
 import type { Period } from './period.schema.ts';
 import { firstDayOf } from './periods.ts';
 import type { Region } from './region.schema.ts';
@@ -91,10 +92,15 @@ export type Indicator = Readonly<{
   records: Indicator['points'];
 }>;
 
+const hasOffset = (datetime: string) => /(?:Z|[+-]\d{2}:\d{2})$/.test(datetime);
+
+const toTime = (datetime: string) =>
+  hasOffset(datetime) ? datetime.replace(/\.\d+/, '') : addMadridOffset(datetime.slice(0, 16));
+
 const toPoints = (values: Values): Indicator['points'] =>
   values.map(({ datetime, value }) => ({
     day: datetime.slice(0, 10),
-    time: datetime.replace(/\.\d+/, ''),
+    time: toTime(datetime),
     value,
   }));
 

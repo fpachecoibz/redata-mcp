@@ -11,9 +11,10 @@ export const valuesSchema = z.array(
     value: z.number(),
 
     /**
-     * Start of the point, or moment of the peak, with milliseconds and the Madrid offset.
+     * Start of the point, or moment of the peak, with milliseconds and the Madrid offset. A few
+     * widgets leave out both, and the seconds.
      */
-    datetime: z.iso.datetime({ offset: true }),
+    datetime: z.iso.datetime({ offset: true, local: true }),
   }),
 );
 

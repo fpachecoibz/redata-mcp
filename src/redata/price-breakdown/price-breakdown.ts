@@ -2,12 +2,13 @@ import { asCall } from '../shared/call.ts';
 import { dayOf, listHours } from '../shared/hours.ts';
 import { checkPeriod } from '../shared/limits.ts';
 import { findMissing, firstDayOf, getToday, lastDayOf, overlapsPoint } from '../shared/periods.ts';
+import { findLastFinishedDay } from '../shared/publication.ts';
 import { breakDown } from './averages.ts';
 import { requestMonthlyPrices } from './monthly-prices.ts';
 import type { MonthlyPrices, PriceBreakdownQuery } from './monthly-prices.ts';
 import type { PriceBreakdownGranularity } from './price-breakdown-granularity.schema.ts';
 import type { PriceBreakdown } from './price-breakdown.schema.ts';
-import { findLastFinishedDay, noBreakdownError } from './publication.ts';
+import { noBreakdownError } from './publication.ts';
 
 const requestFinishedMonths = async (
   { period, granularity }: PriceBreakdownQuery,

@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 
 import packageJson from '../package.json' with { type: 'json' };
+import { registerGetDemandChange } from './tools/demand-change/get-demand-change.ts';
 import { registerGetDemand } from './tools/demand/get-demand.ts';
 import { registerGetEmissions } from './tools/emissions/get-emissions.ts';
 import { registerGetExchanges } from './tools/exchanges/get-exchanges.ts';
@@ -19,6 +20,7 @@ export const createServer = () => {
   const server = new McpServer({ name: packageJson.name, version: packageJson.version });
 
   registerGetDemand(server);
+  registerGetDemandChange(server);
   registerGetGeneration(server);
   registerGetStorage(server);
   registerGetPeaks(server);

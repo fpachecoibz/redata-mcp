@@ -18,6 +18,21 @@ const toMadridHour = (instant: Date) => {
   return `${year}-${month}-${day}T${hour}:00:00${timeZoneName?.replace('GMT', '')}`;
 };
 
+const winterOffset = '+01:00';
+
+/**
+ * Adds the Madrid offset to a moment that comes without it.
+ *
+ * @param localTime - Moment in Madrid, in ISO 8601 and without seconds, such as `2026-09-01T00:00`.
+ * @returns The same moment, in ISO 8601 with the Madrid offset. The hour that happens twice when the
+ * clock changes is taken as the second one.
+ */
+export const addMadridOffset = (localTime: string) => {
+  const instantWithinTheHour = new Date(`${localTime}${winterOffset}`);
+
+  return `${localTime}:00${toMadridHour(instantWithinTheHour).slice(-winterOffset.length)}`;
+};
+
 /**
  * Gets the day that a moment belongs to.
  *

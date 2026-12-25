@@ -1,6 +1,19 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { findRuns, getCurrentHour, listHours } from './hours.ts';
+import { addMadridOffset, findRuns, getCurrentHour, listHours } from './hours.ts';
+
+describe('addMadridOffset', () => {
+  test.each([
+    ['in winter', '2026-11-01T00:00', '2026-11-01T00:00:00+01:00'],
+    ['in summer', '2026-09-01T00:00', '2026-09-01T00:00:00+02:00'],
+    ['just before the clock goes forward', '2026-03-29T01:30', '2026-03-29T01:30:00+01:00'],
+    ['just after the clock goes forward', '2026-03-29T03:00', '2026-03-29T03:00:00+02:00'],
+    ['just before the clock goes back', '2025-10-26T01:30', '2025-10-26T01:30:00+02:00'],
+    ['in the hour that happens twice', '2025-10-26T02:00', '2025-10-26T02:00:00+01:00'],
+  ])('adds the offset %s', (_case, localTime, time) => {
+    expect(addMadridOffset(localTime)).toBe(time);
+  });
+});
 
 describe('listHours', () => {
   test.each([
