@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.4.0...v0.5.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* pass on the figures as REData publishes them ([#29](https://github.com/fpachecoibz/redata-mcp/issues/29))
+
+### Features
+
+* add demand change tool ([#28](https://github.com/fpachecoibz/redata-mcp/issues/28)) ([eb3f748](https://github.com/fpachecoibz/redata-mcp/commit/eb3f7489ee750966b18716cc3d3fa0ee1a13b130))
+* add price breakdown tool ([#26](https://github.com/fpachecoibz/redata-mcp/issues/26)) ([d4484f8](https://github.com/fpachecoibz/redata-mcp/commit/d4484f8027d860bba18b0ad0280c748ec2d8c265))
+* pass on the figures as REData publishes them ([#29](https://github.com/fpachecoibz/redata-mcp/issues/29)) ([9bb25d6](https://github.com/fpachecoibz/redata-mcp/commit/9bb25d6a57b2fb9cf0b2ee4980736ee5ef30a6a7))
+
+
+### Bug Fixes
+
+* give every published figure and mark incomplete days ([#30](https://github.com/fpachecoibz/redata-mcp/issues/30)) ([8ed6a58](https://github.com/fpachecoibz/redata-mcp/commit/8ed6a58c7e994d2063de87862adf466149b4c23f))
+
 ## [0.4.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.3.0...v0.4.0) (2026-12-25)
 
 
