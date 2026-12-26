@@ -1,5 +1,5 @@
 import type { Granularity } from '../shared/granularity.schema.ts';
-import { addDays, firstDayOf, lastDayOf, overlapsPoint } from '../shared/periods.ts';
+import { addDays, firstDayOf, overlapsPoint } from '../shared/periods.ts';
 import type { Query } from '../shared/query.ts';
 import type { BalancePoint } from './balance.ts';
 import type { BalancePublication } from './publication.ts';
@@ -71,30 +71,12 @@ export const findGaps = (
 };
 
 /**
- * Tells whether the figures of a point are not complete yet.
+ * Tells whether a point lacks days that are not published yet.
  *
- * @param point - Point to check.
+ * @param day - First day of the point.
  * @param granularity - Size of the point.
  * @param gaps - Gaps of the period.
- * @param publication - Point that the publication has reached, absent when all is published.
- * @returns Whether some of its days are not published yet, or its battery figures are provisional.
+ * @returns Whether some gap of those days is in the point.
  */
-export const isPartial = (
-  point: BalancePoint,
-  granularity: Granularity,
-  gaps: readonly Gap[],
-  publication: BalancePublication | undefined,
-) => {
-  const { day, flows } = point;
-  const firstProvisionalDay = publication?.firstProvisionalBatteryDay;
-
-  const hasProvisionalBatteries =
-    firstProvisionalDay !== undefined &&
-    lastDayOf(day, granularity) >= firstProvisionalDay &&
-    flows.some(({ technology }) => technology === 'batteries');
-
-  return (
-    hasProvisionalBatteries ||
-    gaps.some((gap) => gap.reason === 'not_published_yet' && overlapsPoint(gap, day, granularity))
-  );
-};
+export const lacksDays = (day: string, granularity: Granularity, gaps: readonly Gap[]) =>
+  gaps.some((gap) => gap.reason === 'not_published_yet' && overlapsPoint(gap, day, granularity));

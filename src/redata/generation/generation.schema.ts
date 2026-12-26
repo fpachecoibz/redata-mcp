@@ -109,7 +109,7 @@ export const generationSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when the point does not have all its data yet, such as the current month. Its figures, and those of the whole period, will grow.',
+            'Present when the point does not have all its data yet, such as the current month: it has days still to come, not published yet or not over at the last update. Its figures, and those of the whole period, will change.',
           ),
       }),
     )

@@ -49,6 +49,18 @@ export const firstDayOf = (day: string, granularity: Granularity) => {
   return toDay(date);
 };
 
+/**
+ * Finds the points that several days belong to.
+ *
+ * @param days - Days, as YYYY-MM-DD and in any order.
+ * @param granularity - Size of the points.
+ * @returns The first day of each point, in the same format.
+ */
+export const findPointsWith = (
+  days: readonly string[],
+  granularity: Granularity,
+): ReadonlySet<string> => new Set(days.map((day) => firstDayOf(day, granularity)));
+
 const dayBeforeTheFirst = 0;
 
 /**

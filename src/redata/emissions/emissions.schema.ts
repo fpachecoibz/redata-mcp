@@ -125,7 +125,7 @@ export const emissionsSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity may not include everything emitted in it.',
+            'Present when the point does not have all its data, such as the current month: it has days still to come, not published yet or not over at the last update, or days that "missing" lists. Its total and its intensity may not include everything emitted in it.',
           ),
       }),
     )

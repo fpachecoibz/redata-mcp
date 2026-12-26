@@ -12,12 +12,17 @@ import {
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
+import { emissionsSchema } from '../../redata/index.ts';
 import { createServer } from '../../server.ts';
 
-const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, number>>>>) => ({
+const bodyWith = (
+  indicators: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  lastUpdate?: string,
+) => ({
   included: Object.entries(indicators).map(([id, values]) => ({
     id,
     attributes: {
+      'last-update': lastUpdate,
       values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
     },
   })),
@@ -749,6 +754,61 @@ describe('get_emissions', () => {
     },
   );
 
+  test('marks a day that was not over at the last update as partial, although nothing is missing', async () => {
+    const days = {
+      '2026-12-22T00:00:00.000+01:00': 8370.981,
+      '2026-12-23T00:00:00.000+01:00': 8413.697,
+    };
+
+    respondWith({
+      'emissions by day': bodyWith({ 'tCO2 eq.': days }, '2026-12-11T16:41:08.000+01:00'),
+      'generation by day': bodyWith({ '10296': days }, '2026-12-23T11:38:05.000+01:00'),
+    });
+
+    const result = await getEmissions({
+      region: 'canary_islands',
+      period: { start: '2026-12-22', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      points: [{ total: 8370.981 }, { total: 8413.697, partial: true }],
+      missing: [],
+    });
+    expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+  });
+
+  test.each([
+    ['was last updated on its last day', '2026-11-30T18:29:30.000+01:00', true],
+    ['was updated after its last day', '2026-12-01T11:38:05.000+01:00', false],
+  ])(
+    'tells whether the month just finished is partial when it %s',
+    async (_case, lastUpdate, isPartial) => {
+      setSystemTime(new Date('2026-12-02T12:00:00+01:00'));
+
+      const november = { '2026-11-01T00:00:00.000+01:00': 438328.398 };
+      const lastDays = eachDay('2026-10-03', '2026-11-30', 7000.5);
+
+      respondWith({
+        'emissions by month': bodyWith({ 'tCO2 eq.': november }),
+        'generation by month': bodyWith({ '10296': november }),
+        'emissions by day': bodyWith({ 'tCO2 eq.': lastDays }),
+        'generation by day': bodyWith({ '10296': lastDays }, lastUpdate),
+      });
+
+      const result = await getEmissions({
+        region: 'canary_islands',
+        period: { start: '2026-11-01', end: '2026-11-30' },
+        granularity: 'month',
+      });
+
+      const { points, missing } = emissionsSchema.parse(result.structuredContent);
+
+      expect(points.map(({ partial }) => partial ?? false)).toEqual([isPartial]);
+      expect(missing).toEqual([]);
+    },
+  );
+
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
@@ -833,7 +893,7 @@ describe('get_emissions', () => {
               },
               partial: {
                 description:
-                  'Present when the point does not have all its data, because it has not ended, such as the current month, or because of what "missing" lists. Its total and its intensity may not include everything emitted in it.',
+                  'Present when the point does not have all its data, such as the current month: it has days still to come, not published yet or not over at the last update, or days that "missing" lists. Its total and its intensity may not include everything emitted in it.',
               },
             },
           },

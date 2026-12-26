@@ -2,7 +2,7 @@ import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum, toPercentage } from '../shared/numbers.ts';
-import { findMissing, getToday, lastDayOf } from '../shared/periods.ts';
+import { findMissing, findPointsWith, getToday } from '../shared/periods.ts';
 import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { requestGeneration } from '../shared/technology-generation.ts';
@@ -10,7 +10,7 @@ import { sumByTechnology } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
 import type { Technology } from '../shared/technology.schema.ts';
 import type { Generation } from './generation.schema.ts';
-import { findPendingDay } from './publication.ts';
+import { requestPendingGeneration } from './publication.ts';
 
 /**
  * Region, period and granularity of the generation to get.
@@ -73,9 +73,9 @@ export const getGeneration = asCall(async (query: GenerationQuery): Promise<Gene
 
   checkQuery(query, dayOfRequest, dataSeries);
 
-  const [points, pendingDay] = await Promise.all([
+  const [points, pendingDays] = await Promise.all([
     requestGeneration(query),
-    findPendingDay(query, dayOfRequest),
+    requestPendingGeneration(query, dayOfRequest),
   ]);
 
   if (points.length === 0) {
@@ -83,6 +83,7 @@ export const getGeneration = asCall(async (query: GenerationQuery): Promise<Gene
   }
 
   const isDetailed = hasDetailedPoints(period, granularity);
+  const pendingPoints = findPointsWith(pendingDays, granularity);
 
   return {
     ...query,
@@ -95,7 +96,7 @@ export const getGeneration = asCall(async (query: GenerationQuery): Promise<Gene
         time: point.time,
         ...figures,
         ...(isDetailed && { technologies: byTechnology }),
-        ...(lastDayOf(point.day, granularity) >= pendingDay && { partial: true }),
+        ...((point.isUnfinished || pendingPoints.has(point.day)) && { partial: true }),
       };
     }),
     missing: findMissing(period, granularity, points),

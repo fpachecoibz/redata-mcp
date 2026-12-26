@@ -74,6 +74,7 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
 - **Detail:** by day, month or year.
+- **Delay:** the figures of Spain and its electricity systems reach today or a couple of days ago. The points that are not complete yet are marked as partial.
 - **Autonomous communities:** by month and year only, published about four months late.
 
 ### `get_storage`
@@ -81,8 +82,9 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
 - **Detail:** by day since 2011, and by month or year since 2007 for all of Spain.
 - **Delay:** the figures of Spain and its electricity systems reach today or a couple of days ago, except those of batteries.
-- **Batteries:** data since 2023, published about two weeks late. The current month is marked as partial.
-- **Autonomous communities:** by month and year only, published about four months late. They come without the generation, exchanges and demand that go with storage.
+- **Batteries:** data since 2023, published about two weeks late.
+- **Autonomous communities:** by month and year only, published about four months late.
+- **Balance:** the generation, exchanges and demand that go with storage. Those of the autonomous communities lack the exchanges of the last six months or so, and are marked as partial.
 
 ### `get_peaks`
 

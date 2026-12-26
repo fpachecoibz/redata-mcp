@@ -31,13 +31,13 @@ const figuresSchema = z.object({
     ),
 
   /**
-   * `consumed` minus `delivered`.
+   * Electricity that storage took from the grid minus the one it gave back.
    */
   netConsumed: z
     .number()
     .optional()
     .describe(
-      '"consumed" minus "delivered". Positive: storage took more than it gave back, which is the usual case. Negative: it gave back more. It is not a measure of losses. Absent when either of them is.',
+      'Electricity that storage took from the grid minus the electricity it gave back. Positive: it took more, which is the usual case. Negative: it gave back more. It is not a measure of losses. For all the storage together it has its own figure, also when "delivered" or "consumed" is absent. For one technology, it is absent when either of them is.',
     ),
 });
 
@@ -82,7 +82,7 @@ export const storageSchema = z.object({
     ),
 
   /**
-   * Generation, net imports and demand of the whole period, absent in the autonomous communities.
+   * Generation, net imports and demand of the whole period.
    */
   balance: z
     .object({
@@ -100,7 +100,7 @@ export const storageSchema = z.object({
         .number()
         .optional()
         .describe(
-          'Electricity that entered the region minus the electricity that left it, through its links with other countries and, for "mainland" and "balearic_islands", through the link between them. Positive: more entered than left. Absent when the region has no links, or there is no figure for part of the period.',
+          'Electricity that entered the region minus the electricity that left it: through its links with other countries, through the link between them for "mainland" and "balearic_islands", and with the rest of Spain and abroad for autonomous communities. Positive: more entered than left. Absent when there is no figure, such as in "canary_islands", "ceuta" and "melilla", which have no links.',
         ),
 
       /**
@@ -110,12 +110,21 @@ export const storageSchema = z.object({
         .number()
         .optional()
         .describe(
-          'Electricity demand. It does not include what storage took from the grid. Absent when there is no figure for part of the period.',
+          'Electricity demand. It does not include what storage took from the grid. Absent when there is no figure.',
+        ),
+
+      /**
+       * Present when the figures of the balance are not whole yet.
+       */
+      partial: z
+        .literal(true)
+        .optional()
+        .describe(
+          'Present when the balance is not whole: some days are not published yet or were not over at the last update, some point has no demand, or an autonomous community has months without exchanges, whose demand does not include them yet. The figures only cover the data there is.',
         ),
     })
-    .optional()
     .describe(
-      'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". Absent for autonomous communities.',
+      'Why generation does not match demand, in the days of the period published so far: demand = generation - total.netConsumed + netImports, leaving out the figures that are absent.',
     ),
 
   /**
@@ -148,7 +157,7 @@ export const storageSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open. Its figures, and those of the whole period, will change.',
+            'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or were not over at the last update. Its figures, and those of the whole period, will change.',
           ),
       }),
     )

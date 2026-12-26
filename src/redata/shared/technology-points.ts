@@ -1,5 +1,5 @@
 import { sum } from './numbers.ts';
-import type { Indicator } from './request.ts';
+import type { IndicatorInParts } from './request-in-parts.ts';
 import { technologySchema } from './technology.schema.ts';
 import type { Technology } from './technology.schema.ts';
 
@@ -21,6 +21,12 @@ export type TechnologyPoint = Readonly<{
    * Figure of all the technologies together, as REData gives it.
    */
   total: number;
+
+  /**
+   * Whether it is of a day that was not over at the last update of REData, which only the points by
+   * day tell.
+   */
+  isUnfinished: boolean;
 
   /**
    * Figure of each technology that has data in the point.
@@ -63,7 +69,7 @@ type WidgetCodes = Readonly<{
  * @returns The points that have a total, in the order of REData.
  */
 export const joinByPoint = (
-  indicators: readonly Indicator[],
+  indicators: readonly IndicatorInParts[],
   codes: WidgetCodes,
 ): readonly TechnologyPoint[] => {
   const pointsOf = (code: string | undefined) =>
@@ -74,10 +80,11 @@ export const joinByPoint = (
     values: new Map(pointsOf(codes.technologies[technology]).map(({ day, value }) => [day, value])),
   }));
 
-  return pointsOf(codes.total).map(({ day, time, value }) => ({
+  return pointsOf(codes.total).map(({ day, time, value, isUnfinished }) => ({
     day,
     time,
     total: value,
+    isUnfinished,
     parts: possiblyLateSeries.flatMap(({ technology, values }) => {
       const part = values.get(day);
 

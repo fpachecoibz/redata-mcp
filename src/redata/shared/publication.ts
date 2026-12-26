@@ -14,6 +14,16 @@ const maxDaysToPublish = 60;
  */
 export const findFirstRecentDay = (today: string) => addDays(today, -maxDaysToPublish);
 
+const maxDaysToFinish = 10;
+
+/**
+ * Finds the first day that may not be published whole yet, for the data that is published every day.
+ *
+ * @param today - Current day.
+ * @returns The day, as YYYY-MM-DD.
+ */
+export const findFirstUnfinishedDay = (today: string) => addDays(today, -maxDaysToFinish);
+
 /**
  * Finds the last day that can be published, for the data that is published by whole months.
  *
