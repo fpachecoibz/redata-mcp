@@ -7,7 +7,6 @@ import { joinByPoint } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
 import type { EmissionsRegion } from './emissions-region.schema.ts';
 import type { EmittingTechnology } from './emitting-technology.schema.ts';
-import { correctNationalCoal } from './national-coal.ts';
 import { planRange } from './range.ts';
 
 /**
@@ -84,11 +83,5 @@ export const requestSeries = async (query: EmissionsQuery, today: string): Promi
     requestGeneration({ region, period: range, granularity }),
   ]);
 
-  const emissionsInOrder = emissions.toSorted((a, b) => a.day.localeCompare(b.day));
-
-  return {
-    emissions:
-      region === 'spain' ? correctNationalCoal(emissionsInOrder, generation) : emissionsInOrder,
-    generation,
-  };
+  return { emissions: emissions.toSorted((a, b) => a.day.localeCompare(b.day)), generation };
 };

@@ -54,7 +54,7 @@ Prices for the next day arrive in two steps, Madrid time: spot around 16:10 and 
 
 ## componentes-precio-energia-cierre-desglose
 
-Nested. Everything is €/MWh, averaged over the period and weighted by energy, except the closing energy. That is why the day-ahead price differs from the plain average of the spot price in `precios-mercados-tiempo-real`: 168.45 and 166.59 for October 2026. Numeric ids differ by `time_trunc`. Text ids are translated with `en`, except `Precio total`. The names below are descriptive; the label to show is in `attributes.title`.
+Nested. Everything is €/MWh, averaged over the period and weighted by energy, except the closing energy. Numeric ids differ by `time_trunc`. Text ids are translated with `en`, except `Precio total`. The names below are descriptive; the label to show is in `attributes.title`.
 
 | Group (`es` / `en`)                    | Indicator                                 | id by `month`                          | id by `year`       |
 | -------------------------------------- | ----------------------------------------- | -------------------------------------- | ------------------ |
@@ -74,21 +74,7 @@ Nested. Everything is €/MWh, averaged over the period and weighted by energy, 
 | `Precio total` / `Precio total`        | Final price, €/MWh                        | `Precio total`                         | `Precio total`     |
 | `Energía de cierre` / `Closing energy` | Closing energy, **MWh**                   | `Energía de cierre` / `Closing energy` | same as by `month` |
 
-**Request it by `month`, and work out each year from its months**, weighting every price by the closing energy. The `year` values have faults that nothing marks:
-
-- **The current year lags.** On 2026-12-25, 2026 covered 166.6 TWh, and its published months 227.3.
-- **The gas cap is a plain average of the months that carry it**: 25.83 for 2022 and 1.095 for 2023, when weighted they are 26.47 and 0.20.
-- **A finished year can miss later revisions**: the final price of 2025 is 83.67, and 83.48 from its months. From 2014 to 2024 both match within 0.02.
-
-**Read `Precio total` instead of adding up the parts.** `Ajustes` is always the exact sum of its eight indicators, but the final price depends on the month:
-
-| Months                | Sum of the parts, against `Precio total`                              |
-| --------------------- | --------------------------------------------------------------------- |
-| Until June 2020       | Up to 2.81 €/MWh lower: the interruptibility service has no indicator |
-| July 2020 to May 2025 | Equal                                                                 |
-| Since June 2025       | 0.97 to 2.24 €/MWh higher, with no known cause                        |
-
-**An indicator missing from a month counts as 0.** 1362 is missing from every month of 2014 except June. 10406 has a figure other than 0 only from June 2022 (27.54) to February 2023 (-0.71, negative).
+`Precio total` is the final price, and `Ajustes` is the sum of its eight indicators. For an average over several months, weight each price by the closing energy of its month. By `year`, `last-update` is when each yearly figure was worked out: it covers the months published by then.
 
 **Points are always whole.** A month or a year is returned complete when its first day is inside the range, and left out when it is not.
 
@@ -107,9 +93,7 @@ Nested. Everything is €/MWh, averaged over the period and weighted by energy, 
 
 **`coste-servicios-ajuste`** has one indicator, whose id is its own title: `Coste de servicios de ajuste` with `es`, `Cost of adjustment services` with `en`. It is in €, despite `magnitude: "price"`. For a yearly cost, add up the twelve months; the `year` value is not their sum.
 
-- **Until May 2025 it is `Ajustes` × closing energy, to the euro**, so `componentes-precio-energia-cierre-desglose` already gives it.
-- **Since June 2025 it is lower than that product**, by what the parts exceed `Precio total`. The product is closer to the totals that REE announces: for January to September 2026, 4 128 M€ against 4 219 announced and 3 786 from this widget.
-- **It is slow the first time**: 5 to 16 s for 24 months, and about 1 s for a year in four quarters sent together.
+A first request for 24 months takes 5 to 16 s.
 
 **`energia-precios-ponderados-gestion-desvios`** (nested, like its `-before` and `-after` variants) returns two prices and the two terms of a third:
 

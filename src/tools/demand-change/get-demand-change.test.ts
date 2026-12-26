@@ -15,39 +15,49 @@ import type { CallToolResult } from '@modelcontextprotocol/client';
 import { createServer } from '../../server.ts';
 
 /**
- * Figures of a month, by the code of their indicator.
+ * Figures of a point, by the code of their indicator.
  */
 type Figures = Readonly<Record<string, number>>;
 
 /**
- * Figures of a widget, by month as YYYY-MM.
+ * Figures of a widget, by the time of their point as REData gives it.
  */
-type Months = Readonly<Record<string, Figures>>;
+type Series = Readonly<Record<string, Figures>>;
 
-const bodyWith = (months: Months) => ({
-  included: [...new Set(Object.values(months).flatMap((figures) => Object.keys(figures)))].map(
+const lastUpdate = '2026-12-23T11:38:05.000+01:00';
+
+const bodyWith = (series: Series) => ({
+  included: [...new Set(Object.values(series).flatMap((figures) => Object.keys(figures)))].map(
     (id) => ({
       id,
       attributes: {
-        values: Object.entries(months).flatMap(([month, { [id]: value }]) =>
-          value === undefined ? [] : [{ value, datetime: `${month}-01T00:00` }],
+        'last-update': lastUpdate,
+        values: Object.entries(series).flatMap(([datetime, { [id]: value }]) =>
+          value === undefined ? [] : [{ value, datetime }],
         ),
       },
     }),
   ),
 });
 
-const respondWith = (widgets: Readonly<Record<string, Months>>) =>
+const demandUntil23December = Object.fromEntries(
+  ['15', '16', '17', '18', '19', '20', '21', '22', '23'].map((day) => [
+    `2026-12-${day}T00:00:00.000+01:00`,
+    { '10297': 755783.695 },
+  ]),
+);
+
+const respondWith = (widgets: Readonly<Record<string, Series>>) =>
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
         const { pathname, searchParams } = new URL(input instanceof Request ? input.url : input);
-        const firstMonth = searchParams.get('start_date')?.slice(0, 7) ?? '';
-        const lastMonth = searchParams.get('end_date')?.slice(0, 7) ?? '';
+        const start = searchParams.get('start_date') ?? '';
+        const end = searchParams.get('end_date') ?? '';
 
         const found = Object.entries(
           widgets[pathname.replace('/es/datos/demanda/', '')] ?? {},
-        ).filter(([month]) => month >= firstMonth && month <= lastMonth);
+        ).filter(([datetime]) => datetime >= start && datetime <= end);
 
         return found.length > 0
           ? Response.json(bodyWith(Object.fromEntries(found)))
@@ -93,7 +103,7 @@ describe('get_demand_change', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'Why electricity demand, or consumption, went up or down in Spain or in one part of it, by month or year: how much of the change is due to the calendar, how much to the temperature, and how much is underlying. Use it for questions such as why more electricity was consumed in a month, whether consumption is growing or it is just the heat, or how much it has grown this year without the effect of the weather, which is "underlying". Every change is on the same dates a year earlier, in %. For whether demand is growing, "last12Months" is the best single figure, and every answer has it. For a month, use granularity "month". For a year, or for this year so far, use "year", with the current year in the period. It does not have the month in progress: for it, for today and for amounts of electricity, use get_demand. For the months and regions covered here, take percentages from here and amounts from get_demand, and never work one out from the other, because they do not match in some years. In February of a leap year and of the year after, the extra day can be in any component, so do not read them one by one. It does not cover forecasts, sectors of the economy, autonomous communities, Ceuta or Melilla.',
+        'Why electricity demand, or consumption, went up or down in Spain or in one part of it, by month or year: how much of the change is due to the calendar, how much to the temperature, and how much is underlying. Use it for questions such as why more electricity was consumed in a month, whether consumption is growing or it is just the heat, or how much it has grown this year without the effect of the weather, which is "underlying". Every change is on the same dates a year earlier, in %. For whether demand is growing, "last12Months" is the best single figure, and every answer has it. For a month, or for this month so far, use granularity "month". For a year, or for this year so far, use "year", with the current year in the period. It has data since January 2011, published about two days late, for all of Spain, the mainland, the Canary Islands and the Balearic Islands. This tool is for changes and their causes: for amounts of electricity, and for today, use get_demand. It does not cover forecasts, sectors of the economy, autonomous communities, Ceuta or Melilla.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -105,13 +115,13 @@ describe('get_demand_change', () => {
           },
           period: {
             description:
-              'Range of days, in Madrid time, since 2012-01-01 with granularity "month" and since 2011-01-01 with "year". It must cover whole months or years, and the current one can end today, but only the months already published have data: each one is published a few days after it ends. Limits: 24 months or 5 years.',
+              'Range of days, in Madrid time, since 2011-01-01. It must cover whole months or years, and the current one can end today. Limits: 24 months or 5 years.',
             required: ['start', 'end'],
           },
           granularity: {
             enum: ['month', 'year'],
             description:
-              'Size of each point: "month", each month on the same month a year earlier, or "year", each year on the one before. The year in progress is compared up to its last month published.',
+              'Size of each point: "month", each month on the same month a year earlier, or "year", each year on the one before. The month and the year in progress are compared up to their last day with data.',
           },
         },
       },
@@ -134,25 +144,21 @@ describe('get_demand_change', () => {
       },
       components: {
         description:
-          'Causes of the change, in percentage points. They add up to "change", except for a difference of up to about 0.02 in a few months.',
+          'Causes of the change, in percentage points. When all three are there, they add up to "change".',
         properties: {
           calendar: {
             description:
-              'Part due to the calendar: more or fewer working days and holidays than a year earlier.',
+              'Part due to the calendar: more or fewer working days and holidays than a year earlier. Absent when it has no figure.',
           },
           temperature: {
             description:
-              'Part due to the temperature: hotter or colder than a year earlier, not than normal.',
+              'Part due to the temperature: hotter or colder than a year earlier, not than normal. Absent when it has no figure.',
           },
           underlying: {
             description:
-              'Underlying change: what is left once the calendar and the temperature are removed. It is a change, not an amount of energy. It has everything else together: economic activity, electrification, efficiency and self-consumption, which takes demand off the grid. The source does not split it.',
+              'Underlying change: what is left once the calendar and the temperature are removed. It is a change, not an amount of energy. It has everything else together: economic activity, electrification, efficiency and self-consumption, which takes demand off the grid. The source does not split it. Absent when it has no figure.',
           },
         },
-      },
-      provisional: {
-        description:
-          'Present while the last month in the figures is still to be revised, which can move them by up to about one point.',
       },
     };
 
@@ -166,9 +172,15 @@ describe('get_demand_change', () => {
         },
         last12Months: {
           description:
-            'Change over the 12 months up to the last one published of the period, on the 12 months before them. It is the best single figure for whether demand is growing.',
+            'Change over the 12 months up to the last one with data of the period, on the 12 months before them. It is the best single figure for whether demand is growing.',
           properties: {
-            period: { description: 'The 12 months that the change covers.' },
+            period: {
+              description:
+                'The 12 months that the change covers. With "partial", they end on the last day with data, if it is known.',
+            },
+            partial: {
+              description: 'Present when the last month does not have all its days yet.',
+            },
             ...changeFields,
           },
         },
@@ -181,9 +193,12 @@ describe('get_demand_change', () => {
               ...changeFields,
               partial: {
                 description:
-                  'Present when the year is not published whole: the figures compare its first months, up to "lastDay", with the same months a year earlier. Only with granularity "year".',
+                  'Present when the month or the year does not have all its days yet: the figures compare those up to "lastDay" with the same ones a year earlier.',
               },
-              lastDay: { description: 'Last day that the figures cover. Only with "partial".' },
+              lastDay: {
+                description:
+                  'Last day that the figures cover, if it is known. Only with "partial".',
+              },
             },
           },
         },
@@ -195,32 +210,41 @@ describe('get_demand_change', () => {
     });
   });
 
-  test('gives why demand changed by year, up to the last month published, also as text', async () => {
+  test('gives why demand changed by year, with the year in progress up to its last day with data, also as text', async () => {
     respondWith({
+      evolucion: demandUntil23December,
       'variacion-componentes-anual': {
-        '2025-12': { '1732': 0.041, '1733': 1.214, '1734': 1.693, '1': 2.948 },
-        '2026-11': { '1732': 0.002, '1733': 0.931, '1734': 1.833, '1': 2.766 },
+        '2025-11-01T00:00': { '1732': 0.05, '1733': 1.2, '1734': 1.6, '1': 2.85 },
+        '2025-12-01T00:00': { '1732': 0.041, '1733': 1.214, '1734': 1.693, '1': 2.948 },
+        '2026-11-01T00:00': { '1732': 0.002, '1733': 0.931, '1734': 1.833, '1': 2.766 },
+        '2026-12-01T00:00': { '1732': -0.026, '1733': 0.853, '1734': 1.811, '1': 2.638 },
       },
       'variacion-componentes-movil': {
-        '2026-11': { '1735': 0.077, '1736': 0.967, '1737': 1.936, '1': 2.9800000000000004 },
+        '2026-11-01T00:00': {
+          '1735': 0.077,
+          '1736': 0.967,
+          '1737': 1.936,
+          '1': 2.9800000000000004,
+        },
+        '2026-12-01T00:00': { '1735': -0.043, '1736': 0.907, '1737': 1.844, '1': 2.708 },
       },
     });
 
     const result = await getDemandChange({
-      period: { start: '2025-01-01', end: '2026-12-25' },
+      period: { start: '2025-01-01', end: '2026-12-31' },
       granularity: 'year',
     });
 
     expect(result.structuredContent).toEqual({
       region: 'spain',
-      period: { start: '2025-01-01', end: '2026-12-25' },
+      period: { start: '2025-01-01', end: '2026-12-31' },
       granularity: 'year',
       unit: '%',
       last12Months: {
-        period: { start: '2025-12-01', end: '2026-11-30' },
-        change: 2.98,
-        components: { calendar: 0.077, temperature: 0.967, underlying: 1.936 },
-        provisional: true,
+        period: { start: '2025-12-24', end: '2026-12-23' },
+        change: 2.708,
+        components: { calendar: -0.043, temperature: 0.907, underlying: 1.844 },
+        partial: true,
       },
       points: [
         {
@@ -230,29 +254,39 @@ describe('get_demand_change', () => {
         },
         {
           time: '2026-01-01T00:00:00+01:00',
-          change: 2.766,
-          components: { calendar: 0.002, temperature: 0.931, underlying: 1.833 },
+          change: 2.638,
+          components: { calendar: -0.026, temperature: 0.853, underlying: 1.811 },
           partial: true,
-          lastDay: '2026-11-30',
-          provisional: true,
+          lastDay: '2026-12-23',
         },
       ],
-      missing: [{ start: '2026-12-01', end: '2026-12-25' }],
+      missing: [],
     });
     expect(JSON.parse(textOf(result))).toEqual(result.structuredContent);
   });
 
-  test('gives why demand changed by month, without the month in progress', async () => {
+  test('gives why demand changed by month, with the month in progress up to its last day with data', async () => {
     respondWith({
+      evolucion: demandUntil23December,
       'variacion-componentes': {
-        '2026-09': { '1729': 0.194, '1730': 3.711, '1731': 2.268, '1': 6.173 },
-        '2026-10': { '1729': -1.371, '1730': -0.307, '1731': 2.772, '1': 1.0939999999999999 },
-        '2026-11': { '1729': 0.265, '1730': -1.274, '1731': 0.174, '1': -0.835 },
-        '2026-12': { '1729': 0.01, '1730': 0.64, '1731': 0.17, '1': 0.82 },
+        '2026-09-01T00:00': { '1729': 0.194, '1730': 3.711, '1731': 2.268, '1': 6.173 },
+        '2026-10-01T00:00': {
+          '1729': -1.371,
+          '1730': -0.307,
+          '1731': 2.772,
+          '1': 1.0939999999999999,
+        },
+        '2026-11-01T00:00': { '1729': 0.265, '1730': -1.274, '1731': 0.174, '1': -0.835 },
+        '2026-12-01T00:00': { '1729': 0.01, '1730': 0.64, '1731': 0.17, '1': 0.82 },
       },
       'variacion-componentes-movil': {
-        '2026-11': { '1735': 0.077, '1736': 0.967, '1737': 1.936, '1': 2.9800000000000004 },
-        '2026-12': { '1735': 0.07, '1736': 0.94, '1737': 1.7, '1': 2.71 },
+        '2026-11-01T00:00': {
+          '1735': 0.077,
+          '1736': 0.967,
+          '1737': 1.936,
+          '1': 2.9800000000000004,
+        },
+        '2026-12-01T00:00': { '1735': 0.07, '1736': 0.94, '1737': 1.7, '1': 2.71 },
       },
     });
 
@@ -268,10 +302,10 @@ describe('get_demand_change', () => {
       granularity: 'month',
       unit: '%',
       last12Months: {
-        period: { start: '2025-12-01', end: '2026-11-30' },
-        change: 2.98,
-        components: { calendar: 0.077, temperature: 0.967, underlying: 1.936 },
-        provisional: true,
+        period: { start: '2025-12-24', end: '2026-12-23' },
+        change: 2.71,
+        components: { calendar: 0.07, temperature: 0.94, underlying: 1.7 },
+        partial: true,
       },
       points: [
         {
@@ -288,69 +322,67 @@ describe('get_demand_change', () => {
           time: '2026-11-01T00:00:00+01:00',
           change: -0.835,
           components: { calendar: 0.265, temperature: -1.274, underlying: 0.174 },
-          provisional: true,
+        },
+        {
+          time: '2026-12-01T00:00:00+01:00',
+          change: 0.82,
+          components: { calendar: 0.01, temperature: 0.64, underlying: 0.17 },
+          partial: true,
+          lastDay: '2026-12-23',
         },
       ],
-      missing: [{ start: '2026-12-01', end: '2026-12-25' }],
+      missing: [],
     });
   });
 
-  describe('when nothing is published yet', () => {
-    test.each([
-      ['2026-12-25', 'month', '2026-12-01', '2026-12-31', '2026-11', '2026-12', '2026-11-30'],
-      ['2026-12-25', 'month', '2027-03-01', '2027-04-30', '2026-11', '2026-12', '2026-11-30'],
-      ['2026-12-25', 'year', '2028-01-01', '2028-12-31', '2026-11', '2026-12', '2026-12-31'],
-      ['2027-01-20', 'year', '2027-01-01', '2027-01-20', '2026-12', '2027-01', '2026-12-31'],
-    ])(
-      'says on %s which month is the last one, without calling REData, by %s from %s to %s',
-      async (today, granularity, start, end, lastMonth, nextMonth, lastDay) => {
-        setSystemTime(new Date(`${today}T12:00:00+01:00`));
-
-        const fetch = respondWith({});
-
-        const result = await getDemandChange({ period: { start, end }, granularity });
-
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          `There is no data on the change in demand of "spain" from ${start} to ${end} yet. The last month available is ${lastMonth}, and the next one, ${nextMonth}, comes a few days after its last day, ${nextMonth}-31. Use an earlier period, which can end on ${lastDay} at the latest.`,
-        );
-        expect(fetch).not.toHaveBeenCalled();
+  test('has data by month since January 2011', async () => {
+    respondWith({
+      'variacion-componentes': {
+        '2011-01-01T00:00': { '1729': 1.87, '1730': -0.941, '1731': -4.58, '1': -3.651 },
       },
-    );
-
-    test.each([
-      ['2026-12-05', 'month', '2026-12-01', '2026-12-05', '2026-10', '2026-11-30', '2026-10-31'],
-      ['2026-12-02', 'month', '2026-11-01', '2026-11-30', '2026-10', '2026-11-30', '2026-10-31'],
-      ['2026-12-14', 'month', '2026-11-01', '2026-12-31', '2026-10', '2026-11-30', '2026-10-31'],
-      ['2027-02-02', 'year', '2027-01-01', '2027-12-31', '2026-12', '2027-01-31', '2026-12-31'],
-    ])(
-      'says on %s which month is the last one, if the month just finished is not out, by %s from %s to %s',
-      async (today, granularity, start, end, lastMonth, endOfNextMonth, lastDay) => {
-        setSystemTime(new Date(`${today}T12:00:00+01:00`));
-        respondWith({});
-
-        const result = await getDemandChange({ period: { start, end }, granularity });
-
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          `There is no data on the change in demand of "spain" from ${start} to ${end} yet. The last month available is ${lastMonth}, and the next one, ${endOfNextMonth.slice(0, 7)}, comes a few days after its last day, ${endOfNextMonth}. Use an earlier period, which can end on ${lastDay} at the latest.`,
-        );
+      'variacion-componentes-movil': {
+        '2011-01-01T00:00': { '1735': 0.1, '1736': 0.2, '1737': 0.3, '1': 0.6 },
       },
-    );
+    });
+
+    const { structuredContent } = await getDemandChange({
+      period: { start: '2011-01-01', end: '2011-01-31' },
+      granularity: 'month',
+    });
+
+    expect(structuredContent).toMatchObject({
+      points: [{ time: '2011-01-01T00:00:00+01:00', change: -3.651 }],
+    });
   });
 
-  test('says that there is no data for months that should be published', async () => {
+  test('says that there is no data for a period still to come, without calling REData', async () => {
+    const fetch = respondWith({});
+
+    const result = await getDemandChange({
+      period: { start: '2027-01-01', end: '2027-12-31' },
+      granularity: 'year',
+    });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(
+      'There is no data on the change in demand of "spain" from 2027-01-01 to 2027-12-31. It is published about two days late. Use earlier dates.',
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  test('says that there is no data when REData gives none', async () => {
+    setSystemTime(new Date('2026-12-01T12:00:00+01:00'));
     respondWith({});
 
     const result = await getDemandChange({
       region: 'canary_islands',
-      period: { start: '2024-01-01', end: '2024-03-31' },
+      period: { start: '2026-12-01', end: '2026-12-31' },
       granularity: 'month',
     });
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toBe(
-      'There is no data on the change in demand of "canary_islands" from 2024-01-01 to 2024-03-31. Use other dates.',
+      'There is no data on the change in demand of "canary_islands" from 2026-12-01 to 2026-12-31. It is published about two days late. Use earlier dates.',
     );
   });
 
@@ -385,14 +417,14 @@ describe('get_demand_change', () => {
 
   test.each([
     [
-      'has months of 2011, whose figures are only right for the whole year',
+      'starts before the first month',
       'month',
-      '2011-06-01',
-      '2012-06-30',
-      'The change in demand with granularity "month" starts on 2012-01-01. Use that date or a later one as "start", or granularity "year", which starts on 2011-01-01.',
+      '2010-12-01',
+      '2011-06-30',
+      'The change in demand with granularity "month" starts on 2011-01-01. Use that date or a later one as "start".',
     ],
     [
-      'starts before 2011',
+      'starts before the first year',
       'year',
       '2010-01-01',
       '2012-12-31',

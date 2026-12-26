@@ -97,7 +97,7 @@ export const peaksSchema = z.object({
     .literal('metered')
     .optional()
     .describe(
-      'What the figures of demand measure. "metered": electricity taken from the grid, without the solar electricity that homes and businesses generate and consume themselves. Only compare figures with the same basis. Only for demand.',
+      'What the figures of demand measure. "metered": electricity taken from the grid, once metered. Only compare figures with the same basis. Only for demand.',
     ),
 
   /**
@@ -130,9 +130,7 @@ export const peaksSchema = z.object({
       summer: highestPowerSchema.optional().describe(summerDescription),
     })
     .optional()
-    .describe(
-      'Instant with the highest demand. Only for demand, in "spain" and "mainland". Do not compare it with "hour" or "day".',
-    ),
+    .describe('Instant with the highest demand. Only for demand, in "spain" and "mainland".'),
 
   /**
    * Hour with the highest demand, absent when the region or the period does not have it.
@@ -142,7 +140,9 @@ export const peaksSchema = z.object({
       /**
        * Part of Spain that consumed it.
        */
-      region: peaksRegionSchema.describe('Part of Spain that consumed it.'),
+      region: peaksRegionSchema.describe(
+        'Part of Spain that consumed it. For "spain", it is that of "mainland".',
+      ),
 
       /**
        * Unit of `energy`.
@@ -161,7 +161,7 @@ export const peaksSchema = z.object({
     })
     .optional()
     .describe(
-      'Hour with the highest demand. Only for demand, in "canary_islands", "balearic_islands", "ceuta" and "melilla". Absent in a period that starts before 2016-01-01. Do not compare it with "power" or "day".',
+      'Hour with the highest demand. Only for demand. In "canary_islands", "balearic_islands", "ceuta" and "melilla", absent in a period that starts before 2016-01-01.',
     ),
 
   /**
@@ -173,7 +173,7 @@ export const peaksSchema = z.object({
        * Part of Spain that consumed or generated it.
        */
       region: peaksRegionSchema.describe(
-        'Part of Spain that consumed or generated it. The all-time record of demand of "spain" is that of "mainland", because the daily data of the whole country starts in 2011.',
+        'Part of Spain that consumed or generated it. The all-time record of demand of "spain" is that of "mainland".',
       ),
 
       /**
@@ -192,18 +192,16 @@ export const peaksSchema = z.object({
       summer: highestDaySchema.optional().describe(summerDescription),
     })
     .optional()
-    .describe(
-      'Day with the highest demand or renewable generation. The first one if several tie. Do not compare it with "power" or "hour".',
-    ),
+    .describe('Day with the highest demand or renewable generation. The first one if several tie.'),
 
   /**
-   * Present when the peaks can still change, because the period has days without data yet.
+   * Present when the peaks can still change, because some days are not there yet or are not whole.
    */
   partial: z
     .literal(true)
     .optional()
     .describe(
-      'Present when the period has days still to come or not published yet: its peaks are the highest so far, and can still change.',
+      'Present when the period has days still to come, not published yet or not over at the last update: its peaks are the highest so far, and can still change.',
     ),
 
   /**
@@ -212,7 +210,7 @@ export const peaksSchema = z.object({
   missing: missingSchema
     .optional()
     .describe(
-      'Days of the period with no daily data, such as future dates, those of the last two days, not published yet, or today, which is not over. Empty when nothing is missing. Absent for the all-time records.',
+      'Days of the period with no daily data, such as those still to come or not published yet. Empty when nothing is missing. Absent for the all-time records.',
     ),
 });
 

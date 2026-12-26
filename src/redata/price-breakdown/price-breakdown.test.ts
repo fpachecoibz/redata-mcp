@@ -10,70 +10,112 @@ import {
 } from 'bun:test';
 
 import { getPriceBreakdown } from '../index.ts';
-import type { PriceBreakdown } from '../index.ts';
 
-type Month = Readonly<Record<string, number>>;
-
-type Months = Readonly<Record<string, Month>>;
+/**
+ * Prices and energy of a month or a year, by the id of the indicator.
+ */
+type Prices = Readonly<Record<string, number>>;
 
 const finalPrice = 'Precio total';
 
 const energy = 'Energía de cierre';
 
-const groups = {
-  Mercados: ['883', '886'],
-  Ajustes: ['884', '885', '889', '1362', '890', '891', '1289', '893', 'Ajustes'],
-  Pagos: ['892', '10406'],
-  [finalPrice]: [finalPrice],
-  [energy]: [energy],
+const adjustments = 'Ajustes';
+
+const cost = 'Coste de servicios de ajuste';
+
+const pricesPath = '/es/datos/mercados/componentes-precio-energia-cierre-desglose';
+
+const costsPath = '/es/datos/mercados/coste-servicios-ajuste';
+
+/**
+ * What REData publishes, by month as YYYY-MM or by year as YYYY.
+ */
+type Published = Readonly<{
+  /**
+   * Prices and energy of each month, by the id of the indicator.
+   */
+  months?: Readonly<Record<string, Prices>>;
+
+  /**
+   * Prices and energy of each year, by the id of the indicator.
+   */
+  years?: Readonly<Record<string, Prices>>;
+
+  /**
+   * Cost of the adjustment services in each month.
+   */
+  costs?: Readonly<Record<string, number>>;
+
+  /**
+   * When the prices were last recalculated, in ISO 8601.
+   */
+  lastUpdate?: string;
+}>;
+
+const startOf = (point: string) => {
+  const [year, month = '01'] = point.split('-');
+  const isSummerTime = month >= '04' && month <= '10';
+
+  return `${year}-${month}-01T00:00:00.000${isSummerTime ? '+02:00' : '+01:00'}`;
 };
 
-const startOf = (month: string) => {
-  const isSummerTime = month.slice(5) >= '04' && month.slice(5) <= '10';
-
-  return `${month}-01T00:00:00.000${isSummerTime ? '+02:00' : '+01:00'}`;
-};
-
-const indicatorOf = (id: string, months: Months) => ({
+const indicatorOf = (
+  id: string,
+  points: Readonly<Record<string, Prices>>,
+  lastUpdate: string | undefined,
+) => ({
   id,
   attributes: {
-    values: Object.entries(months).flatMap(([month, { [id]: value }]) =>
-      value === undefined ? [] : [{ value, datetime: startOf(month) }],
+    'last-update': lastUpdate,
+    values: Object.entries(points).flatMap(([point, { [id]: value }]) =>
+      value === undefined ? [] : [{ value, datetime: startOf(point) }],
     ),
   },
 });
 
-const bodyWith = (months: Months) => ({
-  included: Object.entries(groups).map(([id, codes]) => ({
-    id,
-    attributes: {
-      content: codes
-        .map((code) => indicatorOf(code, months))
-        .filter(({ attributes }) => attributes.values.length > 0),
-    },
-  })),
-});
+const respondWith = (
+  { months = {}, years = {}, costs = {}, lastUpdate }: Published,
+  beforeAnswer = async () => {},
+) => {
+  const requestedUrls: URL[] = [];
 
-const respondWithMonths = (months: Months, beforeAnswer = async () => {}) => {
-  const requestedUrls: string[] = [];
+  const costsById = Object.fromEntries(
+    Object.entries(costs).map(([month, value]) => [month, { [cost]: value }]),
+  );
+
+  const findPublished = ({ pathname, searchParams }: URL) => {
+    if (pathname === costsPath) {
+      return costsById;
+    }
+
+    return searchParams.get('time_trunc') === 'year' ? years : months;
+  };
 
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
-        const firstMonth = url.searchParams.get('start_date')?.slice(0, 7) ?? '';
-        const lastMonth = url.searchParams.get('end_date')?.slice(0, 7) ?? '';
+        const start = url.searchParams.get('start_date') ?? '';
+        const end = url.searchParams.get('end_date') ?? '';
 
-        requestedUrls.push(decodeURIComponent(url.href));
+        requestedUrls.push(url);
 
         await beforeAnswer();
 
-        const found = Object.entries(months).filter(
-          ([month]) => month >= firstMonth && month <= lastMonth,
+        const found = Object.fromEntries(
+          Object.entries(findPublished(url)).filter(
+            ([point]) => startOf(point) >= start && startOf(point) <= end,
+          ),
         );
 
-        return found.length > 0
-          ? Response.json(bodyWith(Object.fromEntries(found)))
+        const ids = [...new Set(Object.values(found).flatMap((prices) => Object.keys(prices)))];
+        const content = ids.map((id) => indicatorOf(id, found, lastUpdate));
+
+        return content.length > 0
+          ? Response.json({
+              included: url.pathname === costsPath ? content : [{ attributes: { content } }],
+            })
           : Response.json(
               { errors: [{ description: 'No hay datos para los filtros seleccionados.' }] },
               { status: 502 },
@@ -86,31 +128,60 @@ const respondWithMonths = (months: Months, beforeAnswer = async () => {}) => {
   return requestedUrls;
 };
 
-const urlOf = (firstDay: string, lastDay: string) =>
-  `https://apidatos.ree.es/es/datos/mercados/componentes-precio-energia-cierre-desglose?start_date=${firstDay}T00:00&end_date=${lastDay}T23:59&time_trunc=month`;
+const isDayAfter = (start: string, end: string) =>
+  Date.parse(start.slice(0, 10)) - Date.parse(end.slice(0, 10)) === 86_400_000;
 
-const october2026: Month = {
-  '883': 168.45,
-  '886': -0.35,
-  '884': 18.23,
-  '885': 3.03,
-  '889': 4.84,
-  '1362': -0.89,
-  '890': 0.66,
-  '891': -0.69,
-  '1289': -0.01,
-  '893': 0.12,
-  Ajustes: 25.29,
-  '892': 0.13,
-  [finalPrice]: 192,
-  [energy]: 19_171_580.814,
+const countDays = ({ searchParams }: URL) => {
+  const [start, end] = ['start_date', 'end_date'].map((name) =>
+    Date.parse((searchParams.get(name) ?? '').slice(0, 10)),
+  );
+
+  return ((end ?? 0) - (start ?? 0)) / 86_400_000 + 1;
 };
 
-const addUpComponents = (breakdown: PriceBreakdown['summary'] | undefined) => {
-  const parts = Object.values(breakdown?.components ?? {}).filter((part) => part !== undefined);
+const joinRanges = (urls: readonly URL[]) => {
+  const ranges = urls
+    .map(({ searchParams }) => ({
+      start: searchParams.get('start_date') ?? '',
+      end: searchParams.get('end_date') ?? '',
+    }))
+    .toSorted((one, other) => one.start.localeCompare(other.start));
 
-  return Number(parts.reduce((total, part) => total + part, 0).toFixed(2));
+  const joined: { start: string; end: string }[] = [];
+
+  for (const { start, end } of ranges) {
+    const last = joined.at(-1);
+
+    if (last && isDayAfter(start, last.end)) {
+      last.end = end;
+    } else {
+      joined.push({ start, end });
+    }
+  }
+
+  return joined;
 };
+
+const withoutDates = ({ pathname, searchParams }: URL) =>
+  `${pathname}?${[...searchParams]
+    .filter(([name]) => !name.endsWith('_date'))
+    .map(([name, value]) => `${name}=${value}`)
+    .join('&')}`;
+
+const joinRangesByWidget = (urls: readonly URL[]) =>
+  Object.fromEntries(
+    [...Map.groupBy(urls, withoutDates)].map(([widget, itsUrls]) => [widget, joinRanges(itsUrls)]),
+  );
+
+const monthsOf = (year: string) =>
+  Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, '0')}`);
+
+const sameCostUntil = (lastMonth: string, value: number) =>
+  Object.fromEntries(
+    monthsOf(lastMonth.slice(0, 4))
+      .filter((month) => month <= lastMonth)
+      .map((month) => [month, value]),
+  );
 
 describe('getPriceBreakdown', () => {
   beforeEach(() => {
@@ -123,77 +194,213 @@ describe('getPriceBreakdown', () => {
   });
 
   describe('when it asks REData', () => {
-    const month: Month = { '883': 100, [finalPrice]: 100, [energy]: 1000 };
+    const prices: Prices = { [finalPrice]: 100, [energy]: 1000 };
 
-    test('asks for 24 months at once, in the only scope', async () => {
-      const requestedUrls = respondWithMonths({ '2024-01': month, '2025-12': month });
+    const published: Published = {
+      months: { '2024-01': prices, '2026-11': prices },
+      years: { '2022': prices, '2026': prices },
+    };
 
-      await getPriceBreakdown({
-        period: { start: '2024-01-01', end: '2025-12-31' },
+    test.each([
+      [
+        'month',
+        { start: '2024-01-01', end: '2025-12-31' },
+        { start: '2024-01-01T00:00', end: '2025-12-31T23:59' },
+      ],
+      [
+        'year',
+        { start: '2021-01-01', end: '2025-12-31' },
+        { start: '2021-01-01T00:00', end: '2025-12-31T23:59' },
+      ],
+      [
+        'month',
+        { start: '2026-01-01', end: '2027-02-28' },
+        { start: '2026-01-01T00:00', end: '2026-11-30T23:59' },
+      ],
+      [
+        'year',
+        { start: '2026-01-01', end: '2026-12-31' },
+        { start: '2026-01-01T00:00', end: '2026-11-30T23:59' },
+      ],
+    ] as const)(
+      'asks for the prices by %s and the costs by month, only of finished months, for %p',
+      async (granularity, period, range) => {
+        const requestedUrls = respondWith(published);
+
+        await getPriceBreakdown({ period, granularity });
+
+        expect(joinRangesByWidget(requestedUrls)).toEqual({
+          [`${pricesPath}?time_trunc=${granularity}`]: [range],
+          [`${costsPath}?time_trunc=month`]: [range],
+        });
+      },
+    );
+
+    test.each([
+      ['a quarter', 'month', { start: '2024-01-01', end: '2025-12-31' }, 92],
+      ['a year', 'year', { start: '2022-01-01', end: '2026-12-31' }, 366],
+    ] as const)(
+      'asks for the costs of up to %s in each request, by %s for %p',
+      async (_length, granularity, period, maxDays) => {
+        const requestedUrls = respondWith(published);
+
+        await getPriceBreakdown({ period, granularity });
+
+        const daysOfEachRequest = requestedUrls
+          .filter(({ pathname }) => pathname === costsPath)
+          .map((url) => countDays(url));
+
+        expect(Math.max(...daysOfEachRequest)).toBeLessThanOrEqual(maxDays);
+      },
+    );
+
+    test('gives the costs of the months that have one when REData has none for the rest', async () => {
+      respondWith({
+        months: { '2026-01': prices, '2026-11': prices },
+        costs: { '2026-01': 100 },
+      });
+
+      const { points } = await getPriceBreakdown({
+        period: { start: '2026-01-01', end: '2026-11-30' },
         granularity: 'month',
       });
 
-      expect(requestedUrls).toEqual([urlOf('2024-01-01', '2025-12-31')]);
+      expect(points.map(({ adjustmentServices }) => adjustmentServices.cost)).toEqual([
+        100,
+        undefined,
+      ]);
     });
 
-    test('asks for the months of each year of five, before the first answer', async () => {
-      const allSent = Promise.withResolvers<undefined>();
-      let sent = 0;
+    test('sends all the requests at once, without waiting for any answer', async () => {
+      const { promise: held, resolve: release } = Promise.withResolvers<void>();
+      const requestedUrls = respondWith(published, async () => held);
 
-      const requestedUrls = respondWithMonths(
-        {
-          '2022-01': month,
-          '2023-01': month,
-          '2024-01': month,
-          '2025-01': month,
-          '2026-01': month,
-        },
-        async () => {
-          sent += 1;
-
-          if (sent === 5) {
-            allSent.resolve(undefined);
-          }
-
-          await allSent.promise;
-        },
-      );
-
-      const { points } = await getPriceBreakdown({
+      const answer = getPriceBreakdown({
         period: { start: '2022-01-01', end: '2026-12-31' },
         granularity: 'year',
       });
+      const urlsBeforeAnyAnswer = [...requestedUrls];
 
-      expect(requestedUrls.toSorted()).toEqual([
-        urlOf('2022-01-01', '2022-12-31'),
-        urlOf('2023-01-01', '2023-12-31'),
-        urlOf('2024-01-01', '2024-12-31'),
-        urlOf('2025-01-01', '2025-12-31'),
-        urlOf('2026-01-01', '2026-11-30'),
-      ]);
-      expect(points.map(({ time }) => time)).toEqual([
-        '2022-01-01T00:00:00+01:00',
-        '2023-01-01T00:00:00+01:00',
-        '2024-01-01T00:00:00+01:00',
-        '2025-01-01T00:00:00+01:00',
-        '2026-01-01T00:00:00+01:00',
-      ]);
-    });
+      release();
+      await answer;
 
-    test('does not ask for the month in progress, nor for those to come', async () => {
-      const requestedUrls = respondWithMonths({ '2026-10': october2026 });
-
-      await getPriceBreakdown({
-        period: { start: '2026-10-01', end: '2027-02-28' },
-        granularity: 'month',
-      });
-
-      expect(requestedUrls).toEqual([urlOf('2026-10-01', '2026-11-30')]);
+      expect(urlsBeforeAnyAnswer).toEqual(requestedUrls);
     });
   });
 
-  test('takes each code to its component, and keeps the negative ones', async () => {
-    respondWithMonths({ '2026-10': october2026 });
+  test('gives by year the yearly prices and energy that REData publishes', async () => {
+    respondWith({
+      years: {
+        '2025': {
+          '961': 67.53,
+          '964': -0.13,
+          '962': 9.85,
+          '967': 2.11,
+          '963': 3.97,
+          '1365': -0.18,
+          '968': 0.44,
+          '969': -0.07,
+          '1292': -0.09,
+          '971': 0.05,
+          [adjustments]: 16.080_000_000_000_002,
+          '970': 0.19,
+          [finalPrice]: 83.67,
+          [energy]: 242_156_824.117,
+        },
+      },
+      costs: sameCostUntil('2025-12', 100_000.25),
+    });
+
+    const { points } = await getPriceBreakdown({
+      period: { start: '2025-01-01', end: '2025-12-31' },
+      granularity: 'year',
+    });
+
+    expect(points).toMatchObject([
+      {
+        time: '2025-01-01T00:00:00+01:00',
+        finalPrice: 83.67,
+        components: {
+          dayAhead: 67.53,
+          intraday: -0.13,
+          technicalConstraints: 13.82,
+          secondaryReserve: 2.11,
+          otherAdjustments: 0.15,
+          capacityPayments: 0.19,
+        },
+        energy: 242_156_824.117,
+      },
+    ]);
+  });
+
+  describe('with the adjustment services', () => {
+    test('gives the price that REData publishes for all of them, and its share of the final price', async () => {
+      respondWith({
+        months: { '2026-10': { '884': 10, '889': 5, [adjustments]: 25.29, [finalPrice]: 192 } },
+      });
+
+      const { points } = await getPriceBreakdown({
+        period: { start: '2026-10-01', end: '2026-10-31' },
+        granularity: 'month',
+      });
+
+      expect(points[0]).toMatchObject({
+        components: { technicalConstraints: 10, secondaryReserve: 5 },
+        adjustmentServices: { price: 25.29, percentage: 13.2 },
+      });
+    });
+
+    test('gives the cost that REData publishes for a month', async () => {
+      respondWith({
+        months: { '2026-10': { [adjustments]: 25.29, [finalPrice]: 192, [energy]: 1000 } },
+        costs: { '2026-10': 455_708_475.948_78 },
+      });
+
+      const { points } = await getPriceBreakdown({
+        period: { start: '2026-10-01', end: '2026-10-31' },
+        granularity: 'month',
+      });
+
+      expect(points[0]?.adjustmentServices.cost).toBe(455_708_476);
+    });
+
+    test('adds up the cost of the months of a year', async () => {
+      respondWith({
+        years: { '2025': { [adjustments]: 16.08, [finalPrice]: 83.67, [energy]: 1000 } },
+        costs: sameCostUntil('2025-12', 100.25),
+      });
+
+      const { points } = await getPriceBreakdown({
+        period: { start: '2025-01-01', end: '2025-12-31' },
+        granularity: 'year',
+      });
+
+      expect(points[0]?.adjustmentServices.cost).toBe(1203);
+    });
+  });
+
+  test('takes each code of a month to its component, and keeps the negative ones', async () => {
+    respondWith({
+      months: {
+        '2026-10': {
+          '883': 168.45,
+          '886': -0.35,
+          '884': 18.23,
+          '885': 3.03,
+          '889': 4.84,
+          '1362': -0.89,
+          '890': 0.66,
+          '891': -0.69,
+          '1289': -0.01,
+          '893': 0.12,
+          [adjustments]: 25.29,
+          '892': 0.13,
+          [finalPrice]: 192,
+          [energy]: 19_171_580.814,
+        },
+      },
+      costs: { '2026-10': 455_708_475.948_78 },
+    });
 
     const { points } = await getPriceBreakdown({
       period: { start: '2026-10-01', end: '2026-10-31' },
@@ -211,254 +418,279 @@ describe('getPriceBreakdown', () => {
           secondaryReserve: 4.84,
           otherAdjustments: -0.81,
           capacityPayments: 0.13,
-          difference: -1.52,
         },
-        adjustmentServices: { price: 25.29, percentage: 13.2, cost: 484_849_279 },
+        adjustmentServices: { price: 25.29, percentage: 13.2, cost: 455_708_476 },
         energy: 19_171_580.814,
       },
     ]);
   });
 
-  test('averages the months of a year by their energy', async () => {
-    respondWithMonths({
-      '2022-01': { '883': 100, '884': 2, [finalPrice]: 102, [energy]: 1000 },
-      '2022-02': { '883': 200, '884': 6, [finalPrice]: 206, [energy]: 3000 },
-    });
+  test.each([
+    ['below zero', { '10406': -0.71 }, -0.71],
+    ['of zero', { '10406': 0 }, 0],
+    ['as absent when REData does not publish it', {}, undefined],
+  ])('gives a gas price cap %s', async (_case, published, gasCap) => {
+    respondWith({ months: { '2023-02': { ...published, [finalPrice]: 142.91 } } });
 
     const { points } = await getPriceBreakdown({
-      period: { start: '2022-01-01', end: '2022-12-31' },
-      granularity: 'year',
+      period: { start: '2023-02-01', end: '2023-02-28' },
+      granularity: 'month',
     });
 
-    expect(points).toMatchObject([
+    expect(points[0]?.components.gasCap).toBe(gasCap);
+  });
+
+  test('gives only the final price of a month for which REData publishes nothing else', async () => {
+    respondWith({ months: { '2026-11': { [finalPrice]: 191.69 } } });
+
+    const { points, missing } = await getPriceBreakdown({
+      period: { start: '2026-11-01', end: '2026-11-30' },
+      granularity: 'month',
+    });
+
+    expect(points).toEqual([
       {
-        time: '2022-01-01T00:00:00+01:00',
-        finalPrice: 180,
-        components: { dayAhead: 175, technicalConstraints: 5 },
-        adjustmentServices: { price: 5, percentage: 2.8 },
-        energy: 4000,
+        time: '2026-11-01T00:00:00+01:00',
+        finalPrice: 191.69,
+        components: {},
+        adjustmentServices: {},
       },
     ]);
+    expect(missing).toEqual([]);
   });
 
-  test('adds up the cost of each month instead of multiplying the average of the year', async () => {
-    respondWithMonths({
-      '2022-01': { '883': 100, '884': 10.01, [finalPrice]: 110.01, [energy]: 1000 },
-      '2022-02': { '883': 100, '884': 20.02, [finalPrice]: 120.02, [energy]: 3000 },
-    });
-
-    const { points } = await getPriceBreakdown({
-      period: { start: '2022-01-01', end: '2022-12-31' },
-      granularity: 'year',
-    });
-
-    expect(points[0]?.adjustmentServices).toMatchObject({ price: 17.52, cost: 70_070 });
-  });
-
-  describe('with the gas price cap', () => {
-    test('gives it in the months when it changed the price, also if it lowered it', async () => {
-      respondWithMonths({
-        '2023-01': { '883': 73.17, '10406': 2.9, [finalPrice]: 76.07, [energy]: 20_838_465.603 },
-        '2023-02': { '883': 135.5, '10406': -0.71, [finalPrice]: 134.79, [energy]: 19_363_777.458 },
+  describe('when it summarizes the period', () => {
+    test('gives the figures of the point when there is only one, also without its energy', async () => {
+      respondWith({
+        years: { '2025': { '961': 67.53, [finalPrice]: 83.67 } },
+        costs: sameCostUntil('2025-12', 100),
       });
 
-      const { points } = await getPriceBreakdown({
-        period: { start: '2023-01-01', end: '2023-02-28' },
-        granularity: 'month',
-      });
-
-      expect(points.map(({ components }) => components)).toMatchObject([
-        { dayAhead: 73.17, gasCap: 2.9, difference: 0 },
-        { dayAhead: 135.5, gasCap: -0.71, difference: 0 },
-      ]);
-    });
-
-    test.each([
-      ['REData gives a zero', { '10406': 0 }],
-      ['REData leaves it out', {}],
-    ])('leaves it out of a month when %s', async (_case, gasCap) => {
-      respondWithMonths({
-        '2024-01': { '883': 76.87, ...gasCap, [finalPrice]: 76.87, [energy]: 21_055_819.801 },
-      });
-
-      const { points } = await getPriceBreakdown({
-        period: { start: '2024-01-01', end: '2024-01-31' },
-        granularity: 'month',
-      });
-
-      expect(points[0]?.components).not.toHaveProperty('gasCap');
-    });
-
-    test('counts the months without it in the average of a year', async () => {
-      respondWithMonths({
-        '2023-01': { '883': 100, '10406': 40, [finalPrice]: 140, [energy]: 1000 },
-        '2023-02': { '883': 100, [finalPrice]: 100, [energy]: 3000 },
-      });
-
-      const { points } = await getPriceBreakdown({
-        period: { start: '2023-01-01', end: '2023-12-31' },
+      const { summary, points } = await getPriceBreakdown({
+        period: { start: '2025-01-01', end: '2025-12-31' },
         granularity: 'year',
       });
 
-      expect(points[0]).toMatchObject({ finalPrice: 110, components: { gasCap: 10 } });
-    });
-  });
+      const figures = {
+        finalPrice: 83.67,
+        components: { dayAhead: 67.53 },
+        adjustmentServices: { cost: 1200 },
+      };
 
-  test.each([
-    [
-      'positive until June 2020, and without a code that does not exist yet',
-      '2014-01',
-      {
-        '883': 36.39,
-        '886': -0.08,
-        '884': 4.11,
-        '885': 0.29,
-        '889': 1.44,
-        '890': 0.48,
-        '891': -0.1,
-        '1289': 0,
-        '893': 0.02,
-        '892': 7,
-        [finalPrice]: 50.51,
-        [energy]: 21_154_193.43,
-      },
-      { otherAdjustments: 0.4, difference: 0.96 },
-      50.51,
-    ],
-    [
-      'zero until May 2025',
-      '2024-10',
-      {
-        '883': 70.12,
-        '886': -0.07,
-        '884': 4.84,
-        '885': 5.5,
-        '889': 3.07,
-        '1362': -0.12,
-        '890': 0.47,
-        '891': 0.67,
-        '1289': -0.11,
-        '893': 0.06,
-        '892': 0.16,
-        [finalPrice]: 84.59,
-        [energy]: 19_037_627.334,
-      },
-      { otherAdjustments: 0.97, difference: 0 },
-      84.59,
-    ],
-    [
-      'negative since June 2025',
-      '2026-10',
-      october2026,
-      { otherAdjustments: -0.81, difference: -1.52 },
-      192,
-    ],
-  ])('closes the sum with a difference that is %s', async (_case, month, prices, parts, total) => {
-    respondWithMonths({ [month]: prices });
-
-    const { points } = await getPriceBreakdown({
-      period: { start: `${month}-01`, end: `${month}-31` },
-      granularity: 'month',
+      expect(summary).toEqual(figures);
+      expect(points).toEqual([{ time: '2025-01-01T00:00:00+01:00', ...figures }]);
     });
 
-    expect(points[0]?.components).toMatchObject(parts);
-    expect(addUpComponents(points[0])).toBe(total);
-  });
-
-  test('takes a month without its energy as not published, because it cannot be weighted', async () => {
-    respondWithMonths({
-      '2026-10': october2026,
-      '2026-11': { '883': 170.6, [finalPrice]: 191.69 },
-    });
-
-    const { summary, points, missing } = await getPriceBreakdown({
-      period: { start: '2026-10-01', end: '2026-11-30' },
-      granularity: 'month',
-    });
-
-    expect(summary).toMatchObject({ finalPrice: 192, partial: true });
-    expect(points).toHaveLength(1);
-    expect(missing).toEqual([{ start: '2026-11-01', end: '2026-11-30' }]);
-  });
-
-  test('starts a year on 1 January, also when January is not published', async () => {
-    respondWithMonths({
-      '2025-01': { '883': 100.3, [finalPrice]: 111.93 },
-      '2025-02': { '883': 110.71, [finalPrice]: 127.2, [energy]: 19_242_913.862 },
-      '2025-07': { '883': 70.43, [finalPrice]: 85, [energy]: 22_224_829.932 },
-    });
-
-    const { points } = await getPriceBreakdown({
-      period: { start: '2025-01-01', end: '2025-12-31' },
-      granularity: 'year',
-    });
-
-    expect(points.map(({ time }) => time)).toEqual(['2025-01-01T00:00:00+01:00']);
-  });
-
-  test.each(['month', 'year'] as const)(
-    'summarizes the whole period weighted by energy, by %s',
-    async (granularity) => {
-      respondWithMonths({
-        '2022-12': { '883': 100, '884': 10.01, [finalPrice]: 110.01, [energy]: 1000 },
-        '2023-01': { '883': 200, '884': 20.02, [finalPrice]: 220.02, [energy]: 3000 },
+    test('averages the points by their energy, and adds up their energy and their cost', async () => {
+      respondWith({
+        years: {
+          '2023': { '961': 100, [adjustments]: 10, [finalPrice]: 110, [energy]: 1000.5 },
+          '2024': { '961': 200, [adjustments]: 20, [finalPrice]: 220, [energy]: 3001.5 },
+        },
+        costs: { ...sameCostUntil('2023-12', 100), ...sameCostUntil('2024-12', 200) },
       });
 
       const { summary } = await getPriceBreakdown({
-        period: { start: '2022-01-01', end: '2023-12-31' },
-        granularity,
+        period: { start: '2023-01-01', end: '2024-12-31' },
+        granularity: 'year',
       });
 
-      expect(summary).toMatchObject({
-        finalPrice: 192.52,
-        components: { dayAhead: 175, technicalConstraints: 17.52, difference: 0 },
-        adjustmentServices: { price: 17.52, percentage: 9.1, cost: 70_070 },
-        energy: 4000,
+      expect(summary).toEqual({
+        finalPrice: 192.5,
+        components: { dayAhead: 175 },
+        adjustmentServices: { price: 17.5, percentage: 9.1, cost: 3600 },
+        energy: 4002,
       });
-    },
-  );
-
-  test('keeps the components adding up to the final price when they are rounded', async () => {
-    respondWithMonths({
-      '2022-01': {
-        '883': 10.01,
-        '886': 0.01,
-        '884': 1.01,
-        '889': 1.01,
-        '890': 0.01,
-        '892': 1.01,
-        [finalPrice]: 13.06,
-        [energy]: 4000,
-      },
-      '2022-02': {
-        '883': 10,
-        '884': 1,
-        '889': 1,
-        '892': 1,
-        [finalPrice]: 13,
-        [energy]: 1000,
-      },
     });
 
-    const { points, summary } = await getPriceBreakdown({
-      period: { start: '2022-01-01', end: '2022-12-31' },
-      granularity: 'year',
+    test('counts a component as zero in the points without it', async () => {
+      respondWith({
+        months: {
+          '2023-02': { '10406': 40, [finalPrice]: 140, [energy]: 1000 },
+          '2023-03': { [finalPrice]: 100, [energy]: 3000 },
+        },
+      });
+
+      const { summary } = await getPriceBreakdown({
+        period: { start: '2023-02-01', end: '2023-03-31' },
+        granularity: 'month',
+      });
+
+      expect(summary).toMatchObject({ finalPrice: 110, components: { gasCap: 10 } });
     });
 
-    expect(points[0]).toMatchObject({
-      finalPrice: 13.05,
-      components: {
-        dayAhead: 10.01,
-        intraday: 0.01,
-        technicalConstraints: 1.01,
-        secondaryReserve: 1.01,
-        otherAdjustments: 0.01,
-        capacityPayments: 1.01,
-        difference: -0.01,
-      },
-      adjustmentServices: { price: 2.03 },
+    test('leaves out the cost when a point has none', async () => {
+      const month: Prices = { [finalPrice]: 100, [energy]: 1000 };
+
+      respondWith({
+        months: { '2026-10': month, '2026-11': month },
+        costs: { '2026-10': 100 },
+      });
+
+      const { summary, points } = await getPriceBreakdown({
+        period: { start: '2026-10-01', end: '2026-11-30' },
+        granularity: 'month',
+      });
+
+      expect(points[0]?.adjustmentServices.cost).toBe(100);
+      expect(summary?.finalPrice).toBe(100);
+      expect(summary?.adjustmentServices.cost).toBeUndefined();
     });
-    expect(addUpComponents(points[0])).toBe(13.05);
-    expect(addUpComponents(summary)).toBe(13.05);
+
+    test('gives no summary when a point has no energy to weight it by', async () => {
+      respondWith({
+        months: {
+          '2026-10': { [finalPrice]: 192, [energy]: 1000 },
+          '2026-11': { [finalPrice]: 191.69 },
+        },
+      });
+
+      const { summary, points } = await getPriceBreakdown({
+        period: { start: '2026-10-01', end: '2026-11-30' },
+        granularity: 'month',
+      });
+
+      expect(points.map((point) => point.finalPrice)).toEqual([192, 191.69]);
+      expect(summary).toBeUndefined();
+    });
+  });
+
+  describe('with a year that can lack months', () => {
+    const year: Prices = { '961': 67, [finalPrice]: 86.75, [energy]: 1000 };
+
+    test('marks the year in progress as partial, with only its last months missing', async () => {
+      respondWith({
+        years: { '2025': year, '2026': year },
+        costs: { ...sameCostUntil('2025-12', 100), ...sameCostUntil('2026-11', 100) },
+      });
+
+      const { summary, points, missing } = await getPriceBreakdown({
+        period: { start: '2025-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(points[0]).not.toHaveProperty('partial');
+      expect(points[1]).toMatchObject({ partial: true, adjustmentServices: { cost: 1100 } });
+      expect(summary?.partial).toBe(true);
+      expect(missing).toEqual([{ start: '2026-12-01', end: '2026-12-31' }]);
+    });
+
+    test.each([
+      ['2027-01-05', '2026-09-21T13:36:30.000+02:00'],
+      ['2027-01-13', '2027-01-12T18:00:00.000+01:00'],
+      ['2027-01-31', '2027-01-30T18:00:00.000+01:00'],
+    ])(
+      'gives a finished year as partial, without December, while it is not published on %s',
+      async (today, lastUpdate) => {
+        setSystemTime(new Date(`${today}T12:00:00+01:00`));
+        respondWith({
+          years: { '2026': year },
+          costs: sameCostUntil('2026-11', 100),
+          lastUpdate,
+        });
+
+        const { points, missing } = await getPriceBreakdown({
+          period: { start: '2026-01-01', end: '2026-12-31' },
+          granularity: 'year',
+        });
+
+        expect(points[0]).toMatchObject({ partial: true, adjustmentServices: { cost: 1100 } });
+        expect(missing).toEqual([{ start: '2026-12-01', end: '2026-12-31' }]);
+      },
+    );
+
+    test.each([
+      ['2026-12-25', '2026', [{ start: '2026-12-01', end: '2026-12-31' }]],
+      ['2027-02-05', '2027', [{ start: '2027-02-01', end: '2027-12-31' }]],
+    ])(
+      'lists as missing on %s only the last months of %s when no cost is published',
+      async (today, lastYear, lastMonths) => {
+        setSystemTime(new Date(`${today}T12:00:00+01:00`));
+        respondWith({ years: { [lastYear]: year } });
+
+        const { points, missing } = await getPriceBreakdown({
+          period: { start: `${lastYear}-01-01`, end: `${lastYear}-12-31` },
+          granularity: 'year',
+        });
+
+        expect(points[0]).toMatchObject({ finalPrice: 86.75, partial: true });
+        expect(points[0]?.adjustmentServices.cost).toBeUndefined();
+        expect(missing).toEqual(lastMonths);
+      },
+    );
+
+    test.each([
+      [
+        'marks as partial a finished year calculated before its last month was published',
+        '2026-09-21T13:36:30.000+02:00',
+        true,
+      ],
+      [
+        'gives as whole a finished year calculated once its last month was published',
+        '2027-02-20T18:00:00.000+01:00',
+        undefined,
+      ],
+    ] as const)('%s', async (_case, lastUpdate, partial) => {
+      setSystemTime(new Date('2027-03-01T12:00:00+01:00'));
+      respondWith({
+        years: { '2026': year },
+        costs: sameCostUntil('2026-12', 100),
+        lastUpdate,
+      });
+
+      const { summary, points, missing } = await getPriceBreakdown({
+        period: { start: '2026-01-01', end: '2026-12-31' },
+        granularity: 'year',
+      });
+
+      expect(points[0]?.partial).toBe(partial);
+      expect(summary?.partial).toBe(partial);
+      expect(missing).toEqual([]);
+    });
+
+    test('lists a year that REData does not publish as missing', async () => {
+      respondWith({ years: { '2024': year }, costs: sameCostUntil('2024-12', 100) });
+
+      const { summary, points, missing } = await getPriceBreakdown({
+        period: { start: '2024-01-01', end: '2025-12-31' },
+        granularity: 'year',
+      });
+
+      expect(points).toHaveLength(1);
+      expect(summary?.partial).toBe(true);
+      expect(missing).toEqual([{ start: '2025-01-01', end: '2025-12-31' }]);
+    });
+
+    test.each([
+      ['a finished year', '2025', '2025-12', '2025-05', []],
+      ['a finished year', '2025', '2025-12', '2025-12', []],
+      [
+        'the year in progress',
+        '2026',
+        '2026-11',
+        '2026-05',
+        [{ start: '2026-12-01', end: '2026-12-31' }],
+      ],
+    ])(
+      'leaves out the cost of %s, %s with costs until %s, when %s has none, which is not missing',
+      async (_case, itsYear, lastMonth, monthWithoutCost, missingMonths) => {
+        const costs = Object.fromEntries(
+          Object.entries(sameCostUntil(lastMonth, 100)).filter(
+            ([month]) => month !== monthWithoutCost,
+          ),
+        );
+
+        respondWith({ years: { [itsYear]: year }, costs });
+
+        const { points, missing } = await getPriceBreakdown({
+          period: { start: `${itsYear}-01-01`, end: `${itsYear}-12-31` },
+          granularity: 'year',
+        });
+
+        expect(points[0]?.finalPrice).toBe(86.75);
+        expect(points[0]?.adjustmentServices.cost).toBeUndefined();
+        expect(missing).toEqual(missingMonths);
+      },
+    );
   });
 });

@@ -11,7 +11,7 @@ import {
 
 import { getExchanges } from '../index.ts';
 
-const respondWith = (exports: number, imports: number, datetime: string) =>
+const respondWith = (exports: number, imports: number, datetime: string, balanceId = 'Francia') =>
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async () =>
@@ -20,7 +20,7 @@ const respondWith = (exports: number, imports: number, datetime: string) =>
             { id: '10310', attributes: { values: [{ value: exports, datetime }] } },
             { id: '10309', attributes: { values: [{ value: imports, datetime }] } },
             {
-              id: 'Francia',
+              id: balanceId,
               attributes: { values: [{ value: exports + imports, datetime }] },
             },
           ],
@@ -51,30 +51,34 @@ describe('getExchanges', () => {
   });
 
   test.each([
-    ['france', 'francia-frontera'],
-    ['portugal', 'portugal-frontera'],
-    ['morocco', 'marruecos-frontera'],
-    ['andorra', 'andorra-frontera'],
-  ] as const)('asks for the border of %s, without a region', async (country, widget) => {
-    const fetch = respondWith(-5, 8, '2024-01-01T00:00:00.000+01:00');
+    ['france', 'francia-frontera', 'Francia'],
+    ['portugal', 'portugal-frontera', 'Portugal'],
+    ['morocco', 'marruecos-frontera', 'Marruecos'],
+    ['andorra', 'andorra-frontera', 'Andorra'],
+  ] as const)(
+    'asks for the border of %s, without a region, and reads its balance',
+    async (country, widget, balanceId) => {
+      const fetch = respondWith(-5, 8, '2024-01-01T00:00:00.000+01:00', balanceId);
 
-    await getExchanges({
-      country,
-      period: { start: '2024-01-01', end: '2024-02-29' },
-      granularity: 'month',
-    });
+      const { points } = await getExchanges({
+        country,
+        period: { start: '2024-01-01', end: '2024-02-29' },
+        granularity: 'month',
+      });
 
-    expect(requestsOf(fetch)).toEqual([
-      {
-        url: `${base}/${widget}`,
-        parameters: {
-          start_date: '2024-01-01T00:00',
-          end_date: '2024-02-29T23:59',
-          time_trunc: 'month',
+      expect(requestsOf(fetch)).toEqual([
+        {
+          url: `${base}/${widget}`,
+          parameters: {
+            start_date: '2024-01-01T00:00',
+            end_date: '2024-02-29T23:59',
+            time_trunc: 'month',
+          },
         },
-      },
-    ]);
-  });
+      ]);
+      expect(points).toMatchObject([{ netImports: 3 }]);
+    },
+  );
 
   test('asks for the four borders when the country is "all"', async () => {
     const fetch = respondWith(-5, 8, '2024-01-01T00:00:00.000+01:00');
@@ -85,11 +89,15 @@ describe('getExchanges', () => {
       granularity: 'year',
     });
 
-    expect(requestsOf(fetch).map(({ url }) => url)).toEqual([
-      `${base}/francia-frontera`,
-      `${base}/portugal-frontera`,
-      `${base}/marruecos-frontera`,
+    expect(
+      requestsOf(fetch)
+        .map(({ url }) => url)
+        .toSorted(),
+    ).toEqual([
       `${base}/andorra-frontera`,
+      `${base}/francia-frontera`,
+      `${base}/marruecos-frontera`,
+      `${base}/portugal-frontera`,
     ]);
   });
 
@@ -125,7 +133,7 @@ describe('getExchanges', () => {
 
       await getExchanges({ country: 'france', period: { start, end }, granularity });
 
-      expect(requestsOf(fetch).map(({ url }) => url)).toEqual([`${base}/francia-frontera`]);
+      expect(requestsOf(fetch).map(({ url }) => url)).not.toContain(`${base}/frontera-fisicos`);
     },
   );
 
@@ -172,7 +180,7 @@ describe('getExchanges', () => {
   });
 
   test('returns a day without exchanges as zeros, none of them negative', async () => {
-    respondWith(0, 0, '2024-05-01T00:00:00.000+02:00');
+    respondWith(0, 0, '2024-05-01T00:00:00.000+02:00', 'Marruecos');
 
     const { total, points } = await getExchanges({
       country: 'morocco',

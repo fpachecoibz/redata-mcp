@@ -19,10 +19,24 @@ import { createServer } from '../../server.ts';
  */
 type Values = Readonly<Record<string, number>>;
 
-const exportsAndImports = (exports: Values, imports: Values) => ({
+const addUpEachPoint = (exports: Values, imports: Values): Values =>
+  Object.fromEntries(
+    Object.keys({ ...exports, ...imports }).map((datetime) => [
+      datetime,
+      (exports[datetime] ?? 0) + (imports[datetime] ?? 0),
+    ]),
+  );
+
+const borderWith = (
+  balanceId: string,
+  exports: Values,
+  imports: Values,
+  balance = addUpEachPoint(exports, imports),
+) => ({
   included: [
     { id: '10310', values: exports },
     { id: '10309', values: imports },
+    { id: balanceId, values: balance },
   ].map(({ id, values }) => ({
     id,
     attributes: {
@@ -32,7 +46,8 @@ const exportsAndImports = (exports: Values, imports: Values) => ({
 });
 
 const publishedUntil = (day: string) =>
-  exportsAndImports(
+  borderWith(
+    'Intercambios',
     { [`${day}T00:00:00.000+01:00`]: -87307.326 },
     { [`${day}T00:00:00.000+01:00`]: 26489.888 },
   );
@@ -101,7 +116,8 @@ describe('get_exchanges', () => {
 
   test('returns the exchanges with one country by month, with their total', async () => {
     respondWith({
-      'francia-frontera': exportsAndImports(
+      'francia-frontera': borderWith(
+        'Francia',
         {
           '2023-10-01T00:00:00.000+02:00': -434909.499,
           '2023-11-01T00:00:00.000+01:00': -800000.5,
@@ -147,10 +163,10 @@ describe('get_exchanges', () => {
     const start = '2024-01-01T00:00:00.000+01:00';
 
     respondWith({
-      'francia-frontera': exportsAndImports({ [start]: -4000.5 }, { [start]: 9000.25 }),
-      'portugal-frontera': exportsAndImports({ [start]: -12000 }, { [start]: 2000 }),
-      'marruecos-frontera': exportsAndImports({ [start]: -3000 }, { [start]: 10.5 }),
-      'andorra-frontera': exportsAndImports({ [start]: -200 }, { [start]: 0 }),
+      'francia-frontera': borderWith('Francia', { [start]: -4000.5 }, { [start]: 9000.25 }),
+      'portugal-frontera': borderWith('Portugal', { [start]: -12000 }, { [start]: 2000 }),
+      'marruecos-frontera': borderWith('Marruecos', { [start]: -3000 }, { [start]: 10.5 }),
+      'andorra-frontera': borderWith('Andorra', { [start]: -200 }, { [start]: 0 }),
     });
 
     const result = await getExchanges({
@@ -178,9 +194,52 @@ describe('get_exchanges', () => {
     });
   });
 
-  test('leaves out a flow with no data, and the balance of its point, but not a zero', async () => {
+  test('gives the published balance, and adds it up by country, by point and in the period', async () => {
+    const january = '2024-01-01T00:00:00.000+01:00';
+    const february = '2024-02-01T00:00:00.000+01:00';
+
     respondWith({
-      'marruecos-frontera': exportsAndImports(
+      'francia-frontera': borderWith(
+        'Francia',
+        { [january]: -100, [february]: -100 },
+        { [january]: 300, [february]: 300 },
+        { [january]: 205.5, [february]: 199 },
+      ),
+      'portugal-frontera': borderWith(
+        'Portugal',
+        { [january]: -50 },
+        { [january]: 10 },
+        { [january]: -41 },
+      ),
+      'marruecos-frontera': { included: [] },
+      'andorra-frontera': { included: [] },
+    });
+
+    const result = await getExchanges({
+      period: { start: '2024-01-01', end: '2024-02-29' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      total: { imports: 610, exports: 250, netImports: 363.5 },
+      countries: {
+        france: { imports: 600, exports: 200, netImports: 404.5 },
+        portugal: { imports: 10, exports: 50, netImports: -41 },
+      },
+      points: [
+        {
+          netImports: 164.5,
+          countries: { france: { netImports: 205.5 }, portugal: { netImports: -41 } },
+        },
+        { netImports: 199, countries: { france: { netImports: 199 } } },
+      ],
+    });
+  });
+
+  test('leaves out a flow with no data, but not a zero, and keeps the published balance of its point', async () => {
+    respondWith({
+      'marruecos-frontera': borderWith(
+        'Marruecos',
         {
           '2010-05-01T00:00:00.000+02:00': -300000,
           '2010-06-01T00:00:00.000+02:00': -402306,
@@ -211,13 +270,18 @@ describe('get_exchanges', () => {
     expect(result.structuredContent).toHaveProperty('points', [
       { time: '2010-05-01T00:00:00+02:00', imports: 0, exports: 300000, netImports: -300000 },
       { time: '2010-06-01T00:00:00+02:00', imports: 21, exports: 402306, netImports: -402285 },
-      { time: '2010-07-01T00:00:00+02:00', exports: 437763 },
+      { time: '2010-07-01T00:00:00+02:00', exports: 437763, netImports: -437763 },
     ]);
   });
 
-  test('leaves the balance out of the total when a whole flow has no data', async () => {
+  test('leaves out the balance when it is not published, although both flows are', async () => {
     respondWith({
-      'marruecos-frontera': exportsAndImports({ '2010-07-01T00:00:00.000+02:00': -437763 }, {}),
+      'marruecos-frontera': borderWith(
+        'Marruecos',
+        { '2010-07-01T00:00:00.000+02:00': -437763 },
+        { '2010-07-01T00:00:00.000+02:00': 21 },
+        {},
+      ),
     });
 
     const result = await getExchanges({
@@ -226,12 +290,46 @@ describe('get_exchanges', () => {
       granularity: 'month',
     });
 
-    expect(result.structuredContent).toHaveProperty('total', { exports: 437763 });
+    expect(result.structuredContent).toHaveProperty('total', { imports: 21, exports: 437763 });
+    expect(result.structuredContent).toHaveProperty('points', [
+      { time: '2010-07-01T00:00:00+02:00', imports: 21, exports: 437763 },
+    ]);
+  });
+
+  test('gives a balance published without its flows, and lists both flows as missing', async () => {
+    respondWith({
+      'marruecos-frontera': borderWith(
+        'Marruecos',
+        {},
+        {},
+        { '2010-07-01T00:00:00.000+02:00': -437763 },
+      ),
+    });
+
+    const result = await getExchanges({
+      country: 'morocco',
+      period: { start: '2010-07-01', end: '2010-07-31' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toHaveProperty('points', [
+      { time: '2010-07-01T00:00:00+02:00', netImports: -437763 },
+    ]);
+    expect(result.structuredContent).toHaveProperty('missing', [
+      {
+        country: 'morocco',
+        flow: 'both',
+        start: '2010-07-01',
+        end: '2010-07-31',
+        reason: 'no_data',
+      },
+    ]);
   });
 
   test('leaves out the exports of a point with only imports, and lists them as missing', async () => {
     respondWith({
-      'marruecos-frontera': exportsAndImports(
+      'marruecos-frontera': borderWith(
+        'Marruecos',
         { '2010-05-01T00:00:00.000+02:00': -300000 },
         { '2010-05-01T00:00:00.000+02:00': 40, '2010-06-01T00:00:00.000+02:00': 21 },
       ),
@@ -245,7 +343,7 @@ describe('get_exchanges', () => {
 
     expect(result.structuredContent).toHaveProperty('points', [
       { time: '2010-05-01T00:00:00+02:00', imports: 40, exports: 300000, netImports: -299960 },
-      { time: '2010-06-01T00:00:00+02:00', imports: 21 },
+      { time: '2010-06-01T00:00:00+02:00', imports: 21, netImports: 21 },
     ]);
     expect(result.structuredContent).toHaveProperty('missing', [
       {
@@ -260,7 +358,8 @@ describe('get_exchanges', () => {
 
   test('keeps the points in order when the first one has only one flow', async () => {
     respondWith({
-      'marruecos-frontera': exportsAndImports(
+      'marruecos-frontera': borderWith(
+        'Marruecos',
         { '2010-07-01T00:00:00.000+02:00': -437763, '2010-08-01T00:00:00.000+02:00': -486102 },
         { '2010-08-01T00:00:00.000+02:00': 5 },
       ),
@@ -273,14 +372,15 @@ describe('get_exchanges', () => {
     });
 
     expect(result.structuredContent).toHaveProperty('points', [
-      { time: '2010-07-01T00:00:00+02:00', exports: 437763 },
+      { time: '2010-07-01T00:00:00+02:00', exports: 437763, netImports: -437763 },
       { time: '2010-08-01T00:00:00+02:00', imports: 5, exports: 486102, netImports: -486097 },
     ]);
   });
 
   test('leaves out a point with no data and lists it as missing', async () => {
     respondWith({
-      'andorra-frontera': exportsAndImports(
+      'andorra-frontera': borderWith(
+        'Andorra',
         { '2003-05-01T00:00:00.000+02:00': -1929, '2003-07-01T00:00:00.000+02:00': -434 },
         { '2003-05-01T00:00:00.000+02:00': 0, '2003-07-01T00:00:00.000+02:00': 0 },
       ),
@@ -314,10 +414,10 @@ describe('get_exchanges', () => {
     const start = '2001-01-01T00:00:00.000+01:00';
 
     respondWith({
-      'francia-frontera': exportsAndImports({ [start]: -400 }, { [start]: 900 }),
-      'portugal-frontera': exportsAndImports({ [start]: -100 }, { [start]: 50 }),
+      'francia-frontera': borderWith('Francia', { [start]: -400 }, { [start]: 900 }),
+      'portugal-frontera': borderWith('Portugal', { [start]: -100 }, { [start]: 50 }),
       'marruecos-frontera': { included: [] },
-      'andorra-frontera': exportsAndImports({ [start]: -2 }, { [start]: 0 }),
+      'andorra-frontera': borderWith('Andorra', { [start]: -2 }, { [start]: 0 }),
     });
 
     const result = await getExchanges({
@@ -348,9 +448,10 @@ describe('get_exchanges', () => {
     ]);
   });
 
-  test('declares the months that the year 2003 of Morocco leaves out', async () => {
+  test('lists as missing by year only the years with no figure', async () => {
     respondWith({
-      'marruecos-frontera': exportsAndImports(
+      'marruecos-frontera': borderWith(
+        'Marruecos',
         { '2003-01-01T00:00:00.000+01:00': -219364, '2004-01-01T00:00:00.000+01:00': -1567643 },
         { '2003-01-01T00:00:00.000+01:00': 5280, '2004-01-01T00:00:00.000+01:00': 21191 },
       ),
@@ -371,33 +472,7 @@ describe('get_exchanges', () => {
         country: 'morocco',
         flow: 'both',
         start: '2002-01-01',
-        end: '2003-10-31',
-        reason: 'no_data',
-      },
-    ]);
-  });
-
-  test('does not list as missing the years of Morocco before its data stops in 1998', async () => {
-    const zeros = { '1996-01-01T00:00:00.000+01:00': 0, '1997-01-01T00:00:00.000+01:00': 0 };
-
-    respondWith({ 'marruecos-frontera': exportsAndImports(zeros, zeros) });
-
-    const result = await getExchanges({
-      country: 'morocco',
-      period: { start: '1996-01-01', end: '1999-12-31' },
-      granularity: 'year',
-    });
-
-    expect(result.structuredContent).toHaveProperty('points', [
-      { time: '1996-01-01T00:00:00+01:00', imports: 0, exports: 0, netImports: 0 },
-      { time: '1997-01-01T00:00:00+01:00', imports: 0, exports: 0, netImports: 0 },
-    ]);
-    expect(result.structuredContent).toHaveProperty('missing', [
-      {
-        country: 'morocco',
-        flow: 'both',
-        start: '1998-01-01',
-        end: '1999-12-31',
+        end: '2002-12-31',
         reason: 'no_data',
       },
     ]);
@@ -405,7 +480,8 @@ describe('get_exchanges', () => {
 
   test('tells the days not published yet from those with no data, 60 days ago', async () => {
     respondWith({
-      'francia-frontera': exportsAndImports(
+      'francia-frontera': borderWith(
+        'Francia',
         { '2026-10-21T00:00:00.000+02:00': -10, '2026-10-28T00:00:00.000+01:00': -30 },
         { '2026-10-21T00:00:00.000+02:00': 20, '2026-10-28T00:00:00.000+01:00': 40 },
       ),
@@ -442,13 +518,14 @@ describe('get_exchanges', () => {
   test('marks a day as partial when a country has not arrived yet', async () => {
     const ninth = '2026-12-09T00:00:00.000+01:00';
     const tenth = '2026-12-10T00:00:00.000+01:00';
-    const bothDays = exportsAndImports({ [ninth]: -10, [tenth]: -10 }, { [ninth]: 1, [tenth]: 1 });
+    const bothDaysOf = (balanceId: string) =>
+      borderWith(balanceId, { [ninth]: -10, [tenth]: -10 }, { [ninth]: 1, [tenth]: 1 });
 
     respondWith({
-      'francia-frontera': bothDays,
-      'portugal-frontera': bothDays,
-      'marruecos-frontera': bothDays,
-      'andorra-frontera': exportsAndImports({ [ninth]: -10 }, { [ninth]: 1 }),
+      'francia-frontera': bothDaysOf('Francia'),
+      'portugal-frontera': bothDaysOf('Portugal'),
+      'marruecos-frontera': bothDaysOf('Marruecos'),
+      'andorra-frontera': borderWith('Andorra', { [ninth]: -10 }, { [ninth]: 1 }),
     });
 
     const result = await getExchanges({
@@ -478,7 +555,8 @@ describe('get_exchanges', () => {
   });
 
   describe('by month or year, when the last days are not published yet', () => {
-    const novemberAndDecember = exportsAndImports(
+    const novemberAndDecember = borderWith(
+      'Francia',
       {
         '2026-11-01T00:00:00.000+01:00': -730940.605,
         '2026-12-01T00:00:00.000+01:00': -270482.349,
@@ -529,7 +607,8 @@ describe('get_exchanges', () => {
     test('goes up to the latest day of either flow when they end on different days', async () => {
       respondWith({
         'francia-frontera': novemberAndDecember,
-        'frontera-fisicos': exportsAndImports(
+        'frontera-fisicos': borderWith(
+          'Intercambios',
           {
             '2026-12-08T00:00:00.000+01:00': -91237.261,
             '2026-12-09T00:00:00.000+01:00': -94390.115,
@@ -557,13 +636,22 @@ describe('get_exchanges', () => {
       const start = '2026-01-01T00:00:00.000+01:00';
 
       respondWith({
-        'francia-frontera': exportsAndImports({ [start]: -6642122.824 }, { [start]: 7199840.869 }),
-        'portugal-frontera': exportsAndImports(
+        'francia-frontera': borderWith(
+          'Francia',
+          { [start]: -6642122.824 },
+          { [start]: 7199840.869 },
+        ),
+        'portugal-frontera': borderWith(
+          'Portugal',
           { [start]: -14865102.464 },
           { [start]: 2966513.881 },
         ),
-        'marruecos-frontera': exportsAndImports({ [start]: -4755518.943 }, { [start]: 95703.39 }),
-        'andorra-frontera': exportsAndImports({ [start]: -234543.034 }, { [start]: 7.88 }),
+        'marruecos-frontera': borderWith(
+          'Marruecos',
+          { [start]: -4755518.943 },
+          { [start]: 95703.39 },
+        ),
+        'andorra-frontera': borderWith('Andorra', { [start]: -234543.034 }, { [start]: 7.88 }),
         'frontera-fisicos': publishedUntil('2026-12-10'),
       });
 
@@ -625,7 +713,8 @@ describe('get_exchanges', () => {
 
     test('does not mark the last month once all its days are published', async () => {
       respondWith({
-        'francia-frontera': exportsAndImports(
+        'francia-frontera': borderWith(
+          'Francia',
           { '2026-11-01T00:00:00.000+01:00': -730940.605 },
           { '2026-11-01T00:00:00.000+01:00': 320923.338 },
         ),
@@ -665,7 +754,8 @@ describe('get_exchanges', () => {
 
     test('takes the last 60 days as not published when none of them has data', async () => {
       respondWith({
-        'francia-frontera': exportsAndImports(
+        'francia-frontera': borderWith(
+          'Francia',
           { '2026-10-01T00:00:00.000+02:00': -500 },
           { '2026-10-01T00:00:00.000+02:00': 900 },
         ),
@@ -693,33 +783,13 @@ describe('get_exchanges', () => {
     });
   });
 
-  test.each([
-    ['warns that the figures are approximate from December 2010', '2010-12-01', true],
-    ['does not say that they are approximate from January 2011', '2011-01-01', false],
-  ])('%s', async (_behavior, start, isApproximate) => {
-    respondWith({
-      'francia-frontera': exportsAndImports(
-        { [`${start}T00:00:00.000+01:00`]: -5 },
-        { [`${start}T00:00:00.000+01:00`]: 8 },
-      ),
-    });
-
-    const result = await getExchanges({
-      country: 'france',
-      period: { start, end: '2011-01-31' },
-      granularity: 'month',
-    });
-
-    expect(result.structuredContent).toMatchObject({
-      total: { netImports: 3 },
-      ...(isApproximate && { approximate: true }),
-    });
-    expect(textOf(result).includes('"approximate"')).toBe(isApproximate);
-  });
-
   test('gives the same answer as text, without the fields that are absent', async () => {
     respondWith({
-      'marruecos-frontera': exportsAndImports({ '2010-07-01T00:00:00.000+02:00': -437763 }, {}),
+      'marruecos-frontera': borderWith(
+        'Marruecos',
+        { '2010-07-01T00:00:00.000+02:00': -437763 },
+        {},
+      ),
     });
 
     const result = await getExchanges({
@@ -733,9 +803,8 @@ describe('get_exchanges', () => {
       period: { start: '2010-07-01', end: '2010-07-31' },
       granularity: 'month',
       unit: 'MWh',
-      approximate: true,
-      total: { exports: 437763 },
-      points: [{ time: '2010-07-01T00:00:00+02:00', exports: 437763 }],
+      total: { exports: 437763, netImports: -437763 },
+      points: [{ time: '2010-07-01T00:00:00+02:00', exports: 437763, netImports: -437763 }],
       missing: [
         {
           country: 'morocco',
@@ -799,7 +868,7 @@ describe('get_exchanges', () => {
       },
       netImports: {
         description:
-          'Net balance: "imports" minus "exports". Positive: Spain imported more than it exported. Negative: it exported more. Absent when either of them is.',
+          'Published net balance, or the sum of several. Positive: Spain imported more than it exported. Negative: it exported more. It can be there when "imports" or "exports" is not. Absent when none is published.',
       },
     };
 
@@ -811,13 +880,9 @@ describe('get_exchanges', () => {
         period: { description: 'Range of days, in Madrid time.' },
         granularity: { description: 'Size of each point.' },
         unit: { description: 'Unit of all the figures.' },
-        approximate: {
-          description:
-            'Present when the period starts before 2011. The figures of those years are approximate: they can differ from the official electricity balance by more than 1 TWh (1000000 MWh) a year.',
-        },
         total: {
           description:
-            'Exchanges of all the points together. They do not include what is in "missing".',
+            'Exchanges of all the points together. "imports" and "exports" do not include what is in "missing".',
           properties: figures,
         },
         countries: {
@@ -845,7 +910,7 @@ describe('get_exchanges', () => {
         },
         missing: {
           description:
-            'Parts of the period with no data, for each country asked for. Empty when nothing is missing.',
+            'Parts of the period with no figure for imports, exports or both, for each country asked for. The balance can be there all the same. Empty when nothing is missing.',
           items: {
             properties: {
               country: { description: 'Country whose data is missing.' },
@@ -1006,12 +1071,13 @@ describe('get_exchanges', () => {
 
   describe('when REData fails', () => {
     const start = '2026-12-01T00:00:00.000+01:00';
-    const oneMonth = exportsAndImports({ [start]: -5 }, { [start]: 8 });
+    const oneMonthOf = (balanceId: string) =>
+      borderWith(balanceId, { [start]: -5 }, { [start]: 8 });
     const widgets = {
-      'francia-frontera': oneMonth,
-      'portugal-frontera': oneMonth,
-      'marruecos-frontera': oneMonth,
-      'andorra-frontera': oneMonth,
+      'francia-frontera': oneMonthOf('Francia'),
+      'portugal-frontera': oneMonthOf('Portugal'),
+      'marruecos-frontera': oneMonthOf('Marruecos'),
+      'andorra-frontera': oneMonthOf('Andorra'),
       'frontera-fisicos': publishedUntil('2026-12-10'),
     };
 
@@ -1039,10 +1105,10 @@ describe('get_exchanges', () => {
 
     beforeEach(() => {
       respondWith({
-        'francia-frontera': exportsAndImports({ [day]: -400 }, { [day]: 900 }),
-        'portugal-frontera': exportsAndImports({ [day]: -100 }, { [day]: 50 }),
-        'marruecos-frontera': exportsAndImports({ [day]: -30 }, { [day]: 0 }),
-        'andorra-frontera': exportsAndImports({ [day]: -2 }, { [day]: 0 }),
+        'francia-frontera': borderWith('Francia', { [day]: -400 }, { [day]: 900 }),
+        'portugal-frontera': borderWith('Portugal', { [day]: -100 }, { [day]: 50 }),
+        'marruecos-frontera': borderWith('Marruecos', { [day]: -30 }, { [day]: 0 }),
+        'andorra-frontera': borderWith('Andorra', { [day]: -2 }, { [day]: 0 }),
       });
     });
 

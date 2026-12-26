@@ -1,31 +1,33 @@
 import type { Period } from '../shared/period.schema.ts';
 import { findMissing } from '../shared/periods.ts';
 import { findFirstRecentDay } from '../shared/publication.ts';
-import { requestFinishedDays } from './finished-days.ts';
+import { requestDays } from './days.ts';
 import { findHighest, toEnergy } from './highest.ts';
 import { checkPeriod } from './limits.ts';
 import { noPeaksError } from './no-data.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 import type { Peaks } from './peaks.schema.ts';
-import { hasPowerInsteadOfHour, requestPublishedPeaks } from './published-peaks.ts';
+import { findRegionWithDemandPeaks, requestHighestPeak } from './published-peaks.ts';
 
 const getHighestPower = async (region: PeaksRegion, period: Period): Promise<Peaks['power']> => {
-  const { peaks } = await requestPublishedPeaks('power', region, period, 'month');
-  const highest = findHighest(peaks);
-
-  return highest && { region: 'mainland', time: highest.time, power: highest.value, unit: 'MW' };
-};
-
-const firstDayWithHours = '2016-01-01';
-
-const getHighestHour = async (region: PeaksRegion, period: Period): Promise<Peaks['hour']> => {
-  if (period.start < firstDayWithHours) {
+  if (region !== 'mainland') {
     return undefined;
   }
 
-  const { peaks } = await requestPublishedPeaks('hour', region, period, 'month');
-  const highest = findHighest(peaks);
+  const highest = await requestHighestPeak('power', region, period);
+
+  return highest && { region, time: highest.time, power: highest.value, unit: 'MW' };
+};
+
+const firstDayWithHoursOutsideMainland = '2016-01-01';
+
+const getHighestHour = async (region: PeaksRegion, period: Period): Promise<Peaks['hour']> => {
+  if (region !== 'mainland' && period.start < firstDayWithHoursOutsideMainland) {
+    return undefined;
+  }
+
+  const highest = await requestHighestPeak('hour', region, period);
 
   return highest && { region, ...toEnergy(highest), unit: 'MWh' };
 };
@@ -39,9 +41,14 @@ const getPeaksWithinADay = async (
     return {};
   }
 
-  return hasPowerInsteadOfHour(region)
-    ? { basis: 'metered', power: await getHighestPower(region, period) }
-    : { basis: 'metered', hour: await getHighestHour(region, period) };
+  const regionWithPeaks = findRegionWithDemandPeaks(region);
+
+  const [power, hour] = await Promise.all([
+    getHighestPower(regionWithPeaks, period),
+    getHighestHour(regionWithPeaks, period),
+  ]);
+
+  return { basis: 'metered', power, hour };
 };
 
 /**
@@ -62,22 +69,19 @@ export const getPeaksOfPeriod = async (
 ): Promise<Peaks> => {
   checkPeriod(period, today);
 
-  const [peaksWithinADay, days] = await Promise.all([
+  const [peaksWithinADay, { days, isLastDayWhole }] = await Promise.all([
     getPeaksWithinADay(metric, region, period),
-    requestFinishedDays(metric, region, period, today),
+    requestDays(metric, region, period, today),
   ]);
 
   const { power, hour } = peaksWithinADay;
-  const day = findHighest(days.filter(({ value }) => value > 0));
+  const day = findHighest(days);
   const missing = findMissing(period, 'day', days);
   const firstRecentDay = findFirstRecentDay(today);
-  const canStillChange = missing.some(({ end }) => end >= firstRecentDay);
+  const canStillChange = !isLastDayWhole || missing.some(({ end }) => end >= firstRecentDay);
 
   if (!power && !hour && !day) {
-    throw noPeaksError(metric, region, period, {
-      arePublished: days.length > 0,
-      arePending: canStillChange,
-    });
+    throw noPeaksError(metric, region, period, canStillChange);
   }
 
   return {

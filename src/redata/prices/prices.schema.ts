@@ -238,7 +238,7 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does, as in 2021.',
+            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does.',
           ),
 
         /**

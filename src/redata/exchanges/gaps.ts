@@ -35,13 +35,6 @@ type ExpectedDays = Readonly<{
   firstPendingDay: string | undefined;
 }>;
 
-const gapThatTheYear2003Hides: Period = { start: '1998-01-01', end: '2003-10-31' };
-
-const isInHiddenGap = (country: Country, day: string) =>
-  country === 'morocco' &&
-  day >= gapThatTheYear2003Hides.start &&
-  day <= gapThatTheYear2003Hides.end;
-
 /**
  * Finds the parts of a period with no data of a country.
  *
@@ -68,9 +61,8 @@ export const findGaps = (
 
   const findMissingFlow = (day: string) => {
     const point = firstDayOf(day, granularity);
-    const pointCoversDay = !isPending(day) && !isInHiddenGap(country, day);
-    const hasImports = pointCoversDay && imports.has(point);
-    const hasExports = pointCoversDay && exports.has(point);
+    const hasImports = !isPending(day) && imports.has(point);
+    const hasExports = !isPending(day) && exports.has(point);
 
     if (hasImports) {
       return hasExports ? undefined : 'exports';

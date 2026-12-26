@@ -49,10 +49,10 @@ export type Period = Readonly<z.infer<typeof periodSchema>>;
 
 ## Requests to REData
 
-A call takes as long as its slowest request, plus every wait between requests. The `redata-api` skill has the figures: which widgets are slow, what parts to split them into and how many requests can go out at once.
+A call takes as long as its slowest request, plus every wait between requests. The `redata-api` skill says how long each widget takes and how many requests can go out at once.
 
 - **Send together what does not depend on an answer.** A request waits for another only when it cannot be written without it. Saving a request, or trimming a range that can be trimmed afterwards, is no reason to wait. One that only explains why there is no data goes out once it is known that there is none.
-- **Split what is slow**, and only that. The answer is the same however the period is split.
+- **Split what is slow**, and only that. `requestIndicatorsInParts` decides the parts, and the answer is the same whatever they are.
 - **One limit for the whole process.** The requests of every call count together, because the LLM can call several tools at the same time. The next request goes out as soon as one ends, not when a whole group does.
 - **One deadline per call**, for all its requests and the time they wait for their turn.
 - **The first failure ends the call**, and cancels the requests it has left.
@@ -71,7 +71,7 @@ In a Zod schema, JSDoc and `.describe()` have different readers:
 The project uses v2 of the MCP TypeScript SDK (`@modelcontextprotocol/server`), whose API differs from v1 (`@modelcontextprotocol/sdk`). Its [documentation index](https://ts.sdk.modelcontextprotocol.io/v2/llms.txt) links every page as Markdown.
 
 - **Name:** `get_` and the intent, in snake_case: `get_demand`.
-- **Description:** what the tool answers and when to choose it over the others, in the words of someone who has never heard of REData.
+- **Description:** what the tool answers and when to choose it over the others, in the words of someone who has never heard of REData. About the data, it says what it covers: regions, detail, first date, delay and unit.
 - **Output:** an `outputSchema`, with the result in `structuredContent` and the same JSON as text in `content`. Every result states what its data covers, such as the region or the country, the period and the unit.
 - **Annotations:** `readOnlyHint: true` and `openWorldHint: true`.
 - **Errors:** throw an `Error`, in the tool or in the gateway, whose message tells the LLM what went wrong and what to change, in terms of the domain model. The SDK turns it into a result with `isError: true`.

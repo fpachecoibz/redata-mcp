@@ -10,9 +10,14 @@ import type { DemandChange } from './demand-change.schema.ts';
 type Span = 'month' | 'year_to_date' | 'last_12_months';
 
 /**
+ * Causes of a change that have a figure, in percentage points.
+ */
+type Components = Readonly<DemandChange['last12Months']['components']>;
+
+/**
  * Cause of a change.
  */
-type Component = keyof DemandChange['last12Months']['components'];
+type Component = keyof Components;
 
 /**
  * Widget with the changes over some months.
@@ -74,9 +79,9 @@ export type Change = Readonly<{
   change: number;
 
   /**
-   * Causes of the change, in percentage points.
+   * Causes of the change that have a figure, in percentage points.
    */
-  components: Readonly<Record<Component, number>>;
+  components: Components;
 }>;
 
 /**
@@ -84,8 +89,9 @@ export type Change = Readonly<{
  *
  * @param span - Months that each change covers.
  * @param region - Part of Spain.
- * @param period - Range of days, of whole months, because the figures of a cut month are wrong.
- * @returns The changes of the months that have the total and all its causes, in order.
+ * @param period - Range of days, of whole months, because the figures cover only the days asked for.
+ * The month in progress can end today.
+ * @returns The changes of the months that have data, in order.
  * @throws {Error} If REData fails.
  */
 export const requestChanges = async (
@@ -106,13 +112,14 @@ export const requestChanges = async (
   const temperatureByDay = valuesOf(codes.temperature);
   const underlyingByDay = valuesOf(codes.underlying);
 
-  return pointsOf(totalCode).flatMap(({ day, time, value }) => {
-    const calendar = calendarByDay.get(day);
-    const temperature = temperatureByDay.get(day);
-    const underlying = underlyingByDay.get(day);
-
-    return calendar === undefined || temperature === undefined || underlying === undefined
-      ? []
-      : [{ day, time, change: sum([value]), components: { calendar, temperature, underlying } }];
-  });
+  return pointsOf(totalCode).map(({ day, time, value }) => ({
+    day,
+    time,
+    change: sum([value]),
+    components: {
+      calendar: calendarByDay.get(day),
+      temperature: temperatureByDay.get(day),
+      underlying: underlyingByDay.get(day),
+    },
+  }));
 };

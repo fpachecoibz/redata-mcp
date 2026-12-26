@@ -18,59 +18,27 @@ const names: Readonly<Record<PeakMetric, string>> = {
   renewable_generation: 'renewable generation',
 };
 
-const firstDayOfRenewablesInCeuta = '2023-01-01';
-
-const isBeforeRenewablesInCeuta = (metric: PeakMetric, region: PeaksRegion, { end }: Period) =>
-  metric === 'renewable_generation' && region === 'ceuta' && end < firstDayOfRenewablesInCeuta;
-
-/**
- * What is known about the days of a period without any peak.
- */
-type DaysWithoutPeak = Readonly<{
-  /**
-   * Whether some day is published, with a figure of 0.
-   */
-  arePublished: boolean;
-
-  /**
-   * Whether some day may still be published.
-   */
-  arePending: boolean;
-}>;
-
 /**
  * Creates the error for a period without any peak.
  *
  * @param metric - What the peaks are the highest values of.
  * @param region - Part of Spain.
  * @param period - Range of days with no peak.
- * @param days - What is known about its days.
+ * @param isPending - Whether some of its days may still be published.
  * @returns The error, to be thrown.
  */
 export const noPeaksError = (
   metric: PeakMetric,
   region: PeaksRegion,
   period: Period,
-  days: DaysWithoutPeak,
+  isPending: boolean,
 ) => {
   const { start, end } = period;
   const noData = `There is no ${names[metric]} data for "${region}" from ${start} to ${end}`;
 
-  if (isBeforeRenewablesInCeuta(metric, region, period)) {
-    return new Error(`${noData}. Use other dates: that of "ceuta" starts in 2023.`);
-  }
-
-  if (days.arePublished) {
-    return new Error(
-      `There was no ${names[metric]} in "${region}" on the days published from ${start} to ${end}, so there is no peak. Use another period, or leave "period" out for the all-time record.`,
-    );
-  }
-
-  if (days.arePending) {
-    return new Error(
-      `${noData} yet. Each day is published about two days late, and today does not count because it is not over. Use an earlier "start", such as ${firstDayOf(addDays(start, -1), 'month')}.`,
-    );
-  }
-
-  return new Error(`${noData}. Use other dates.`);
+  return new Error(
+    isPending
+      ? `${noData} yet. Use an earlier "start", such as ${firstDayOf(addDays(start, -1), 'month')}.`
+      : `${noData}. Use other dates.`,
+  );
 };

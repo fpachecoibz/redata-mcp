@@ -23,13 +23,13 @@ export const demandChangeQuerySchema = z.object({
    * Range of days, in Madrid time.
    */
   period: periodSchema.describe(
-    'Range of days, in Madrid time, since 2012-01-01 with granularity "month" and since 2011-01-01 with "year". It must cover whole months or years, and the current one can end today, but only the months already published have data: each one is published a few days after it ends. Limits: 24 months or 5 years.',
+    'Range of days, in Madrid time, since 2011-01-01. It must cover whole months or years, and the current one can end today. Limits: 24 months or 5 years.',
   ),
 
   /**
    * Size of each point.
    */
   granularity: demandChangeGranularitySchema.describe(
-    'Size of each point: "month", each month on the same month a year earlier, or "year", each year on the one before. The year in progress is compared up to its last month published.',
+    'Size of each point: "month", each month on the same month a year earlier, or "year", each year on the one before. The month and the year in progress are compared up to their last day with data.',
   ),
 });

@@ -12,14 +12,14 @@ export const storageQuerySchema = z.object({
   region: regionSchema
     .default('spain')
     .describe(
-      'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. Autonomous communities have data by month and year only, published about four months late, without "balance", and they leave out most of the batteries installed since 2026: do not add them up or compare their batteries with those of "spain".',
+      'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late and without "balance".',
     ),
 
   /**
    * Range of days, in Madrid time.
    */
   period: periodSchema.describe(
-    'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years.',
+    'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years. Data starts in 2011 by day. By month and year it starts in 2007, except in "mainland", in 1990, in "canary_islands" and "balearic_islands", in 2006, and in the autonomous communities, in 2011.',
   ),
 
   /**

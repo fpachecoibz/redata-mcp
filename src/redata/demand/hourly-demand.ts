@@ -10,8 +10,9 @@ import type { Demand } from './demand.schema.ts';
 import { getMeteredDemand } from './metered-hours.ts';
 import { getRealTimeDemand } from './real-time.ts';
 
-const firstDays: Readonly<Record<Exclude<Region, Community | 'mainland'>, string>> = {
+const firstDays: Readonly<Record<Exclude<Region, Community>, string>> = {
   spain: '2019-01-01',
+  mainland: firstDayByDay,
   canary_islands: firstDayByDay,
   balearic_islands: firstDayByDay,
   ceuta: firstDayByDay,
@@ -22,12 +23,6 @@ const checkQuery = (region: Region, period: Period) => {
   if (isCommunity(region)) {
     throw new Error(
       `There is no hourly data for autonomous communities such as "${region}". Use granularity "month" or "year", or one of these regions: ${Object.keys(firstDays).join(', ')}.`,
-    );
-  }
-
-  if (region === 'mainland') {
-    throw new Error(
-      'There is no reliable hourly data for "mainland". Use region "spain", of which the mainland is about 94%, or granularity "day".',
     );
   }
 

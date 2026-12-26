@@ -10,12 +10,13 @@ import {
 } from 'bun:test';
 
 import { getPeaks } from '../index.ts';
+import type { Period } from '../index.ts';
 
 const toValues = (values: Readonly<Record<string, number>>) =>
   Object.entries(values).map(([datetime, value]) => ({ value, datetime }));
 
-const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
-  included: [{ id, attributes: { values: toValues(values) } }],
+const bodyWith = (id: string, values: Readonly<Record<string, number>>, lastUpdate?: string) => ({
+  included: [{ id, attributes: { 'last-update': lastUpdate, values: toValues(values) } }],
 });
 
 /**
@@ -23,12 +24,12 @@ const bodyWith = (id: string, values: Readonly<Record<string, number>>) => ({
  */
 type Seasons = Readonly<{
   /**
-   * Peaks from October to May.
+   * Peaks of the winter.
    */
   winter: Readonly<Record<string, number>>;
 
   /**
-   * Peaks from June to September.
+   * Peaks of the summer.
    */
   summer: Readonly<Record<string, number>>;
 }>;
@@ -47,16 +48,25 @@ const yearlyBodyWith = (id: string, { winter, summer }: Seasons, records: Season
   ],
 });
 
-const respondWith = (bodies: Readonly<Record<string, unknown>>) => {
-  const fetch = spyOn(globalThis, 'fetch').mockImplementation(
+const respondWith = (
+  bodies: Readonly<Record<string, unknown>>,
+  beforeAnswer: () => Promise<void> = async () => {},
+) => {
+  const requestedUrls: string[] = [];
+
+  spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
         const body = bodies[url.pathname.replace('/es/datos/', '')];
 
+        requestedUrls.push(decodeURIComponent(url.href));
+
         if (body === undefined) {
           throw new Error(`Unexpected request to ${url.href}.`);
         }
+
+        await beforeAnswer();
 
         return Response.json(body);
       },
@@ -64,40 +74,44 @@ const respondWith = (bodies: Readonly<Record<string, unknown>>) => {
     ),
   );
 
-  return () =>
-    fetch.mock.calls
-      .map(([input]) => (input instanceof URL ? input : new URL('about:blank')))
-      .map(({ origin, pathname, searchParams }) => {
-        const parameters = [...searchParams].map(([name, value]) => `${name}=${value}`).join('&');
-
-        return `${origin}${pathname}?${parameters}`;
-      })
-      .toSorted();
+  return requestedUrls;
 };
+
+const urlOf = (widget: string, { start, end }: Period, granularity: string, scope = '') =>
+  `https://apidatos.ree.es/es/datos/${widget}?start_date=${start}T00:00&end_date=${end}T23:59&time_trunc=${granularity}${scope}`;
+
+const canaryIslands = '&geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742';
+
+const nextDayOf = (day: string) =>
+  new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+
+const joinRangesInARow = (urls: readonly string[]) => {
+  const ranges = urls
+    .map((url) => new URL(url).searchParams)
+    .map((parameters) => ({
+      start: parameters.get('start_date')?.slice(0, 10) ?? '',
+      end: parameters.get('end_date')?.slice(0, 10) ?? '',
+    }))
+    .toSorted((a, b) => a.start.localeCompare(b.start));
+
+  const joined: Period[] = [];
+
+  for (const range of ranges) {
+    const last = joined.at(-1);
+
+    if (last && nextDayOf(last.end) === range.start) {
+      joined.splice(-1, 1, { start: last.start, end: range.end });
+    } else {
+      joined.push(range);
+    }
+  }
+
+  return joined;
+};
+
+const isAboutDays = (url: string) => url.includes('time_trunc=day');
 
 const noPeaks = { winter: {}, summer: {} };
-
-const recordsOfCanaryIslands = {
-  'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, {
-    winter: { '2007-11-08T19:00:00.000+01:00': 1496 },
-    summer: { '2026-09-24T20:00:00.000+02:00': 1510.331 },
-  }),
-  'demanda/demanda-maxima-diaria': yearlyBodyWith(
-    '1607',
-    {
-      winter: { '2018-10-10T00:00:00.000+02:00': 26703.72 },
-      summer: {
-        '2016-08-10T00:00:00.000+02:00': 27696.668,
-        '2026-08-05T00:00:00.000+02:00': 29828.141,
-      },
-    },
-    {
-      winter: { '2023-10-10T00:00:00.000+02:00': 28845.739 },
-      summer: { '2006-06-06T00:00:00.000+02:00': 33490 },
-    },
-  ),
-  'demanda/evolucion': bodyWith('10297', { '2026-12-23T00:00:00.000+01:00': 25000.5 }),
-};
 
 describe('getPeaks', () => {
   beforeEach(() => {
@@ -110,34 +124,34 @@ describe('getPeaks', () => {
   });
 
   describe('of a period', () => {
-    test('asks for the power of Spain by month without geographic parameters, and for its days quarter by quarter', async () => {
+    test('asks for the peaks of Spain by month, and for each of its days once', async () => {
       const requestedUrls = respondWith({
         'demanda/potencia-maxima-instantanea': bodyWith('1606', {
           '2025-01-15T20:57:00.000+01:00': 40070,
         }),
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {
+          '2025-01-17T01:00:00.000+01:00': 55440.175,
+        }),
         'demanda/evolucion': bodyWith('10297', { '2025-01-15T00:00:00.000+01:00': 800000.5 }),
       });
 
-      await getPeaks({
-        metric: 'demand',
-        region: 'spain',
-        period: { start: '2024-07-01', end: '2026-06-30' },
-      });
+      const period = { start: '2024-07-01', end: '2026-06-30' };
 
-      expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2024-07-01T00:00&end_date=2024-09-30T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2024-10-01T00:00&end_date=2024-12-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-01-01T00:00&end_date=2025-03-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-04-01T00:00&end_date=2025-06-30T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-07-01T00:00&end_date=2025-09-30T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-10-01T00:00&end_date=2025-12-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-03-31T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-04-01T00:00&end_date=2026-06-30T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/demanda/potencia-maxima-instantanea?start_date=2024-07-01T00:00&end_date=2026-06-30T23:59&time_trunc=month',
+      await getPeaks({ metric: 'demand', region: 'spain', period });
+
+      expect(requestedUrls.filter((url) => !isAboutDays(url)).toSorted()).toEqual([
+        urlOf('demanda/demanda-maxima-horaria', period, 'month'),
+        urlOf('demanda/potencia-maxima-instantanea', period, 'month'),
       ]);
+
+      const urlsOfDays = requestedUrls.filter(isAboutDays);
+
+      expect(urlsOfDays.filter((url) => !url.includes('/demanda/evolucion?'))).toEqual([]);
+      expect(urlsOfDays.filter((url) => url.includes('geo_'))).toEqual([]);
+      expect(joinRangesInARow(urlsOfDays)).toEqual([period]);
     });
 
-    test('asks for 366 days at most in each request of 24 months that go on after today', async () => {
+    test('asks for the days up to today when the period goes on after it', async () => {
       const requestedUrls = respondWith({
         'demanda/demanda-maxima-horaria': bodyWith('1608', {
           '2026-08-05T20:00:00.000+02:00': 1397.459,
@@ -145,33 +159,29 @@ describe('getPeaks', () => {
         'demanda/evolucion': bodyWith('10297', { '2026-08-05T00:00:00.000+02:00': 29828.141 }),
       });
 
-      const { day } = await getPeaks({
-        metric: 'demand',
-        region: 'canary_islands',
-        period: { start: '2026-01-01', end: '2027-12-31' },
-      });
+      const period = { start: '2026-01-01', end: '2027-12-31' };
 
-      const canaryIslands = 'geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742';
+      await getPeaks({ metric: 'demand', region: 'canary_islands', period });
 
-      expect(requestedUrls()).toEqual([
-        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-horaria?start_date=2026-01-01T00:00&end_date=2027-12-31T23:59&time_trunc=month&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-12-31T23:59&time_trunc=day&${canaryIslands}`,
+      const urlsOfDays = requestedUrls.filter(isAboutDays);
+
+      expect(requestedUrls.filter((url) => !isAboutDays(url))).toEqual([
+        urlOf('demanda/demanda-maxima-horaria', period, 'month', canaryIslands),
       ]);
-      expect(day).toMatchObject({ time: '2026-08-05T00:00:00+02:00', energy: 29828.141 });
+      expect(urlsOfDays.filter((url) => !url.endsWith(canaryIslands))).toEqual([]);
+      expect(joinRangesInARow(urlsOfDays)).toEqual([{ start: '2026-01-01', end: '2026-12-25' }]);
     });
 
     test('sends all the requests at once, without waiting for any answer', async () => {
       const { promise: held, resolve: release } = Promise.withResolvers<void>();
 
-      const fetch = spyOn(globalThis, 'fetch').mockImplementation(
-        Object.assign(
-          async () => {
-            await held;
-
-            return Response.json(bodyWith('10297', { '2025-01-15T00:00:00.000+01:00': 800000.5 }));
-          },
-          { preconnect: () => {} },
-        ),
+      const requestedUrls = respondWith(
+        {
+          'demanda/potencia-maxima-instantanea': bodyWith('1606', {}),
+          'demanda/demanda-maxima-horaria': bodyWith('1608', {}),
+          'demanda/evolucion': bodyWith('10297', { '2025-01-15T00:00:00.000+01:00': 800000.5 }),
+        },
+        async () => held,
       );
 
       const answer = getPeaks({
@@ -179,45 +189,77 @@ describe('getPeaks', () => {
         region: 'spain',
         period: { start: '2024-07-01', end: '2026-06-30' },
       });
-      const requestsBeforeAnyAnswer = fetch.mock.calls.length;
+      const urlsBeforeAnyAnswer = [...requestedUrls];
 
       release();
       await answer;
 
-      expect(fetch).toHaveBeenCalledTimes(requestsBeforeAnyAnswer);
+      expect(urlsBeforeAnyAnswer).toEqual(requestedUrls);
     });
 
-    test('asks for the power of the mainland, and never for its hours, which are false', async () => {
-      const requestedUrls = respondWith({
+    test.each([
+      ['mainland', '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741'],
+      ['spain', ''],
+    ] as const)(
+      'returns the highest power and the highest hour of the mainland for %s, and its own highest day',
+      async (region, scopeOfDays) => {
+        const requestedUrls = respondWith({
+          'demanda/potencia-maxima-instantanea': bodyWith('1606', {
+            '2026-03-04T20:30:00.000+01:00': 36500,
+          }),
+          'demanda/demanda-maxima-horaria': bodyWith('1608', {
+            '2026-03-04T01:00:00.000+01:00': 59930.287,
+          }),
+          'demanda/evolucion': bodyWith('10297', { '2026-03-04T00:00:00.000+01:00': 700000.5 }),
+        });
+
+        const period = { start: '2026-03-01', end: '2026-03-31' };
+        const { power, hour, day } = await getPeaks({ metric: 'demand', region, period });
+
+        expect(requestedUrls.toSorted()).toEqual([
+          urlOf('demanda/demanda-maxima-horaria', period, 'month'),
+          urlOf('demanda/evolucion', period, 'day', scopeOfDays),
+          urlOf('demanda/potencia-maxima-instantanea', period, 'month'),
+        ]);
+        expect(power).toEqual({
+          region: 'mainland',
+          time: '2026-03-04T20:30:00+01:00',
+          power: 36500,
+          unit: 'MW',
+        });
+        expect(hour).toEqual({
+          region: 'mainland',
+          time: '2026-03-04T01:00:00+01:00',
+          energy: 59930.287,
+          unit: 'MWh',
+        });
+        expect(day).toEqual({
+          region,
+          time: '2026-03-04T00:00:00+01:00',
+          energy: 700000.5,
+          unit: 'MWh',
+        });
+      },
+    );
+
+    test('returns the highest hour of the mainland in a period before 2016', async () => {
+      respondWith({
         'demanda/potencia-maxima-instantanea': bodyWith('1606', {
-          '2026-03-04T20:30:00.000+01:00': 36500,
+          '2012-02-13T20:21:00.000+01:00': 43527,
         }),
-        'demanda/evolucion': bodyWith('10297', { '2026-03-04T00:00:00.000+01:00': 700000.5 }),
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {
+          '2012-02-08T20:00:00.000+01:00': 43010.5,
+        }),
+        'demanda/evolucion': bodyWith('10297', { '2012-02-08T00:00:00.000+01:00': 890000.5 }),
       });
 
-      const { power, hour, day } = await getPeaks({
+      const { hour } = await getPeaks({
         metric: 'demand',
         region: 'mainland',
-        period: { start: '2026-03-01', end: '2026-03-31' },
+        period: { start: '2012-02-01', end: '2012-02-29' },
       });
 
-      expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-03-01T00:00&end_date=2026-03-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/potencia-maxima-instantanea?start_date=2026-03-01T00:00&end_date=2026-03-31T23:59&time_trunc=month',
-      ]);
-      expect(power).toEqual({
-        region: 'mainland',
-        time: '2026-03-04T20:30:00+01:00',
-        power: 36500,
-        unit: 'MW',
-      });
-      expect(hour).toBeUndefined();
-      expect(day).toEqual({
-        region: 'mainland',
-        time: '2026-03-04T00:00:00+01:00',
-        energy: 700000.5,
-        unit: 'MWh',
-      });
+      expect(hour).toMatchObject({ time: '2012-02-08T20:00:00+01:00', energy: 43010.5 });
     });
 
     test('asks for the hours of an island system by month, and takes the highest of two in one month', async () => {
@@ -229,15 +271,12 @@ describe('getPeaks', () => {
         'demanda/evolucion': bodyWith('10297', { '2025-12-31T00:00:00.000+01:00': 26000.5 }),
       });
 
-      const { hour } = await getPeaks({
-        metric: 'demand',
-        region: 'canary_islands',
-        period: { start: '2025-12-01', end: '2025-12-31' },
-      });
+      const period = { start: '2025-12-01', end: '2025-12-31' };
+      const { hour } = await getPeaks({ metric: 'demand', region: 'canary_islands', period });
 
-      expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/demanda/demanda-maxima-horaria?start_date=2025-12-01T00:00&end_date=2025-12-31T23:59&time_trunc=month&geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-12-01T00:00&end_date=2025-12-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742',
+      expect(requestedUrls.toSorted()).toEqual([
+        urlOf('demanda/demanda-maxima-horaria', period, 'month', canaryIslands),
+        urlOf('demanda/evolucion', period, 'day', canaryIslands),
       ]);
       expect(hour).toEqual({
         region: 'canary_islands',
@@ -247,7 +286,7 @@ describe('getPeaks', () => {
       });
     });
 
-    test('looks for the renewable peak in the days, because the monthly peaks skip months such as July 2026', async () => {
+    test('finds the renewable peak among the days of the period', async () => {
       const requestedUrls = respondWith({
         'generacion/evolucion-renovable-no-renovable': bodyWith('10299', {
           '2026-06-29T00:00:00.000+02:00': 546476.107,
@@ -255,24 +294,21 @@ describe('getPeaks', () => {
         }),
       });
 
-      const { day } = await getPeaks({
-        metric: 'renewable_generation',
-        region: 'spain',
-        period: { start: '2026-06-01', end: '2026-07-31' },
-      });
+      const period = { start: '2026-06-01', end: '2026-07-31' };
 
-      expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-06-01T00:00&end_date=2026-06-30T23:59&time_trunc=day',
-        'https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?start_date=2026-07-01T00:00&end_date=2026-07-31T23:59&time_trunc=day',
-      ]);
+      const { day } = await getPeaks({ metric: 'renewable_generation', region: 'spain', period });
+
+      expect(requestedUrls.filter((url) => !isAboutDays(url))).toEqual([]);
+      expect(joinRangesInARow(requestedUrls)).toEqual([period]);
       expect(day).toMatchObject({ time: '2026-07-01T00:00:00+02:00', energy: 598113.684 });
     });
 
-    test('gives a power already reached today, which cannot go down', async () => {
+    test('returns a power already reached today, and marks the period as partial', async () => {
       respondWith({
         'demanda/potencia-maxima-instantanea': bodyWith('1606', {
           '2026-12-25T11:30:00.000+01:00': 42000,
         }),
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {}),
         'demanda/evolucion': bodyWith('10297', { '2026-12-23T00:00:00.000+01:00': 700000.5 }),
       });
 
@@ -285,6 +321,79 @@ describe('getPeaks', () => {
       expect(power).toMatchObject({ time: '2026-12-25T11:30:00+01:00', power: 42000 });
       expect(partial).toBe(true);
     });
+
+    test('returns a published zero as the peak when no day is higher', async () => {
+      respondWith({
+        'generacion/evolucion-renovable-no-renovable': bodyWith('10299', {
+          '2024-03-01T00:00:00.000+01:00': 0,
+          '2024-03-02T00:00:00.000+01:00': 0,
+        }),
+      });
+
+      const { day } = await getPeaks({
+        metric: 'renewable_generation',
+        region: 'ceuta',
+        period: { start: '2024-03-01', end: '2024-03-31' },
+      });
+
+      expect(day).toEqual({
+        region: 'ceuta',
+        time: '2024-03-01T00:00:00+01:00',
+        energy: 0,
+        unit: 'MWh',
+      });
+    });
+
+    describe('that has ended, with a figure for its last day', () => {
+      const daysOfDecember = Object.fromEntries(
+        Array.from({ length: 31 }, (_, index) => [
+          `2026-12-${String(index + 1).padStart(2, '0')}T00:00:00.000+01:00`,
+          700000.5,
+        ]),
+      );
+
+      test.each([
+        ['demand', 'marks it as partial', 'was not over', '2026-12-31T18:29:30.000+01:00', true],
+        ['demand', 'does not mark it', 'was over', '2027-01-01T08:12:20.000+01:00', undefined],
+        [
+          'renewable_generation',
+          'marks it as partial',
+          'was not over',
+          '2026-12-31T18:29:30.000+01:00',
+          true,
+        ],
+        [
+          'renewable_generation',
+          'does not mark it',
+          'was over',
+          '2027-01-01T08:12:20.000+01:00',
+          undefined,
+        ],
+      ] as const)(
+        'for %s, %s when that day %s at the last update of REData',
+        async (metric, _mark, _state, lastUpdate, expected) => {
+          setSystemTime(new Date('2027-01-01T12:00:00+01:00'));
+          respondWith({
+            'demanda/potencia-maxima-instantanea': bodyWith('1606', {}),
+            'demanda/demanda-maxima-horaria': bodyWith('1608', {}),
+            'demanda/evolucion': bodyWith('10297', daysOfDecember, lastUpdate),
+            'generacion/evolucion-renovable-no-renovable': bodyWith(
+              '10299',
+              daysOfDecember,
+              lastUpdate,
+            ),
+          });
+
+          const { partial } = await getPeaks({
+            metric,
+            region: 'spain',
+            period: { start: '2026-12-01', end: '2026-12-31' },
+          });
+
+          expect(partial).toBe(expected);
+        },
+      );
+    });
   });
 
   describe('without a period', () => {
@@ -296,228 +405,155 @@ describe('getPeaks', () => {
           winter: { '2007-12-17T18:53:00.000+01:00': 45450 },
           summer: { '2010-07-19T13:26:00.000+02:00': 41318 },
         }),
+        'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, {
+          winter: { '2026-03-04T01:00:00.000+01:00': 59930.287 },
+          summer: { '2026-07-15T02:00:00.000+02:00': 53550.923 },
+        }),
         'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, {
           winter: { '2007-12-18T00:00:00.000+01:00': 905949 },
           summer: { '2006-07-20T00:00:00.000+02:00': 821819 },
         }),
-        'demanda/evolucion': bodyWith('10297', { '2026-12-30T00:00:00.000+01:00': 700000.5 }),
       });
 
-      const { power, day } = await getPeaks({ metric: 'demand', region: 'spain' });
+      const { power, hour, day } = await getPeaks({ metric: 'demand', region: 'spain' });
 
-      expect(requestedUrls()).toEqual([
-        'https://apidatos.ree.es/es/datos/demanda/demanda-maxima-diaria?start_date=2026-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=year',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-03-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-04-01T00:00&end_date=2026-06-30T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-07-01T00:00&end_date=2026-09-30T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-10-01T00:00&end_date=2026-12-31T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2027-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=day&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        'https://apidatos.ree.es/es/datos/demanda/potencia-maxima-instantanea?start_date=2026-01-01T00:00&end_date=2027-01-01T23:59&time_trunc=year',
+      const lastTwoYears = { start: '2026-01-01', end: '2027-01-01' };
+
+      expect(requestedUrls.toSorted()).toEqual([
+        urlOf('demanda/demanda-maxima-diaria', lastTwoYears, 'year'),
+        urlOf('demanda/demanda-maxima-horaria', lastTwoYears, 'year'),
+        urlOf('demanda/potencia-maxima-instantanea', lastTwoYears, 'year'),
       ]);
-      expect(power).toMatchObject({ time: '2007-12-17T18:53:00+01:00', power: 45450 });
-      expect(day).toMatchObject({ time: '2007-12-18T00:00:00+01:00', energy: 905949 });
+      expect(power).toMatchObject({ region: 'mainland', power: 45450 });
+      expect(hour).toMatchObject({ region: 'mainland', energy: 59930.287 });
+      expect(day).toMatchObject({ region: 'mainland', energy: 905949 });
     });
 
-    test('asks for the peaks of the Canary Islands since 2016, five years at a time', async () => {
-      const requestedUrls = respondWith(recordsOfCanaryIslands);
+    test('sends the requests of the records at once, without waiting for any answer', async () => {
+      const { promise: held, resolve: release } = Promise.withResolvers<void>();
 
-      await getPeaks({ metric: 'demand', region: 'canary_islands' });
+      const records = {
+        winter: { '2007-12-17T18:53:00.000+01:00': 45450 },
+        summer: { '2010-07-19T13:26:00.000+02:00': 41318 },
+      };
 
-      const canaryIslands = 'geo_trunc=electric_system&geo_limit=canarias&geo_ids=8742';
+      const requestedUrls = respondWith(
+        {
+          'demanda/potencia-maxima-instantanea': yearlyBodyWith('1606', noPeaks, records),
+          'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, records),
+          'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, records),
+        },
+        async () => held,
+      );
 
-      expect(requestedUrls()).toEqual([
-        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-diaria?start_date=2016-01-01T00:00&end_date=2020-12-31T23:59&time_trunc=year&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-diaria?start_date=2021-01-01T00:00&end_date=2024-12-31T23:59&time_trunc=year&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-diaria?start_date=2025-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=year&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/demanda-maxima-horaria?start_date=2025-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=year&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2025-01-01T00:00&end_date=2025-12-31T23:59&time_trunc=day&${canaryIslands}`,
-        `https://apidatos.ree.es/es/datos/demanda/evolucion?start_date=2026-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=day&${canaryIslands}`,
+      const answer = getPeaks({ metric: 'demand', region: 'mainland' });
+      const widgetsBeforeAnyAnswer = requestedUrls.map((url) => new URL(url).pathname);
+
+      release();
+      await answer;
+
+      expect(widgetsBeforeAnyAnswer.toSorted()).toEqual([
+        '/es/datos/demanda/demanda-maxima-diaria',
+        '/es/datos/demanda/demanda-maxima-horaria',
+        '/es/datos/demanda/potencia-maxima-instantanea',
       ]);
     });
 
-    const quarters = [
-      'start_date=2025-01-01T00:00&end_date=2025-03-31T23:59',
-      'start_date=2025-04-01T00:00&end_date=2025-06-30T23:59',
-      'start_date=2025-07-01T00:00&end_date=2025-09-30T23:59',
-      'start_date=2025-10-01T00:00&end_date=2025-12-31T23:59',
-      'start_date=2026-01-01T00:00&end_date=2026-03-31T23:59',
-      'start_date=2026-04-01T00:00&end_date=2026-06-30T23:59',
-      'start_date=2026-07-01T00:00&end_date=2026-09-30T23:59',
-      'start_date=2026-10-01T00:00&end_date=2026-12-25T23:59',
-    ];
+    test('tells the records of winter and summer apart by their field, not by their date', async () => {
+      respondWith({
+        'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, {
+          winter: { '2024-06-01T21:00:00.000+02:00': 41.5 },
+          summer: { '2024-05-31T21:00:00.000+02:00': 40.25 },
+        }),
+        'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, {
+          winter: { '2024-06-01T00:00:00.000+02:00': 750.5 },
+          summer: { '2024-05-31T00:00:00.000+02:00': 740.25 },
+        }),
+      });
 
-    const years = [
-      'start_date=2025-01-01T00:00&end_date=2025-12-31T23:59',
-      'start_date=2026-01-01T00:00&end_date=2026-12-25T23:59',
-    ];
+      const { hour, day } = await getPeaks({ metric: 'demand', region: 'melilla' });
+
+      expect(hour).toMatchObject({ winter: { energy: 41.5 }, summer: { energy: 40.25 } });
+      expect(day).toMatchObject({ winter: { energy: 750.5 }, summer: { energy: 740.25 } });
+    });
+
+    test('returns the records of an island system as REData publishes them, whatever the peaks of the last years are', async () => {
+      const requestedUrls = respondWith({
+        'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, {
+          winter: { '2007-11-08T19:00:00.000+01:00': 1496 },
+          summer: { '2026-09-24T20:00:00.000+02:00': 1510.331 },
+        }),
+        'demanda/demanda-maxima-diaria': yearlyBodyWith(
+          '1607',
+          {
+            winter: { '2026-10-01T00:00:00.000+02:00': 28900.5 },
+            summer: { '2026-08-05T00:00:00.000+02:00': 33500.25 },
+          },
+          {
+            winter: { '2023-10-10T00:00:00.000+02:00': 28845.739 },
+            summer: { '2006-06-06T00:00:00.000+02:00': 33490 },
+          },
+        ),
+      });
+
+      const answer = await getPeaks({ metric: 'demand', region: 'canary_islands' });
+
+      const lastTwoYears = { start: '2025-01-01', end: '2026-12-25' };
+
+      expect(requestedUrls.toSorted()).toEqual([
+        urlOf('demanda/demanda-maxima-diaria', lastTwoYears, 'year', canaryIslands),
+        urlOf('demanda/demanda-maxima-horaria', lastTwoYears, 'year', canaryIslands),
+      ]);
+      expect(answer).toEqual({
+        metric: 'demand',
+        region: 'canary_islands',
+        basis: 'metered',
+        hour: {
+          region: 'canary_islands',
+          time: '2026-09-24T20:00:00+02:00',
+          energy: 1510.331,
+          unit: 'MWh',
+          winter: { time: '2007-11-08T19:00:00+01:00', energy: 1496 },
+          summer: { time: '2026-09-24T20:00:00+02:00', energy: 1510.331 },
+        },
+        day: {
+          region: 'canary_islands',
+          time: '2006-06-06T00:00:00+02:00',
+          energy: 33490,
+          unit: 'MWh',
+          winter: { time: '2023-10-10T00:00:00+02:00', energy: 28845.739 },
+          summer: { time: '2006-06-06T00:00:00+02:00', energy: 33490 },
+        },
+      });
+    });
 
     test.each([
-      ['spain', '1823', '', quarters],
-      [
-        'mainland',
-        '1609',
-        '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741',
-        quarters,
-      ],
-      [
-        'balearic_islands',
-        '1609',
-        '&geo_trunc=electric_system&geo_limit=baleares&geo_ids=8743',
-        years,
-      ],
-    ] as const)('asks for the renewable record of %s', async (region, id, scope, ranges) => {
+      ['spain', '1823', ''],
+      ['mainland', '1609', '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741'],
+      ['balearic_islands', '1609', '&geo_trunc=electric_system&geo_limit=baleares&geo_ids=8743'],
+    ] as const)('asks for the renewable record of %s', async (region, id, scope) => {
       const requestedUrls = respondWith({
         'generacion/maxima-renovable': yearlyBodyWith(id, noPeaks, {
           winter: { '2024-05-29T00:00:00.000+02:00': 2986.768 },
           summer: { '2024-07-06T00:00:00.000+02:00': 3194.522 },
         }),
-        'generacion/evolucion-renovable-no-renovable': bodyWith('10299', {
-          '2026-12-23T00:00:00.000+01:00': 1500.5,
-        }),
       });
 
       const answer = await getPeaks({ metric: 'renewable_generation', region });
 
-      expect(requestedUrls()).toEqual([
-        ...ranges.map(
-          (range) =>
-            `https://apidatos.ree.es/es/datos/generacion/evolucion-renovable-no-renovable?${range}&time_trunc=day${scope}`,
+      expect(requestedUrls).toEqual([
+        urlOf(
+          'generacion/maxima-renovable',
+          { start: '2025-01-01', end: '2026-12-25' },
+          'year',
+          scope,
         ),
-        `https://apidatos.ree.es/es/datos/generacion/maxima-renovable?start_date=2025-01-01T00:00&end_date=2026-12-25T23:59&time_trunc=year${scope}`,
       ]);
       expect(answer).toEqual({
         metric: 'renewable_generation',
         region,
         day: { region, time: '2024-07-06T00:00:00+02:00', energy: 3194.522, unit: 'MWh' },
       });
-    });
-
-    test('finds a renewable record in a month that the published peaks skip', async () => {
-      respondWith({
-        'generacion/maxima-renovable': yearlyBodyWith('1823', noPeaks, {
-          winter: { '2026-01-09T00:00:00.000+01:00': 610758.95 },
-          summer: { '2026-06-29T00:00:00.000+02:00': 546476.107 },
-        }),
-        'generacion/evolucion-renovable-no-renovable': bodyWith('10299', {
-          '2026-01-09T00:00:00.000+01:00': 610764.6445,
-          '2026-04-12T00:00:00.000+02:00': 615000.5,
-        }),
-      });
-
-      const { day } = await getPeaks({ metric: 'renewable_generation', region: 'spain' });
-
-      expect(day).toMatchObject({ time: '2026-04-12T00:00:00+02:00', energy: 615000.5 });
-    });
-
-    test('gives the record of the Canary Islands without the false one of 2006', async () => {
-      respondWith(recordsOfCanaryIslands);
-
-      const { hour, day } = await getPeaks({ metric: 'demand', region: 'canary_islands' });
-
-      expect(hour).toEqual({
-        region: 'canary_islands',
-        time: '2026-09-24T20:00:00+02:00',
-        energy: 1510.331,
-        unit: 'MWh',
-        winter: { time: '2007-11-08T19:00:00+01:00', energy: 1496 },
-        summer: { time: '2026-09-24T20:00:00+02:00', energy: 1510.331 },
-      });
-      expect(day).toEqual({
-        region: 'canary_islands',
-        time: '2026-08-05T00:00:00+02:00',
-        energy: 29828.141,
-        unit: 'MWh',
-        winter: { time: '2023-10-10T00:00:00+02:00', energy: 28845.739 },
-        summer: { time: '2026-08-05T00:00:00+02:00', energy: 29828.141 },
-      });
-    });
-
-    test.each([
-      ['2017-08-25', '2017-08-25T00:00:00.000+02:00', '2017-08-25T00:00:00+02:00'],
-      ['2023-08-24', '2023-08-24T00:00:00.000+02:00', '2023-08-24T00:00:00+02:00'],
-    ])(
-      'finds a summer record of the Canary Islands on %s, among the peaks of the earlier years',
-      async (_day, datetime, time) => {
-        respondWith({
-          ...recordsOfCanaryIslands,
-          'demanda/demanda-maxima-diaria': yearlyBodyWith(
-            '1607',
-            {
-              winter: {},
-              summer: { [datetime]: 30250.5, '2026-08-05T00:00:00.000+02:00': 29828.141 },
-            },
-            {
-              winter: { '2023-10-10T00:00:00.000+02:00': 28845.739 },
-              summer: { '2006-06-06T00:00:00.000+02:00': 33490 },
-            },
-          ),
-        });
-
-        const { day } = await getPeaks({ metric: 'demand', region: 'canary_islands' });
-
-        expect(day).toMatchObject({ time, energy: 30250.5, summer: { time, energy: 30250.5 } });
-      },
-    );
-
-    test('fails for the Canary Islands when the false record is the only one of the summer', async () => {
-      respondWith({
-        ...recordsOfCanaryIslands,
-        'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, {
-          winter: { '2023-10-10T00:00:00.000+02:00': 28845.739 },
-          summer: { '2006-06-06T00:00:00.000+02:00': 33490 },
-        }),
-      });
-
-      await expect(getPeaks({ metric: 'demand', region: 'canary_islands' })).rejects.toThrow(
-        'The data source (REData) did not give the all-time records. The request is valid: try again in a few minutes, or ask for the peaks of a "period".',
-      );
-    });
-
-    test('takes the daily figure of a day over the published record, which misses its revisions', async () => {
-      respondWith({
-        'demanda/demanda-maxima-horaria': yearlyBodyWith('1608', noPeaks, {
-          winter: { '2018-02-06T21:00:00.000+01:00': 40.584 },
-          summer: { '2026-08-13T14:00:00.000+02:00': 48.402 },
-        }),
-        'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, {
-          winter: { '2026-10-02T00:00:00.000+02:00': 746.237 },
-          summer: { '2026-08-13T00:00:00.000+02:00': 956.426 },
-        }),
-        'demanda/evolucion': bodyWith('10297', {
-          '2026-08-12T00:00:00.000+02:00': 940.5,
-          '2026-08-13T00:00:00.000+02:00': 930.25,
-          '2026-10-02T00:00:00.000+02:00': 750.75,
-        }),
-      });
-
-      const { day } = await getPeaks({ metric: 'demand', region: 'melilla' });
-
-      expect(day).toEqual({
-        region: 'melilla',
-        time: '2026-08-12T00:00:00+02:00',
-        energy: 940.5,
-        unit: 'MWh',
-        winter: { time: '2026-10-02T00:00:00+02:00', energy: 750.75 },
-        summer: { time: '2026-08-12T00:00:00+02:00', energy: 940.5 },
-      });
-    });
-
-    test('gives a record of today as published, although today is not over', async () => {
-      respondWith({
-        'demanda/potencia-maxima-instantanea': yearlyBodyWith('1606', noPeaks, {
-          winter: { '2026-12-25T11:30:00.000+01:00': 45500 },
-          summer: { '2010-07-19T13:26:00.000+02:00': 41318 },
-        }),
-        'demanda/demanda-maxima-diaria': yearlyBodyWith('1607', noPeaks, {
-          winter: { '2007-12-18T00:00:00.000+01:00': 905949 },
-          summer: { '2006-07-20T00:00:00.000+02:00': 821819 },
-        }),
-        'demanda/evolucion': bodyWith('10297', { '2026-12-23T00:00:00.000+01:00': 700000 }),
-      });
-
-      const { power } = await getPeaks({ metric: 'demand', region: 'mainland' });
-
-      expect(power).toMatchObject({ time: '2026-12-25T11:30:00+01:00', power: 45500 });
     });
   });
 });

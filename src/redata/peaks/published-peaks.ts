@@ -1,11 +1,15 @@
 import type { Period } from '../shared/period.schema.ts';
+import { getLastYear } from '../shared/periods.ts';
 import { requestIndicators } from '../shared/request.ts';
+import { findHighest } from './highest.ts';
+import type { Figure } from './highest.ts';
+import { noRecordsError } from './no-data.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 
 /**
  * Kind of peak that REData publishes already found.
  */
-export type PublishedPeak = 'power' | 'hour' | 'demand_day' | 'renewable_day';
+type PublishedPeak = 'power' | 'hour' | 'demand_day' | 'renewable_day';
 
 /**
  * Where REData publishes a kind of peak.
@@ -42,29 +46,7 @@ const widgets: Readonly<Record<PublishedPeak, Widget>> = {
   },
 };
 
-/**
- * Tells whether a region has the highest power, which is only that of the mainland, instead of the
- * highest hour, which REData gives wrong for the mainland since November 2024.
- *
- * @param region - Part of Spain.
- * @returns Whether it has the power.
- */
-export const hasPowerInsteadOfHour = (region: PeaksRegion) =>
-  region === 'spain' || region === 'mainland';
-
-/**
- * Requests the peaks that REData publishes.
- *
- * @param peak - Kind of peak.
- * @param region - Part of Spain.
- * @param period - Range of days.
- * @param granularity - `month` for the peak of each month, or `year` for those of the winter and the
- * summer of each year.
- * @returns The peaks of the period, which can be two in the same month, and the all-time records of
- * winter and summer.
- * @throws {Error} If REData fails.
- */
-export const requestPublishedPeaks = async (
+const requestPeaks = async (
   peak: PublishedPeak,
   region: PeaksRegion,
   period: Period,
@@ -73,10 +55,86 @@ export const requestPublishedPeaks = async (
   const { path, ids, defaultRegion } = widgets[peak];
   const scope = region === defaultRegion ? {} : { region };
   const indicators = await requestIndicators(path, { ...scope, period, granularity });
-  const found = indicators.filter(({ id }) => ids.includes(id));
 
-  return {
-    peaks: found.flatMap(({ points }) => points),
-    records: found.flatMap(({ records }) => records),
-  };
+  return indicators.filter(({ id }) => ids.includes(id));
+};
+
+/**
+ * Finds the region whose demand peaks REData publishes, which has none of all of Spain.
+ *
+ * @param region - Part of Spain asked for.
+ * @returns The mainland for Spain, or the same region.
+ */
+export const findRegionWithDemandPeaks = (region: PeaksRegion) =>
+  region === 'spain' ? 'mainland' : region;
+
+/**
+ * Requests the highest of the peaks that REData publishes for the months of a period.
+ *
+ * @param peak - Kind of peak.
+ * @param region - Part of Spain.
+ * @param period - Range of days.
+ * @returns The highest one, absent when there is none.
+ * @throws {Error} If REData fails.
+ */
+export const requestHighestPeak = async (
+  peak: PublishedPeak,
+  region: PeaksRegion,
+  period: Period,
+) => {
+  const indicators = await requestPeaks(peak, region, period, 'month');
+
+  return findHighest(indicators.flatMap(({ points }) => points));
+};
+
+/**
+ * All-time records of a kind of peak.
+ */
+export type PublishedRecords = Readonly<{
+  /**
+   * The higher of the other two.
+   */
+  highest: Figure;
+
+  /**
+   * Record of winter.
+   */
+  winter: Figure;
+
+  /**
+   * Record of summer.
+   */
+  summer: Figure;
+}>;
+
+/**
+ * Requests the all-time records that REData publishes, which come with the peaks of any year. It asks
+ * for the last two so that there is data even on 1 January.
+ *
+ * @param peak - Kind of peak.
+ * @param region - Part of Spain.
+ * @param today - Current day.
+ * @returns The records.
+ * @throws {Error} If REData fails or does not give them.
+ */
+export const requestRecords = async (
+  peak: PublishedPeak,
+  region: PeaksRegion,
+  today: string,
+): Promise<PublishedRecords> => {
+  const lastTwoYears = { start: getLastYear(today).start, end: today };
+  const indicators = await requestPeaks(peak, region, lastTwoYears, 'year');
+
+  const recordsOfWinter = indicators.flatMap(({ records }) => records.winter);
+  const recordsOfSummer = indicators.flatMap(({ records }) => records.summer);
+
+  const highest = findHighest([...recordsOfWinter, ...recordsOfSummer]);
+  const winter = findHighest(recordsOfWinter);
+  const summer = findHighest(recordsOfSummer);
+
+  if (!highest || !winter || !summer) {
+    throw noRecordsError();
+  }
+
+  return { highest, winter, summer };
 };

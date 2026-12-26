@@ -296,7 +296,7 @@ describe('get_prices', () => {
         properties: {
           period: {
             description:
-              'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. With granularity "month" or "year" it must start on the first day of a month or a year, and it can end on any day. Limits: 7 days with granularity "hour", one month with "day", 24 months or 5 years.',
+              'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. With granularity "month" or "year" it must start on the first day of a month or a year, and it can end on any day. Limits: 7 days with granularity "hour", one month with "day", 24 months or 5 years. The spot price starts on 2014-01-01, and the PVPC on 2021-06-01.',
             required: ['start', 'end'],
             properties: {
               start: { description: 'First day, as YYYY-MM-DD.' },
@@ -424,7 +424,7 @@ describe('get_prices', () => {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               pvpc: {
                 description:
-                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does, as in 2021.',
+                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does.',
               },
               spot: {
                 description:

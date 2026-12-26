@@ -27,13 +27,13 @@ const figuresSchema = z.object({
     .describe('Electricity that left Spain, as a positive number. Absent when it is missing.'),
 
   /**
-   * Imports minus exports.
+   * Published net balance, positive when more electricity entered than left.
    */
   netImports: z
     .number()
     .optional()
     .describe(
-      'Net balance: "imports" minus "exports". Positive: Spain imported more than it exported. Negative: it exported more. Absent when either of them is.',
+      'Published net balance, or the sum of several. Positive: Spain imported more than it exported. Negative: it exported more. It can be there when "imports" or "exports" is not. Absent when none is published.',
     ),
 });
 
@@ -62,20 +62,10 @@ export const exchangesSchema = z.object({
   unit: z.literal('MWh').describe('Unit of all the figures.'),
 
   /**
-   * Present when the figures are approximate.
-   */
-  approximate: z
-    .literal(true)
-    .optional()
-    .describe(
-      'Present when the period starts before 2011. The figures of those years are approximate: they can differ from the official electricity balance by more than 1 TWh (1000000 MWh) a year.',
-    ),
-
-  /**
    * Sum of the points.
    */
   total: figuresSchema.describe(
-    'Exchanges of all the points together. They do not include what is in "missing".',
+    'Exchanges of all the points together. "imports" and "exports" do not include what is in "missing".',
   ),
 
   /**
@@ -125,7 +115,7 @@ export const exchangesSchema = z.object({
     .describe('Exchanges over time, in order. A point with no data at all is left out.'),
 
   /**
-   * Parts of the period with no data.
+   * Parts of the period with no figure for imports, exports or both.
    */
   missing: z
     .array(
@@ -155,7 +145,7 @@ export const exchangesSchema = z.object({
       }),
     )
     .describe(
-      'Parts of the period with no data, for each country asked for. Empty when nothing is missing.',
+      'Parts of the period with no figure for imports, exports or both, for each country asked for. The balance can be there all the same. Empty when nothing is missing.',
     ),
 });
 

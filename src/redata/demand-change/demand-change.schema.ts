@@ -11,30 +11,33 @@ import { demandChangeRegionSchema } from './demand-change-region.schema.ts';
  */
 const componentsSchema = z.object({
   /**
-   * Part due to the working days and holidays.
+   * Part due to the working days and holidays, absent when it has no figure.
    */
   calendar: z
     .number()
+    .optional()
     .describe(
-      'Part due to the calendar: more or fewer working days and holidays than a year earlier.',
+      'Part due to the calendar: more or fewer working days and holidays than a year earlier. Absent when it has no figure.',
     ),
 
   /**
-   * Part due to the temperature.
+   * Part due to the temperature, absent when it has no figure.
    */
   temperature: z
     .number()
+    .optional()
     .describe(
-      'Part due to the temperature: hotter or colder than a year earlier, not than normal.',
+      'Part due to the temperature: hotter or colder than a year earlier, not than normal. Absent when it has no figure.',
     ),
 
   /**
-   * Change left once the other two are removed.
+   * Change left once the other two are removed, absent when it has no figure.
    */
   underlying: z
     .number()
+    .optional()
     .describe(
-      'Underlying change: what is left once the calendar and the temperature are removed. It is a change, not an amount of energy. It has everything else together: economic activity, electrification, efficiency and self-consumption, which takes demand off the grid. The source does not split it.',
+      'Underlying change: what is left once the calendar and the temperature are removed. It is a change, not an amount of energy. It has everything else together: economic activity, electrification, efficiency and self-consumption, which takes demand off the grid. The source does not split it. Absent when it has no figure.',
     ),
 });
 
@@ -50,21 +53,11 @@ const changeSchema = z.object({
     .describe('Change in demand on the same dates a year earlier, in %. Negative when it fell.'),
 
   /**
-   * Causes of the change, which add up to it.
+   * Causes of the change that have a figure.
    */
   components: componentsSchema.describe(
-    'Causes of the change, in percentage points. They add up to "change", except for a difference of up to about 0.02 in a few months.',
+    'Causes of the change, in percentage points. When all three are there, they add up to "change".',
   ),
-
-  /**
-   * Present while the last month in the figures can still be revised.
-   */
-  provisional: z
-    .literal(true)
-    .optional()
-    .describe(
-      'Present while the last month in the figures is still to be revised, which can move them by up to about one point.',
-    ),
 });
 
 /**
@@ -94,17 +87,27 @@ export const demandChangeSchema = z.object({
     .describe('Unit of "change". Its components are percentage points of the same change.'),
 
   /**
-   * Change over the 12 months up to the last one published of the period.
+   * Change over the 12 months up to the last one with data of the period.
    */
   last12Months: changeSchema
     .extend({
       /**
        * The 12 months that the change covers.
        */
-      period: periodSchema.describe('The 12 months that the change covers.'),
+      period: periodSchema.describe(
+        'The 12 months that the change covers. With "partial", they end on the last day with data, if it is known.',
+      ),
+
+      /**
+       * Present when the last month does not have all its days yet.
+       */
+      partial: z
+        .literal(true)
+        .optional()
+        .describe('Present when the last month does not have all its days yet.'),
     })
     .describe(
-      'Change over the 12 months up to the last one published of the period, on the 12 months before them. It is the best single figure for whether demand is growing.',
+      'Change over the 12 months up to the last one with data of the period, on the 12 months before them. It is the best single figure for whether demand is growing.',
     ),
 
   /**
@@ -121,22 +124,22 @@ export const demandChangeSchema = z.object({
         ...changeSchema.shape,
 
         /**
-         * Present when some month of the year is not published yet.
+         * Present when the point does not have all its days yet.
          */
         partial: z
           .literal(true)
           .optional()
           .describe(
-            'Present when the year is not published whole: the figures compare its first months, up to "lastDay", with the same months a year earlier. Only with granularity "year".',
+            'Present when the month or the year does not have all its days yet: the figures compare those up to "lastDay" with the same ones a year earlier.',
           ),
 
         /**
-         * Last day that the figures cover, only when the point is partial.
+         * Last day that the figures cover, only when the point is partial and it is known.
          */
         lastDay: z.iso
           .date()
           .optional()
-          .describe('Last day that the figures cover. Only with "partial".'),
+          .describe('Last day that the figures cover, if it is known. Only with "partial".'),
       }),
     )
     .describe(

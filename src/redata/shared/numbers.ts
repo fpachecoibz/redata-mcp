@@ -18,6 +18,18 @@ export const sum = (values: readonly number[]) =>
   Math.round(sumWithoutRounding(values) * 1000) / 1000;
 
 /**
+ * Adds figures up when none is missing, because the sum of the others is not that of all of them.
+ *
+ * @param values - Figures to add, with those that are missing as `undefined`.
+ * @returns The sum, with three decimals at most, or nothing when a figure is missing.
+ */
+export const sumIfComplete = (values: ReadonlyArray<number | undefined>) => {
+  const figures = values.filter((value) => value !== undefined);
+
+  return figures.length === values.length ? sum(figures) : undefined;
+};
+
+/**
  * Rounds a price to cents, once nothing else is calculated from it.
  *
  * @param price - Price to round.

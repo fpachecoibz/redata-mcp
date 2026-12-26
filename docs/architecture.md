@@ -102,14 +102,20 @@ What every area needs is written once, in `shared/`: splitting a period into req
 
 Translating a code takes its context. `wind` is `10291`, but `10333` for an autonomous community, and the same code can mean different things in different widgets.
 
+## Published figures
+
+**The gateway passes on the figures that REData publishes, as they come.** It gives them names, units, a sign, a fixed number of decimals and a shape, and can add to them: totals, averages, shares, and `partial` or `missing` for what is incomplete. What it adds never changes, drops or replaces a published figure, even one that looks wrong.
+
+What the code knows about REData is its contract: widgets, codes, scopes, limits, response shapes, errors and timing. The only dates in it are the first day of a series.
+
 ## Tools
 
 Each tool has its own file, in the folder of its area. The file exports a function that registers the tool on the server it receives, with its name, its description, its input and output schemas, built from those of the domain model, and the calls to the gateway.
 
 ## Room to move
 
-Three things hold the design together: imports go in one direction, REData stays inside the gateway, and each area stays in its folders. The rest is open. Split files, create modules and extend the domain model when the code is better for it. A module earns its place when deleting it would spread its complexity across its callers.
+Four things hold the design together: imports go in one direction, REData stays inside the gateway, its figures go out as published, and each area stays in its folders. The rest is open. Split files, create modules and extend the domain model when the code is better for it. A module earns its place when deleting it would spread its complexity across its callers.
 
-When something does not fit, take the simplest option that respects those three rules, and carry on.
+When something does not fit, take the simplest option that respects those four rules, and carry on.
 
 The reasons behind the main decisions are in [adrs/](adrs/).

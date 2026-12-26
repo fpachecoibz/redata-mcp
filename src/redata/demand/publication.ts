@@ -1,8 +1,6 @@
 import type { Community } from '../shared/community.schema.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { getLastYear, splitByPoint } from '../shared/periods.ts';
-import { findPublication } from '../shared/publication.ts';
-import type { Publication } from '../shared/publication.ts';
+import { firstDayOf, getLastYear, splitByPoint } from '../shared/periods.ts';
 import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 
 const exchangesId = '1722';
@@ -20,37 +18,32 @@ const requestMonthsWithExchanges = async (community: Community, period: Period) 
 };
 
 /**
- * Requests how far the demand of an autonomous community is published, which is as far as the
- * exchanges that REData calculates it with.
+ * Requests which months of an autonomous community do not have all their demand yet: the current one,
+ * and those without the exchanges that REData calculates the demand with.
  *
  * @param community - Autonomous community.
  * @param period - Range of days asked for.
  * @param today - Current day.
- * @returns The end of the finished months in a row with exchanges, or nothing for a period that is
- * old enough to be published whole.
+ * @returns The first day of each of those months since last year, or none for a period that is old
+ * enough to be published whole.
  * @throws {Error} If REData fails.
  */
-export const requestPublication = async (
+export const requestPendingMonths = async (
   community: Community,
   period: Period,
   today: string,
-): Promise<Publication | undefined> => {
+): Promise<readonly string[]> => {
   const { start } = getLastYear(today);
 
   if (period.end < start) {
-    return undefined;
+    return [];
   }
 
   const recentPeriod = { start, end: today };
   const monthsWithExchanges = await requestMonthsWithExchanges(community, recentPeriod);
-  const months = splitByPoint(recentPeriod, 'month');
+  const currentMonth = firstDayOf(today, 'month');
 
-  const firstPendingMonth = months.findIndex(
-    (month) => month.end === today || !monthsWithExchanges.has(month.start),
-  );
-
-  return findPublication(
-    months.slice(0, firstPendingMonth).map(({ end }) => ({ day: end })),
-    start,
-  );
+  return splitByPoint(recentPeriod, 'month')
+    .map((month) => month.start)
+    .filter((month) => month === currentMonth || !monthsWithExchanges.has(month));
 };

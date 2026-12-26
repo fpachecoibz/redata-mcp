@@ -1,6 +1,6 @@
-import type { Query } from './query.ts';
-import { isCommunity } from './regions.ts';
-import { requestIndicatorsInParts } from './request-in-parts.ts';
+import type { Query } from '../shared/query.ts';
+import { isCommunity } from '../shared/regions.ts';
+import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
 
 /**
  * Requests the electricity consumed in a region to REData.
