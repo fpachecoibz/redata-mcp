@@ -3,6 +3,7 @@ import type { Period } from '../shared/period.schema.ts';
 import { firstDayOf, lastDayOf, splitByPoint } from '../shared/periods.ts';
 import type { Point } from '../shared/periods.ts';
 import { requestIndicatorsInParts } from '../shared/request-in-parts.ts';
+import type { IndicatorInParts } from '../shared/request-in-parts.ts';
 import { requestIndicators } from '../shared/request.ts';
 import type { Indicator } from '../shared/request.ts';
 import type { PriceBreakdownGranularity } from './price-breakdown-granularity.schema.ts';
@@ -141,11 +142,11 @@ const listMonths = (day: string, granularity: PriceBreakdownGranularity): readon
 
 const toPoints = (
   prices: readonly Indicator[],
-  monthlyCosts: readonly Indicator[],
+  monthlyCosts: readonly IndicatorInParts[],
   granularity: PriceBreakdownGranularity,
   today: string,
 ): readonly PricePoint[] => {
-  const costs = findIndicator(monthlyCosts, 'Coste de servicios de ajuste')?.points ?? [];
+  const costs = monthlyCosts.find(({ id }) => id === 'Coste de servicios de ajuste')?.points ?? [];
   const finalPrices = findIndicator(prices, 'Precio total');
   const updatedOn = finalPrices?.lastUpdate?.slice(0, 10) ?? today;
 

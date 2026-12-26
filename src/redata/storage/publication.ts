@@ -1,4 +1,6 @@
-import { firstDayOf, getLastYear, lastDayOf } from '../shared/periods.ts';
+import { findMonthsWithPendingDemand } from '../shared/community-demand.ts';
+import { findPendingDays } from '../shared/daily-publication.ts';
+import { getLastYear, lastDayOf } from '../shared/periods.ts';
 import { findFirstRecentDay, findPublication } from '../shared/publication.ts';
 import type { Publication } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
@@ -21,10 +23,14 @@ export type BalancePublication = Readonly<{
   firstPendingDays: Readonly<Record<StorageTechnology, string>>;
 
   /**
-   * First day of the last month with battery figures, as YYYY-MM-DD, which are provisional until
-   * REData closes that month, absent when there are none in the last days.
+   * Days whose storage is not whole yet, as YYYY-MM-DD.
    */
-  firstProvisionalBatteryDay: string | undefined;
+  pendingDays: readonly string[];
+
+  /**
+   * Days whose balance is not whole yet, or the first ones of the months, in the same format.
+   */
+  pendingBalanceDays: readonly string[];
 }>;
 
 /**
@@ -62,24 +68,29 @@ export const requestPublication = async (
     return {
       generation,
       firstPendingDays: { pumped_hydro: firstPendingDay, batteries: firstPendingDay },
-      firstProvisionalBatteryDay: undefined,
+      pendingDays: [today],
+      pendingBalanceDays: findMonthsWithPendingDemand(
+        points.filter(({ netImports }) => netImports !== undefined),
+        today,
+      ),
     };
   }
 
-  const findPublicationOf = (technology: StorageTechnology) =>
+  const findFirstPendingDay = (technology: StorageTechnology) =>
     findPublication(
       points.filter(({ flows }) => flows.some((flow) => flow.technology === technology)),
       generation.firstPendingDay,
-    );
+    ).firstPendingDay;
 
-  const batteries = findPublicationOf('batteries');
+  const pendingDays = findPendingDays(points, today);
 
   return {
     generation,
     firstPendingDays: {
-      pumped_hydro: findPublicationOf('pumped_hydro').firstPendingDay,
-      batteries: batteries.firstPendingDay,
+      pumped_hydro: findFirstPendingDay('pumped_hydro'),
+      batteries: findFirstPendingDay('batteries'),
     },
-    firstProvisionalBatteryDay: batteries.lastDay && firstDayOf(batteries.lastDay, 'month'),
+    pendingDays,
+    pendingBalanceDays: pendingDays,
   };
 };

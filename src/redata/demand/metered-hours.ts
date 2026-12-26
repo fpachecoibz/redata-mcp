@@ -1,11 +1,8 @@
-import { requestMeteredDemand } from '../shared/metered-demand.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays } from '../shared/periods.ts';
 import { findPublication, noLateDataError } from '../shared/publication.ts';
 import type { Region } from '../shared/region.schema.ts';
-
-const requestHours = async (region: Region, period: Period, today: string) =>
-  requestMeteredDemand({ region, period, granularity: 'hour' }, today);
+import { requestDemand } from './demand-points.ts';
 
 const maxDaysToPublish = 20;
 
@@ -16,7 +13,7 @@ const requestPublication = async (region: Region, period: Period, today: string)
     return undefined;
   }
 
-  const recentHours = await requestHours(region, { start: firstRecentDay, end: today }, today);
+  const recentHours = await requestDemand(region, { start: firstRecentDay, end: today }, 'hour');
 
   return findPublication(recentHours, firstRecentDay);
 };
@@ -32,7 +29,7 @@ const requestPublication = async (region: Region, period: Period, today: string)
  * @throws {Error} If no hour has data, or REData fails.
  */
 export const getMeteredDemand = async (region: Region, period: Period, today: string) => {
-  const hours = await requestHours(region, period, today);
+  const hours = await requestDemand(region, period, 'hour');
 
   if (hours.length === 0) {
     throw noLateDataError(
@@ -46,8 +43,8 @@ export const getMeteredDemand = async (region: Region, period: Period, today: st
     );
   }
 
-  const points = hours.map(({ time, value, isWhole }) =>
-    isWhole ? { time, demand: value } : { time, demand: value, partial: true as const },
+  const points = hours.map(({ time, value, isUnfinished }) =>
+    isUnfinished ? { time, demand: value, partial: true as const } : { time, demand: value },
   );
 
   return { basis: 'metered', points } as const;

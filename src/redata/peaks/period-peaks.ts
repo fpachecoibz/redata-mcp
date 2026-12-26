@@ -23,11 +23,15 @@ const getHighestPower = async (region: PeaksRegion, period: Period): Promise<Pea
 const firstDayWithHoursOutsideMainland = '2016-01-01';
 
 const getHighestHour = async (region: PeaksRegion, period: Period): Promise<Peaks['hour']> => {
-  if (region !== 'mainland' && period.start < firstDayWithHoursOutsideMainland) {
+  const { start, end } = period;
+  const startsBeforeData = region !== 'mainland' && start < firstDayWithHoursOutsideMainland;
+  const firstDay = startsBeforeData ? firstDayWithHoursOutsideMainland : start;
+
+  if (end < firstDay) {
     return undefined;
   }
 
-  const highest = await requestHighestPeak('hour', region, period);
+  const highest = await requestHighestPeak('hour', region, { start: firstDay, end });
 
   return highest && { region, ...toEnergy(highest), unit: 'MWh' };
 };
@@ -69,7 +73,7 @@ export const getPeaksOfPeriod = async (
 ): Promise<Peaks> => {
   checkPeriod(period, today);
 
-  const [peaksWithinADay, { days, isLastDayWhole }] = await Promise.all([
+  const [peaksWithinADay, days] = await Promise.all([
     getPeaksWithinADay(metric, region, period),
     requestDays(metric, region, period, today),
   ]);
@@ -78,7 +82,9 @@ export const getPeaksOfPeriod = async (
   const day = findHighest(days);
   const missing = findMissing(period, 'day', days);
   const firstRecentDay = findFirstRecentDay(today);
-  const canStillChange = !isLastDayWhole || missing.some(({ end }) => end >= firstRecentDay);
+  const canStillChange =
+    days.some(({ isUnfinished }) => isUnfinished) ||
+    missing.some(({ end }) => end >= firstRecentDay);
 
   if (!power && !hour && !day) {
     throw noPeaksError(metric, region, period, canStillChange);

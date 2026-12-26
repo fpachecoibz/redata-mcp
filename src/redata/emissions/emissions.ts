@@ -1,8 +1,9 @@
 import { asCall } from '../shared/call.ts';
+import { findPendingDays } from '../shared/daily-publication.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkPeriod, firstDayByDay, firstDayByMonthAndYear } from '../shared/limits.ts';
 import { sum, toPercentage } from '../shared/numbers.ts';
-import { getToday, lastDayOf, overlapsPoint } from '../shared/periods.ts';
+import { findPointsWith, getToday, overlapsPoint } from '../shared/periods.ts';
 import { findFirstRecentDay, findPublication, noLateDataError } from '../shared/publication.ts';
 import { sumByTechnology } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
@@ -82,9 +83,11 @@ export const getEmissions = asCall(async (query: EmissionsQuery): Promise<Emissi
   const missing = findGaps(query, series, lastDays && { firstDay: firstRecentDay, ...lastDays });
   const isDetailed = hasDetailedPoints(period, granularity);
 
+  const pendingDays = isRecent ? findPendingDays((lastDays ?? series).generation, today) : [];
+  const pendingPoints = findPointsWith(pendingDays, granularity);
+
   const isPartial = (day: string) =>
-    lastDayOf(day, granularity) >= today ||
-    missing.some((gap) => overlapsPoint(gap, day, granularity));
+    pendingPoints.has(day) || missing.some((gap) => overlapsPoint(gap, day, granularity));
 
   const describePoint = (point: TechnologyPoint) => ({
     time: point.time,

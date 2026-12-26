@@ -363,6 +363,41 @@ describe('getGeneration', () => {
     expect(requestsBeforeAnyAnswer).toBe(5);
   });
 
+  test('asks which of the last days are whole without waiting for the generation by month', async () => {
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const requestedRanges: string[] = [];
+
+    spyOn(globalThis, 'fetch').mockImplementation(
+      Object.assign(
+        async (input: string | URL | Request) => {
+          requestedRanges.push(rangeOf(new URL(input instanceof Request ? input.url : input)));
+          await held;
+
+          return Response.json(
+            bodyWith({ '10296': { '2026-12-01T00:00:00.000+01:00': 19303785.27 } }),
+          );
+        },
+        { preconnect: () => {} },
+      ),
+    );
+
+    const answer = getGeneration({
+      region: 'spain',
+      period: { start: '2026-12-01', end: '2026-12-23' },
+      granularity: 'month',
+    });
+    const rangesBeforeAnyAnswer = [...requestedRanges];
+
+    release();
+    await answer;
+
+    expect(rangesBeforeAnyAnswer.toSorted()).toEqual([
+      'by day from 2026-12-13 to 2026-12-23',
+      'by month from 2026-12-01 to 2026-12-23',
+    ]);
+    expect(requestedRanges).toEqual(rangesBeforeAnyAnswer);
+  });
+
   test('splits 24 months of a community at the start of each year', async () => {
     const requestedRanges = respondInOrderWith(
       bodyWith({ '10338': { '2022-07-01T00:00:00.000+02:00': 7 } }),

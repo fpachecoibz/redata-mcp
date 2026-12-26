@@ -135,6 +135,7 @@ describe('getStorage', () => {
         group('Almacenamiento', [
           indicator('1445', datetime, 1000.25),
           indicator('1472', datetime, -1500.5),
+          indicator('10483', datetime, -500.25),
         ]),
         group('Demanda en b.c.', [
           indicator('1474', datetime, -2000.125),
@@ -147,6 +148,7 @@ describe('getStorage', () => {
           indicator('1445', datetime, 2000.5),
           indicator('1472', datetime, -2500.25),
           indicator('2181', datetime, -10.125),
+          indicator('10483', datetime, -509.875),
         ]),
         group('Demanda en b.c.', [
           indicator('1474', datetime, 1000.25),
@@ -159,6 +161,7 @@ describe('getStorage', () => {
           indicator('1445', datetime, 500.25),
           indicator('1472', datetime, -1000),
           indicator('2181', datetime, -30.25),
+          indicator('10483', datetime, -530),
         ]),
         group('Demanda en b.c.', [
           indicator('1474', datetime, -3000.5),
@@ -170,6 +173,7 @@ describe('getStorage', () => {
         group('Almacenamiento', [
           indicator('1445', datetime, 500),
           indicator('1472', datetime, -1001.25),
+          indicator('10483', datetime, -501.25),
         ]),
         group('Demanda en b.c.', [
           indicator('1474', datetime, -4000.125),
@@ -264,9 +268,27 @@ describe('getStorage', () => {
   });
 
   test.each([
-    ['spain', 'day', '2026-10-26', '+02:00', ['day from 2026-10-26T00:00 to 2026-12-25T23:59']],
+    [
+      'spain',
+      'day',
+      '2026-10-26',
+      '+02:00',
+      [
+        'day from 2026-10-26T00:00 to 2026-11-30T23:59',
+        'day from 2026-12-01T00:00 to 2026-12-25T23:59',
+      ],
+    ],
     ['spain', 'day', '2026-10-25', '+02:00', []],
-    ['ceuta', 'day', '2026-10-26', '+02:00', ['day from 2026-10-26T00:00 to 2026-12-25T23:59']],
+    [
+      'ceuta',
+      'day',
+      '2026-10-26',
+      '+02:00',
+      [
+        'day from 2026-10-26T00:00 to 2026-11-30T23:59',
+        'day from 2026-12-01T00:00 to 2026-12-25T23:59',
+      ],
+    ],
     [
       'galicia',
       'month',

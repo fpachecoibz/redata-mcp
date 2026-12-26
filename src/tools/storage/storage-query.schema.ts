@@ -12,7 +12,7 @@ export const storageQuerySchema = z.object({
   region: regionSchema
     .default('spain')
     .describe(
-      'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late and without "balance".',
+      'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late, and about six in the case of the exchanges of "balance".',
     ),
 
   /**

@@ -1,8 +1,8 @@
 import { asCall } from '../shared/call.ts';
-import { requestDemandPublication } from '../shared/demand-publication.ts';
+import { requestPendingDays } from '../shared/daily-publication.ts';
 import { checkQuery } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
-import { findMissing, firstDayOf, getToday } from '../shared/periods.ts';
+import { findMissing, findPointsWith, getToday } from '../shared/periods.ts';
 import { noDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
@@ -28,29 +28,23 @@ const series = {
   communityStart: { month: '2011-01-01', year: '2011-01-01' },
 } as const;
 
-const requestPendingDays = async ({ region, period }: Query, today: string) => {
-  if (isCommunity(region)) {
-    return requestPendingMonths(region, period, today);
-  }
-
-  const { pendingDays } = await requestDemandPublication(region, period, today);
-
-  return pendingDays;
-};
-
 const requestPoints = async (query: Query, today: string) => {
+  const { region, period, granularity } = query;
+
   const [points, pendingDays] = await Promise.all([
-    requestDemand(query),
-    requestPendingDays(query, today),
+    requestDemand(region, period, granularity),
+    isCommunity(region)
+      ? requestPendingMonths(region, period, today)
+      : requestPendingDays('demand', query, today),
   ]);
 
-  const pendingPoints = new Set(pendingDays.map((day) => firstDayOf(day, query.granularity)));
+  const pendingPoints = findPointsWith(pendingDays, granularity);
 
-  return points.map(({ day, time, value }) => ({
+  return points.map(({ day, time, value, isUnfinished }) => ({
     day,
     time,
     value,
-    isWhole: !pendingPoints.has(day),
+    isWhole: !isUnfinished && !pendingPoints.has(day),
   }));
 };
 

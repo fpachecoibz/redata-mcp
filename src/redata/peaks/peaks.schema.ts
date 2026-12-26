@@ -161,7 +161,7 @@ export const peaksSchema = z.object({
     })
     .optional()
     .describe(
-      'Hour with the highest demand. Only for demand. In "canary_islands", "balearic_islands", "ceuta" and "melilla", absent in a period that starts before 2016-01-01.',
+      'Hour with the highest demand. Only for demand. In "canary_islands", "balearic_islands", "ceuta" and "melilla", a period only has it from 2016-01-01 on: if it starts before, this is the highest hour since that day, and if it ends before, this is absent.',
     ),
 
   /**

@@ -48,6 +48,12 @@ export type BalancePoint = Readonly<{
   time: string;
 
   /**
+   * Whether it is of a day that was not over at the last update of REData, which only the points by
+   * day tell.
+   */
+  isUnfinished: boolean;
+
+  /**
    * Electricity generated, without what storage delivered.
    */
   generation: number;
@@ -61,6 +67,11 @@ export type BalancePoint = Readonly<{
    * Electricity consumed, without what storage took from the grid, absent when there is no figure.
    */
   demand: number | undefined;
+
+  /**
+   * What storage consumed minus what it delivered, absent when it is not published.
+   */
+  netConsumed: number | undefined;
 
   /**
    * What storage delivered and consumed, only with the figures that exist.
@@ -85,17 +96,22 @@ type Codes = Readonly<{
   generation: string;
 
   /**
-   * Codes of the exchanges with other countries and with other systems.
+   * Codes of the exchanges with other countries and with the rest of Spain.
    */
   netImports: readonly string[];
 
   /**
-   * Code of the demand, absent when it can lack the exchanges.
+   * Code of the demand.
    */
-  demand?: string;
+  demand: string;
 
   /**
-   * Codes of the storage.
+   * Code of what storage delivered minus what it consumed.
+   */
+  storage: string;
+
+  /**
+   * Codes of the storage by technology.
    */
   technologies: TechnologyCodes;
 }>;
@@ -107,7 +123,9 @@ const technologyCodes: TechnologyCodes = {
 
 const communityCodes: Codes = {
   generation: '10338',
-  netImports: [],
+  netImports: ['1722'],
+  demand: '10339',
+  storage: '10484',
   technologies: {
     pumped_hydro: { delivered: '1694', consumed: '1721' },
     batteries: { delivered: '2182', consumed: '2183' },
@@ -134,6 +152,7 @@ const findCodes = (region: Region): Codes =>
         generation: '10296',
         netImports: netImportsCodes[region],
         demand: '10297',
+        storage: '10483',
         technologies: technologyCodes,
       };
 
@@ -167,22 +186,24 @@ export const requestBalance = async (query: Query): Promise<readonly BalancePoin
   const indicators = await requestIndicatorsInParts('balance/balance-electrico', query);
   const codes = findCodes(query.region);
 
-  const pointsOf = (code: string | undefined) =>
-    indicators.find(({ id }) => id === code)?.points ?? [];
+  const pointsOf = (code: string) => indicators.find(({ id }) => id === code)?.points ?? [];
 
   const flowsByDay = Map.groupBy(listFlows(codes.technologies, pointsOf), ({ day }) => day);
   const importsByDay = Map.groupBy(codes.netImports.flatMap(pointsOf), ({ day }) => day);
   const demandByDay = new Map(pointsOf(codes.demand).map(({ day, value }) => [day, value]));
+  const netConsumedByDay = new Map(pointsOf(codes.storage).map(({ day, value }) => [day, -value]));
 
-  return pointsOf(codes.generation).map(({ day, time, value }) => {
+  return pointsOf(codes.generation).map(({ day, time, value, isUnfinished }) => {
     const netImports = importsByDay.get(day)?.map((point) => point.value);
 
     return {
       day,
       time,
+      isUnfinished,
       generation: value,
       netImports: netImports && sum(netImports),
       demand: demandByDay.get(day),
+      netConsumed: netConsumedByDay.get(day),
       flows: flowsByDay.get(day) ?? [],
     };
   });

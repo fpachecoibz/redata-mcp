@@ -386,12 +386,12 @@ describe('getDemand', () => {
     };
 
     const bodies = {
-      'evolucion by day from 2026-10-15 to 2026-12-23': bodyWith(
+      'evolucion by day from 2026-10-15 to 2026-11-30': bodyWith(
         '10297',
-        { '2026-10-31T00:00:00.000+01:00': 616914.026, ...december },
+        { '2026-10-31T00:00:00.000+01:00': 616914.026 },
         '2026-12-11T16:41:09.000+01:00',
       ),
-      'evolucion by day from 2026-12-13 to 2026-12-23': bodyWith(
+      'evolucion by day from 2026-12-01 to 2026-12-23': bodyWith(
         '10297',
         december,
         '2026-12-22T11:38:05.000+01:00',
@@ -413,9 +413,30 @@ describe('getDemand', () => {
     ]);
   });
 
-  test('asks which of the last days are partial without waiting for the demand', async () => {
+  test('asks for a day once, and marks it as partial with that answer', async () => {
+    const urls = respondByRange({
+      'evolucion by day from 2026-12-22 to 2026-12-22': bodyWith(
+        '10297',
+        { '2026-12-22T00:00:00.000+01:00': 771858.351 },
+        '2026-12-22T11:38:05.000+01:00',
+      ),
+    });
+
+    const { points } = await getDemand({
+      region: 'spain',
+      period: { start: '2026-12-22', end: '2026-12-22' },
+      granularity: 'day',
+    });
+
+    expect(urls).toHaveLength(1);
+    expect(points).toEqual([
+      { time: '2026-12-22T00:00:00+01:00', demand: 771858.351, partial: true },
+    ]);
+  });
+
+  test('asks which of the last days are whole without waiting for the demand by month', async () => {
     const { promise: held, resolve: release } = Promise.withResolvers<void>();
-    const body = bodyWith('10297', { '2026-12-22T00:00:00.000+01:00': 771858.351 });
+    const body = bodyWith('10297', { '2026-12-01T00:00:00.000+01:00': 17532234.323 });
 
     const fetch = spyOn(globalThis, 'fetch').mockImplementation(
       Object.assign(
@@ -430,8 +451,8 @@ describe('getDemand', () => {
 
     const answer = getDemand({
       region: 'spain',
-      period: { start: '2026-12-22', end: '2026-12-22' },
-      granularity: 'day',
+      period: { start: '2026-12-01', end: '2026-12-23' },
+      granularity: 'month',
     });
     const requestsBeforeAnyAnswer = fetch.mock.calls.length;
 

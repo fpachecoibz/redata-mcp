@@ -286,6 +286,29 @@ describe('getPeaks', () => {
       });
     });
 
+    test('asks for the hours of an island system from 2016 when the period starts before', async () => {
+      const requestedUrls = respondWith({
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {
+          '2016-02-15T20:00:00.000+01:00': 1290.5,
+        }),
+        'demanda/evolucion': bodyWith('10297', { '2015-11-10T00:00:00.000+01:00': 24000.5 }),
+      });
+
+      const period = { start: '2015-11-01', end: '2016-02-29' };
+
+      await getPeaks({ metric: 'demand', region: 'canary_islands', period });
+
+      expect(requestedUrls.filter((url) => !isAboutDays(url))).toEqual([
+        urlOf(
+          'demanda/demanda-maxima-horaria',
+          { start: '2016-01-01', end: '2016-02-29' },
+          'month',
+          canaryIslands,
+        ),
+      ]);
+      expect(joinRangesInARow(requestedUrls.filter(isAboutDays))).toEqual([period]);
+    });
+
     test('finds the renewable peak among the days of the period', async () => {
       const requestedUrls = respondWith({
         'generacion/evolucion-renovable-no-renovable': bodyWith('10299', {

@@ -1,4 +1,4 @@
-import { requestDemandPublication } from '../shared/demand-publication.ts';
+import { requestDailyPublication } from '../shared/daily-publication.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays, firstDayOf, splitByPoint } from '../shared/periods.ts';
 import { requestChanges } from './changes.ts';
@@ -58,7 +58,7 @@ export const requestPublishedChanges = async (query: DemandChangeQuery, today: s
   };
 
   const [publication, changesOfPoints, changesOf12Months] = await Promise.all([
-    requestDemandPublication(region, period, today),
+    requestDailyPublication('demand', query, today),
     requestChangesOfPoints({ ...query, period: periodUntilToday }),
     requestChanges('last_12_months', region, takeLastTwoMonths(periodUntilToday)),
   ]);

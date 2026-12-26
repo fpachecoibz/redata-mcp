@@ -329,8 +329,26 @@ describe('get_peaks', () => {
     });
   });
 
-  test('gives no hour of Melilla in a period that starts before 2016', async () => {
+  test('gives no hour of Melilla in a period that ends before 2016', async () => {
     respondWith({
+      'demanda/evolucion': bodyWith({ '10297': { '2015-12-31T00:00:00.000+01:00': 625.5 } }),
+    });
+
+    const result = await getPeaks({
+      metric: 'demand',
+      region: 'melilla',
+      period: { start: '2015-12-01', end: '2015-12-31' },
+    });
+
+    expect(JSON.parse(textOf(result))).toMatchObject({ day: { energy: 625.5 } });
+    expect(JSON.parse(textOf(result))).not.toHaveProperty('hour');
+  });
+
+  test('gives the highest hour of Melilla since 2016 in a period that starts before', async () => {
+    respondWith({
+      'demanda/demanda-maxima-horaria': bodyWith({
+        '1608': { '2016-01-20T20:00:00.000+01:00': 31.65 },
+      }),
       'demanda/evolucion': bodyWith({ '10297': { '2015-12-31T00:00:00.000+01:00': 625.5 } }),
     });
 
@@ -345,6 +363,7 @@ describe('get_peaks', () => {
       region: 'melilla',
       period: { start: '2015-12-01', end: '2016-01-31' },
       basis: 'metered',
+      hour: { region: 'melilla', time: '2016-01-20T20:00:00+01:00', energy: 31.65, unit: 'MWh' },
       day: { region: 'melilla', time: '2015-12-31T00:00:00+01:00', energy: 625.5, unit: 'MWh' },
       missing: [
         { start: '2015-12-01', end: '2015-12-30' },
@@ -860,7 +879,7 @@ describe('get_peaks', () => {
         },
         hour: {
           description:
-            'Hour with the highest demand. Only for demand. In "canary_islands", "balearic_islands", "ceuta" and "melilla", absent in a period that starts before 2016-01-01.',
+            'Hour with the highest demand. Only for demand. In "canary_islands", "balearic_islands", "ceuta" and "melilla", a period only has it from 2016-01-01 on: if it starts before, this is the highest hour since that day, and if it ends before, this is absent.',
           properties: {
             region: {
               description: 'Part of Spain that consumed it. For "spain", it is that of "mainland".',

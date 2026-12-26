@@ -48,7 +48,7 @@ const startOf = (day: string) => {
   return `${day}T00:00:00.000${offset}`;
 };
 
-const bodyWith = (figuresByDay: Readonly<Record<string, Figures>>) => {
+const bodyWith = (figuresByDay: Readonly<Record<string, Figures>>, lastUpdate?: string) => {
   const valuesOf = (code: string) =>
     Object.entries(figuresByDay).flatMap(([day, figures]) => {
       const value = figures[code];
@@ -61,7 +61,7 @@ const bodyWith = (figuresByDay: Readonly<Record<string, Figures>>) => {
       id: group,
       attributes: {
         content: codes
-          .map((id) => ({ id, attributes: { values: valuesOf(id) } }))
+          .map((id) => ({ id, attributes: { 'last-update': lastUpdate, values: valuesOf(id) } }))
           .filter(({ attributes }) => attributes.values.length > 0),
       },
     })),
@@ -74,7 +74,8 @@ const respondWith = (bodies: Readonly<Record<string, unknown>>) =>
       async (input: string | URL | Request) => {
         const url = new URL(input instanceof Request ? input.url : input);
         const { time_trunc: granularity, start_date: start } = Object.fromEntries(url.searchParams);
-        const body = bodies[`${granularity} from ${start?.slice(0, 10)}`];
+        const body =
+          bodies[`${granularity} from ${start?.slice(0, 10)}`] ?? bodies[`${granularity}`];
 
         if (body === undefined) {
           throw new Error(`Unexpected request to ${url.href}.`);
@@ -92,9 +93,33 @@ const noData = () =>
     { status: 502 },
   );
 
-const dayWithoutBatteries: Figures = { '10296': 700000, '1445': 10000, '1472': -20000 };
+const dayWithoutBatteries: Figures = {
+  '10296': 700000,
+  '1445': 10000,
+  '1472': -20000,
+  '10483': -10000,
+};
 
-const dayWithBatteries: Figures = { ...dayWithoutBatteries, '2180': 28.5, '2181': -900 };
+const dayWithBatteries: Figures = {
+  ...dayWithoutBatteries,
+  '2180': 28.5,
+  '2181': -900,
+  '10483': -10871.5,
+};
+
+const dayInMilliseconds = 86_400_000;
+
+const eachDay = (start: string, end: string, figures: Figures) => {
+  const first = Date.parse(start);
+  const length = (Date.parse(end) - first) / dayInMilliseconds + 1;
+
+  return Object.fromEntries(
+    Array.from({ length }, (_, index) => [
+      new Date(first + index * dayInMilliseconds).toISOString().slice(0, 10),
+      figures,
+    ]),
+  );
+};
 
 const lastDays = bodyWith({
   '2026-10-26': dayWithBatteries,
@@ -105,6 +130,23 @@ const lastDays = bodyWith({
 const galicianMonths = bodyWith({
   '2025-01-01': { '10338': 2655053.236, '1694': 20338.728, '1721': -84521.452 },
   '2026-08-01': { '10338': 1046402.271, '1694': 38130.359, '1721': -75222.47 },
+});
+
+const catalanMonths = bodyWith({
+  '2025-01-01': {
+    '10338': 3525783.872,
+    '10484': -16067.334,
+    '1722': 518192.274,
+    '10339': 4027908.812,
+  },
+  '2026-06-01': {
+    '10338': 3393427.367,
+    '10484': -21282.524,
+    '1722': 537184.518,
+    '10339': 3909329.361,
+  },
+  '2026-07-01': { '10338': 3700506.061, '10484': -10205.336, '10339': 3690300.725 },
+  '2026-08-01': { '10338': 3550815.796, '10484': -10339.283, '10339': 3540476.513 },
 });
 
 const notPublished = (technology: string, start: string, end: string) => ({
@@ -319,36 +361,49 @@ describe('get_storage', () => {
     });
   });
 
-  test('gives no balance of an autonomous community, whose exchanges arrive later', async () => {
-    respondWith({
-      'month from 2024-01-01': bodyWith({
-        '2024-01-01': {
-          '10338': 2655053.236,
-          '1694': 20338.728,
-          '1721': -84521.452,
-          '1722': -1276713.285,
-          '10339': 1314157.227,
-        },
-      }),
-    });
+  test('gives the balance of an autonomous community, with its exchanges with the rest of Spain and abroad', async () => {
+    respondWith({ month: catalanMonths });
 
     const result = await getStorage({
-      region: 'galicia',
-      period: { start: '2024-01-01', end: '2024-01-31' },
+      region: 'catalonia',
+      period: { start: '2025-01-01', end: '2025-01-31' },
       granularity: 'month',
     });
 
-    expect(result.structuredContent).toHaveProperty('total', {
-      delivered: 20338.728,
-      consumed: 84521.452,
-      netConsumed: 64182.724,
+    expect(result.structuredContent).toMatchObject({
+      total: { netConsumed: 16067.334 },
+      points: [{ time: '2025-01-01T00:00:00+01:00', netConsumed: 16067.334 }],
     });
-    expect(result.structuredContent).not.toHaveProperty('balance');
+    expect(result.structuredContent).toHaveProperty('balance', {
+      generation: 3525783.872,
+      netImports: 518192.274,
+      demand: 4027908.812,
+    });
+  });
+
+  test('marks the balance of an autonomous community as partial, and not its storage, while some month has no exchanges', async () => {
+    respondWith({ month: catalanMonths });
+
+    const result = await getStorage({
+      region: 'catalonia',
+      period: { start: '2026-06-01', end: '2026-08-31' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toHaveProperty('balance', {
+      generation: 10644749.224,
+      netImports: 537184.518,
+      demand: 11140106.599,
+      partial: true,
+    });
+    expect(partialPointsOf(result)).toEqual([]);
   });
 
   test('answers with no figures and no error in an autonomous community without storage', async () => {
     respondWith({
-      'month from 2024-01-01': bodyWith({ '2024-01-01': { '10338': 104575.471 } }),
+      'month from 2024-01-01': bodyWith({
+        '2024-01-01': { '10338': 104575.471, '1722': 2499761.743, '10339': 2604337.214 },
+      }),
     });
 
     const result = await getStorage({
@@ -364,6 +419,7 @@ describe('get_storage', () => {
       unit: 'MWh',
       total: {},
       technologies: {},
+      balance: { generation: 104575.471, netImports: 2499761.743, demand: 2604337.214 },
       points: [],
       missing: [
         withoutFigures('pumped_hydro', '2024-01-01', '2024-01-31'),
@@ -372,7 +428,7 @@ describe('get_storage', () => {
     });
   });
 
-  test('leaves out of the balance the figure that some point lacks', async () => {
+  test('adds up the published figures of the balance, and marks it as partial, when some point has no demand', async () => {
     respondWith({
       'month from 2026-01-01': bodyWith({
         '2026-01-01': { '10296': 25591418.629, '1474': -1066951.74, '10297': 24199592.87 },
@@ -385,7 +441,12 @@ describe('get_storage', () => {
       granularity: 'month',
     });
 
-    expect(JSON.parse(textOf(result))).toHaveProperty('balance', { generation: 46591419.129 });
+    expect(result.structuredContent).toHaveProperty('balance', {
+      generation: 46591419.129,
+      netImports: -1066951.74,
+      demand: 24199592.87,
+      partial: true,
+    });
   });
 
   test('marks the current month as partial, and says from which day each technology is not published', async () => {
@@ -402,7 +463,7 @@ describe('get_storage', () => {
           '10297': 17485817.431,
         },
       }),
-      'day from 2026-10-26': lastDays,
+      day: lastDays,
     });
 
     const result = await getStorage({
@@ -424,7 +485,12 @@ describe('get_storage', () => {
       unit: 'MWh',
       total,
       technologies,
-      balance: { generation: 19303785.27, netImports: -1552007.132, demand: 17485817.431 },
+      balance: {
+        generation: 19303785.27,
+        netImports: -1552007.132,
+        demand: 17485817.431,
+        partial: true,
+      },
       points: [{ time: '2026-12-01T00:00:00+01:00', ...total, technologies, partial: true }],
       missing: [
         notPublished('pumped_hydro', '2026-12-24', '2026-12-25'),
@@ -450,7 +516,7 @@ describe('get_storage', () => {
       'year from 2026-01-01': bodyWith({
         '2026-01-01': { ...figures, '2180': 47065, '2181': -73556 },
       }),
-      'day from 2026-10-26': lastDays,
+      day: lastDays,
     });
 
     const result = await getStorage({
@@ -470,7 +536,7 @@ describe('get_storage', () => {
     expect(partialPointsOf(result)).toEqual(['2026-01-01']);
   });
 
-  test('says which days the batteries lack, and marks as partial all the days of their last month', async () => {
+  test('says which days the batteries lack, and marks as partial only those days', async () => {
     respondWith({
       'day from 2026-12-09': bodyWith({
         '2026-12-09': dayWithBatteries,
@@ -478,7 +544,7 @@ describe('get_storage', () => {
         '2026-12-11': dayWithoutBatteries,
         '2026-12-12': dayWithoutBatteries,
       }),
-      'day from 2026-10-26': lastDays,
+      day: lastDays,
     });
 
     const result = await getStorage({
@@ -494,12 +560,7 @@ describe('get_storage', () => {
       },
       missing: [notPublished('batteries', '2026-12-11', '2026-12-12')],
     });
-    expect(partialPointsOf(result)).toEqual([
-      '2026-12-09',
-      '2026-12-10',
-      '2026-12-11',
-      '2026-12-12',
-    ]);
+    expect(partialPointsOf(result)).toEqual(['2026-12-11', '2026-12-12']);
   });
 
   test('says that batteries are not published since the day after their last figure, whichever flow has it', async () => {
@@ -512,10 +573,7 @@ describe('get_storage', () => {
       '2026-12-12': { '10296': 24345.651 },
     };
 
-    respondWith({
-      'day from 2026-12-07': bodyWith(days),
-      'day from 2026-10-26': bodyWith(days),
-    });
+    respondWith({ day: bodyWith(days) });
 
     const result = await getStorage({
       region: 'canary_islands',
@@ -530,39 +588,22 @@ describe('get_storage', () => {
     ]);
   });
 
-  test('does not mark as partial the last day of the month before that of the last battery figures', async () => {
-    respondWith({
-      'day from 2026-11-30': bodyWith({
-        '2026-11-30': dayWithBatteries,
-        '2026-12-01': dayWithBatteries,
-      }),
-      'day from 2026-10-26': lastDays,
-    });
-
-    const result = await getStorage({
-      period: { start: '2026-11-30', end: '2026-12-01' },
-      granularity: 'day',
-    });
-
-    expect(result.structuredContent).toHaveProperty('missing', []);
-    expect(partialPointsOf(result)).toEqual(['2026-12-01']);
-  });
-
   test.each([
-    ['still partial while batteries have no data of January', '2026-12-31', ['2026-12-01']],
-    ['complete once batteries have data of January', '2027-01-02', []],
-  ])('gives December in January as %s', async (_case, lastBatteryDay, partialPoints) => {
+    [
+      'partial while the batteries lack its last day',
+      '2026-12-30',
+      ['2026-12-01'],
+      [notPublished('batteries', '2026-12-31', '2026-12-31')],
+    ],
+    ['whole once the batteries have all its days', '2026-12-31', [], []],
+  ])('gives December in January as %s', async (_case, lastBatteryDay, partialPoints, missing) => {
     setSystemTime(new Date('2027-01-05T12:00:00+01:00'));
-
-    const daysUntilToday = bodyWith({
-      [lastBatteryDay]: dayWithBatteries,
-      '2027-01-03': dayWithoutBatteries,
-    });
-
     respondWith({
-      'month from 2026-12-01': bodyWith({ '2026-12-01': dayWithBatteries }),
-      'day from 2026-11-06': daysUntilToday,
-      'day from 2027-01-01': daysUntilToday,
+      month: bodyWith({ '2026-12-01': dayWithBatteries }),
+      day: bodyWith({
+        ...eachDay('2026-12-01', '2027-01-03', dayWithoutBatteries),
+        ...eachDay('2026-12-01', lastBatteryDay, dayWithBatteries),
+      }),
     });
 
     const result = await getStorage({
@@ -570,11 +611,94 @@ describe('get_storage', () => {
       granularity: 'month',
     });
 
-    expect(result.structuredContent).toHaveProperty('missing', []);
+    expect(result.structuredContent).toHaveProperty('missing', missing);
     expect(partialPointsOf(result)).toEqual(partialPoints);
   });
 
-  test('gives a missing figure as absent, with no net consumption, and a published zero as a zero', async () => {
+  test('marks a day that was not over at the last update as partial, and the balance with it', async () => {
+    respondWith({
+      day: bodyWith(
+        eachDay('2026-12-01', '2026-12-23', dayWithBatteries),
+        '2026-12-23T11:38:05.000+01:00',
+      ),
+    });
+
+    const result = await getStorage({
+      period: { start: '2026-12-22', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({ balance: { partial: true }, missing: [] });
+    expect(partialPointsOf(result)).toEqual(['2026-12-23']);
+  });
+
+  test('gives the balance of a period as whole when all its days were over at the last update', async () => {
+    respondWith({
+      day: bodyWith(
+        eachDay('2026-12-01', '2026-12-23', { ...dayWithBatteries, '10297': 689128.5 }),
+        '2026-12-23T11:38:05.000+01:00',
+      ),
+    });
+
+    const result = await getStorage({
+      period: { start: '2026-12-21', end: '2026-12-22' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toHaveProperty('balance', {
+      generation: 1400000,
+      demand: 1378257,
+    });
+    expect(partialPointsOf(result)).toEqual([]);
+  });
+
+  test.each([
+    ['partial when it was last updated on its last day', '2026-11-30T18:29:30.000+01:00', true],
+    ['whole when it was updated after its last day', '2026-12-01T11:38:05.000+01:00', false],
+  ])('gives the month just finished as %s', async (_case, lastUpdate, isPartial) => {
+    setSystemTime(new Date('2026-12-02T12:00:00+01:00'));
+
+    const figures = { ...dayWithBatteries, '10297': 689128.5 };
+
+    respondWith({
+      month: bodyWith({ '2026-11-01': figures }),
+      day: bodyWith(eachDay('2026-10-03', '2026-11-30', figures), lastUpdate),
+    });
+
+    const result = await getStorage({
+      period: { start: '2026-11-01', end: '2026-11-30' },
+      granularity: 'month',
+    });
+
+    const { balance, points, missing } = storageSchema.parse(result.structuredContent);
+
+    expect(balance.partial ?? false).toBe(isPartial);
+    expect(points.map(({ partial }) => partial ?? false)).toEqual([isPartial]);
+    expect(missing).toEqual([]);
+  });
+
+  test('marks the current month of an autonomous community as partial once it has figures', async () => {
+    const figures = {
+      '10338': 3393427.367,
+      '1694': 15445.341,
+      '1721': -26541.91,
+      '1722': 537184.518,
+      '10339': 3909329.361,
+    };
+
+    respondWith({ month: bodyWith({ '2026-11-01': figures, '2026-12-01': figures }) });
+
+    const result = await getStorage({
+      region: 'catalonia',
+      period: { start: '2026-11-01', end: '2026-12-25' },
+      granularity: 'month',
+    });
+
+    expect(result.structuredContent).toMatchObject({ balance: { partial: true } });
+    expect(partialPointsOf(result)).toEqual(['2026-12-01']);
+  });
+
+  test('gives a missing figure as absent, with the published net consumption, and a published zero as a zero', async () => {
     respondWith({
       'month from 2026-01-01': bodyWith({
         '2026-01-01': { '10296': 770559.799, '2180': 0, '2181': -10.08, '10483': -10.08 },
@@ -589,7 +713,11 @@ describe('get_storage', () => {
     });
 
     expect(JSON.parse(textOf(result))).toMatchObject({
-      points: [{ delivered: 0, consumed: 10.08, netConsumed: 10.08 }, { consumed: 14.559 }],
+      total: { delivered: 0, consumed: 24.639, netConsumed: 24.639 },
+      points: [
+        { delivered: 0, consumed: 10.08, netConsumed: 10.08 },
+        { consumed: 14.559, netConsumed: 14.559 },
+      ],
       missing: [
         withoutFigures('pumped_hydro', '2026-01-01', '2026-02-28'),
         withoutFigures('batteries', '2026-02-01', '2026-02-28', 'delivered'),
@@ -598,17 +726,35 @@ describe('get_storage', () => {
     expect(JSON.parse(textOf(result)).points[1]).toEqual({
       time: '2026-02-01T00:00:00+01:00',
       consumed: 14.559,
+      netConsumed: 14.559,
       technologies: { batteries: { consumed: 14.559 } },
     });
+  });
+
+  test('gives no net consumption of a point whose balance is not published, and adds up those that are', async () => {
+    respondWith({
+      'month from 2024-01-01': bodyWith({
+        '2024-01-01': { '10296': 700000, '1445': 100.5, '1472': -300.75, '10483': -200.25 },
+        '2024-02-01': { '10296': 700000, '1445': 50.5, '1472': -80.75 },
+      }),
+    });
+
+    const result = await getStorage({
+      period: { start: '2024-01-01', end: '2024-02-29' },
+      granularity: 'month',
+    });
+
+    expect(JSON.parse(textOf(result))).toMatchObject({
+      total: { delivered: 151, consumed: 381.5, netConsumed: 200.25 },
+      points: [{ netConsumed: 200.25 }, { delivered: 50.5, consumed: 80.75 }],
+    });
+    expect(JSON.parse(textOf(result))).not.toHaveProperty('points[1].netConsumed');
   });
 
   test('says that a technology with no data is not published only since the generation is not', async () => {
     const day = { '10296': 700.5, '10297': 700.5 };
 
-    respondWith({
-      'day from 2026-12-22': bodyWith({ '2026-12-22': day, '2026-12-23': day }),
-      'day from 2026-10-26': bodyWith({ '2026-12-22': day, '2026-12-23': day }),
-    });
+    respondWith({ day: bodyWith({ '2026-12-22': day, '2026-12-23': day }) });
 
     const result = await getStorage({
       region: 'ceuta',
@@ -634,8 +780,7 @@ describe('get_storage', () => {
         '2026-07-01': { '10338': 1000000.5, '1694': 30000.5, '1721': -70000.5 },
         '2026-08-01': { '10338': 1046402.271, '1694': 38130.359, '1721': -75222.47 },
       }),
-      'month from 2025-01-01': galicianMonths,
-      'month from 2026-01-01': galicianMonths,
+      month: galicianMonths,
     });
 
     const result = await getStorage({
@@ -661,10 +806,10 @@ describe('get_storage', () => {
           '1721': -604705.388,
           '2182': 4234.326,
           '2183': -4781.704,
+          '10484': -367652.788,
         },
       }),
-      'month from 2025-01-01': galicianMonths,
-      'month from 2026-01-01': galicianMonths,
+      month: galicianMonths,
     });
 
     const result = await getStorage({
@@ -713,7 +858,7 @@ describe('get_storage', () => {
   );
 
   test('explains until which day there is data when none of the period is published yet', async () => {
-    respondWith({ 'day from 2026-12-24': noData(), 'day from 2026-10-26': lastDays });
+    respondWith({ 'day from 2026-12-24': noData(), day: lastDays });
 
     const result = await getStorage({
       period: { start: '2026-12-24', end: '2026-12-25' },
@@ -729,8 +874,7 @@ describe('get_storage', () => {
   test('explains until which month there is data of an autonomous community', async () => {
     respondWith({
       'month from 2026-09-01': noData(),
-      'month from 2025-01-01': galicianMonths,
-      'month from 2026-01-01': galicianMonths,
+      month: galicianMonths,
     });
 
     const result = await getStorage({
@@ -799,7 +943,7 @@ describe('get_storage', () => {
           region: {
             default: 'spain',
             description:
-              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late and without "balance".',
+              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The data of all of them reaches today or a couple of days ago, except that of batteries, about two weeks late. Autonomous communities have data by month and year only, published about four months late, and about six in the case of the exchanges of "balance".',
           },
           period: {
             description:
@@ -828,7 +972,7 @@ describe('get_storage', () => {
       },
       netConsumed: {
         description:
-          '"consumed" minus "delivered". Positive: storage took more than it gave back, which is the usual case. Negative: it gave back more. It is not a measure of losses. Absent when either of them is.',
+          'Electricity that storage took from the grid minus the electricity it gave back. Positive: it took more, which is the usual case. Negative: it gave back more. It is not a measure of losses. For all the storage together it has its own figure, also when "delivered" or "consumed" is absent. For one technology, it is absent when either of them is.',
       },
     };
 
@@ -852,18 +996,22 @@ describe('get_storage', () => {
         },
         balance: {
           description:
-            'Why generation does not match demand, in the days of the period published so far: demand = generation + total.delivered - total.consumed + netImports, leaving out the figures that "total" does not have and, in "canary_islands", "ceuta" and "melilla", which have no links, "netImports". In any other region without "netImports", the sum cannot be made for that period: use a later "start". Absent for autonomous communities.',
+            'Why generation does not match demand, in the days of the period published so far: demand = generation - total.netConsumed + netImports, leaving out the figures that are absent.',
           properties: {
             generation: {
               description: 'Electricity generated. It does not include what storage delivered.',
             },
             netImports: {
               description:
-                'Electricity that entered the region minus the electricity that left it, through its links with other countries and, for "mainland" and "balearic_islands", through the link between them. Positive: more entered than left. Absent when the region has no links, or there is no figure for part of the period.',
+                'Electricity that entered the region minus the electricity that left it: through its links with other countries, through the link between them for "mainland" and "balearic_islands", and with the rest of Spain and abroad for autonomous communities. Positive: more entered than left. Absent when there is no figure, such as in "canary_islands", "ceuta" and "melilla", which have no links.',
             },
             demand: {
               description:
-                'Electricity demand. It does not include what storage took from the grid. Absent when there is no figure for part of the period.',
+                'Electricity demand. It does not include what storage took from the grid. Absent when there is no figure.',
+            },
+            partial: {
+              description:
+                'Present when the balance is not whole: some days are not published yet or were not over at the last update, some point has no demand, or an autonomous community has months without exchanges, whose demand does not include them yet. The figures only cover the data there is.',
             },
           },
         },
@@ -879,7 +1027,7 @@ describe('get_storage', () => {
               },
               partial: {
                 description:
-                  'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or its battery figures are of a month that is still open. Its figures, and those of the whole period, will change.',
+                  'Present when the figures of the point are not complete yet: some of its days are not published, which "missing" lists, or were not over at the last update. Its figures, and those of the whole period, will change.',
               },
             },
           },

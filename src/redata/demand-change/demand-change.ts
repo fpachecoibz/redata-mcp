@@ -1,5 +1,5 @@
 import { asCall } from '../shared/call.ts';
-import type { DemandPublication } from '../shared/demand-publication.ts';
+import type { DailyPublication } from '../shared/daily-publication.ts';
 import { checkPeriod } from '../shared/limits.ts';
 import {
   addDays,
@@ -20,7 +20,7 @@ const firstDay = '2011-01-01';
 
 const describeChange = ({ change, components }: Change) => ({ change, components });
 
-const describeMonth = (month: string, { daysWithData, pendingDays }: DemandPublication) => {
+const describeMonth = (month: string, { daysWithData, pendingDays }: DailyPublication) => {
   const isInMonth = (day: string) => firstDayOf(day, 'month') === month;
   const isWhole = !pendingDays.some(isInMonth);
 
@@ -33,7 +33,7 @@ const describeMonth = (month: string, { daysWithData, pendingDays }: DemandPubli
 const describePoint = (
   change: Change,
   granularity: DemandChangeGranularity,
-  publication: DemandPublication,
+  publication: DailyPublication,
 ) => {
   const { isWhole, lastDay } = describeMonth(change.day, publication);
   const isPartial = !isWhole || lastDay !== lastDayOf(change.day, granularity);
@@ -53,7 +53,7 @@ const findStartOf12Months = (end: string) => {
   return start.toISOString().slice(0, 10);
 };
 
-const describeLast12Months = (change: Change, publication: DemandPublication) => {
+const describeLast12Months = (change: Change, publication: DailyPublication) => {
   const { isWhole, lastDay } = describeMonth(change.day, publication);
   const end = lastDay ?? lastDayOf(change.day, 'month');
 

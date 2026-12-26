@@ -1,14 +1,14 @@
 import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
-import { sum, sumIfComplete } from '../shared/numbers.ts';
-import { getToday } from '../shared/periods.ts';
+import { sum } from '../shared/numbers.ts';
+import { findPointsWith, getToday } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
 import { isCommunity } from '../shared/regions.ts';
 import { requestBalance } from './balance.ts';
 import type { BalancePoint, Flow } from './balance.ts';
-import { findGaps, isPartial } from './gaps.ts';
+import { findGaps, lacksDays } from './gaps.ts';
 import { requestPublication } from './publication.ts';
 import { storageTechnologySchema } from './storage-technology.schema.ts';
 import type { Storage } from './storage.schema.ts';
@@ -23,34 +23,56 @@ const dataSeries = {
   communityStart: { month: '2011-01-01', year: '2011-01-01' },
 } as const;
 
-const addUp = (flows: readonly Flow[]) => {
-  const sumOf = (direction: Flow['direction']) => {
-    const values = flows.filter((flow) => flow.direction === direction).map(({ value }) => value);
+const sumPublished = (values: ReadonlyArray<number | undefined>) => {
+  const figures = values.filter((value) => value !== undefined);
 
-    return values.length > 0 ? sum(values) : undefined;
-  };
+  return figures.length > 0 ? sum(figures) : undefined;
+};
 
-  const delivered = sumOf('delivered');
-  const consumed = sumOf('consumed');
+const addUpFlows = (flows: readonly Flow[]) => {
+  const sumOf = (direction: Flow['direction']) =>
+    sumPublished(flows.filter((flow) => flow.direction === direction).map(({ value }) => value));
+
+  return { delivered: sumOf('delivered'), consumed: sumOf('consumed') };
+};
+
+const addUp = (points: readonly BalancePoint[]) => ({
+  ...addUpFlows(points.flatMap(({ flows }) => flows)),
+  netConsumed: sumPublished(points.map(({ netConsumed }) => netConsumed)),
+});
+
+const addUpTechnology = (flows: readonly Flow[]) => {
+  const { delivered, consumed } = addUpFlows(flows);
   const netConsumed =
     delivered === undefined || consumed === undefined ? undefined : sum([consumed, -delivered]);
 
   return { delivered, consumed, netConsumed };
 };
 
-const addUpByTechnology = (flows: readonly Flow[]) =>
-  Object.fromEntries(
+const addUpByTechnology = (points: readonly BalancePoint[]) => {
+  const flows = points.flatMap((point) => point.flows);
+
+  return Object.fromEntries(
     [...Map.groupBy(flows, ({ technology }) => technology)].map(([technology, itsFlows]) => [
       technology,
-      addUp(itsFlows),
+      addUpTechnology(itsFlows),
     ]),
   );
+};
 
-const addUpBalance = (points: readonly BalancePoint[]) => ({
-  generation: sum(points.map(({ generation }) => generation)),
-  netImports: sumIfComplete(points.map(({ netImports }) => netImports)),
-  demand: sumIfComplete(points.map(({ demand }) => demand)),
-});
+const addUpBalance = (points: readonly BalancePoint[], hasPendingDays: boolean) => {
+  const isPartialBalance = hasPendingDays || points.some(({ demand }) => demand === undefined);
+
+  return {
+    generation: sum(points.map(({ generation }) => generation)),
+    netImports: sumPublished(points.map(({ netImports }) => netImports)),
+    demand: sumPublished(points.map(({ demand }) => demand)),
+    ...(isPartialBalance && { partial: true as const }),
+  };
+};
+
+const hasStorage = ({ flows, netConsumed }: BalancePoint) =>
+  flows.length > 0 || netConsumed !== undefined;
 
 /**
  * Gets the electricity that storage gave back to the grid and took from it in a region over a
@@ -85,26 +107,33 @@ export const getStorage = asCall(async (query: StorageQuery): Promise<Storage> =
   }
 
   const isDetailed = hasDetailedPoints(period, granularity);
-  const flows = points.flatMap((point) => point.flows);
 
   const missing = storageTechnologySchema.options.flatMap((technology) =>
     findGaps(technology, query, points, publication),
   );
 
+  const pendingPoints = findPointsWith(publication?.pendingDays ?? [], granularity);
+
+  const hasPendingBalance =
+    publication?.pendingBalanceDays.some((day) => day >= period.start && day <= period.end) ??
+    false;
+
+  const isPartial = (day: string) => pendingPoints.has(day) || lacksDays(day, granularity, missing);
+
   const describePoint = (point: BalancePoint) => ({
     time: point.time,
-    ...addUp(point.flows),
-    ...(isDetailed && { technologies: addUpByTechnology(point.flows) }),
-    ...(isPartial(point, granularity, missing, publication) && { partial: true as const }),
+    ...addUp([point]),
+    ...(isDetailed && { technologies: addUpByTechnology([point]) }),
+    ...(isPartial(point.day) && { partial: true as const }),
   });
 
   return {
     ...query,
     unit: 'MWh',
-    total: addUp(flows),
-    technologies: addUpByTechnology(flows),
-    ...(!isCommunity(region) && { balance: addUpBalance(points) }),
-    points: points.filter((point) => point.flows.length > 0).map((point) => describePoint(point)),
+    total: addUp(points),
+    technologies: addUpByTechnology(points),
+    balance: addUpBalance(points, hasPendingBalance),
+    points: points.filter(hasStorage).map((point) => describePoint(point)),
     missing,
   };
 });

@@ -12,16 +12,36 @@ import {
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
+import { generationSchema } from '../../redata/index.ts';
 import { createServer } from '../../server.ts';
 
-const bodyWith = (indicators: Readonly<Record<string, Readonly<Record<string, number>>>>) => ({
+const bodyWith = (
+  indicators: Readonly<Record<string, Readonly<Record<string, number>>>>,
+  lastUpdate?: string,
+) => ({
   included: Object.entries(indicators).map(([id, values]) => ({
     id,
     attributes: {
+      'last-update': lastUpdate,
       values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
     },
   })),
 });
+
+const dayInMilliseconds = 86_400_000;
+
+const eachWinterDay = (firstDay: string, lastDay: string, value: number) => {
+  const first = Date.parse(firstDay);
+  const length = (Date.parse(lastDay) - first) / dayInMilliseconds + 1;
+
+  return Object.fromEntries(
+    Array.from({ length }, (_, index) => {
+      const day = new Date(first + index * dayInMilliseconds).toISOString().slice(0, 10);
+
+      return [`${day}T00:00:00.000+01:00`, value];
+    }),
+  );
+};
 
 const respondWith = (...bodies: readonly unknown[]) => {
   const fetch = spyOn(globalThis, 'fetch');
@@ -180,7 +200,7 @@ describe('get_generation', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. "hydro" leaves out pumped storage. For pumped storage and batteries, which are not new generation, or for why generation does not match demand, use get_storage. For the electricity imported from or exported to other countries, use get_exchanges. For the CO2 emitted by generating it, use get_emissions. For the day with the most renewable generation, or its all-time record, use get_peaks. It does not cover hourly generation, records by technology or installed capacity.',
+        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. The figures of Spain and its electricity systems reach today or a couple of days ago, and "partial" marks the points that are not complete yet. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. "hydro" leaves out pumped storage. For pumped storage and batteries, which are not new generation, or for why generation does not match demand, use get_storage. For the electricity imported from or exported to other countries, use get_exchanges. For the CO2 emitted by generating it, use get_emissions. For the day with the most renewable generation, or its all-time record, use get_peaks. It does not cover hourly generation, records by technology or installed capacity.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -249,7 +269,7 @@ describe('get_generation', () => {
               },
               partial: {
                 description:
-                  'Present when the point does not have all its data yet, such as the current month. Its figures, and those of the whole period, will grow.',
+                  'Present when the point does not have all its data yet, such as the current month: it has days still to come, not published yet or not over at the last update. Its figures, and those of the whole period, will change.',
               },
             },
           },
@@ -431,6 +451,110 @@ describe('get_generation', () => {
       expect(result.structuredContent).not.toHaveProperty('points[0].partial');
     },
   );
+
+  test('marks a day that was not over at the last update as partial', async () => {
+    setSystemTime(new Date('2026-12-25T12:00:00+01:00'));
+    respondWith(
+      bodyWith(
+        {
+          '10296': {
+            '2026-12-22T00:00:00.000+01:00': 903407.151,
+            '2026-12-23T00:00:00.000+01:00': 822876.795,
+          },
+        },
+        '2026-12-23T11:38:05.000+01:00',
+      ),
+    );
+
+    const result = await getGeneration({
+      period: { start: '2026-12-22', end: '2026-12-25' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      points: [{ total: 903407.151 }, { total: 822876.795, partial: true }],
+    });
+    expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+  });
+
+  test('marks the days by the update of their own month, and not by that of the first one', async () => {
+    const days = {
+      '2026-10-31T00:00:00.000+01:00': 616914.026,
+      '2026-12-21T00:00:00.000+01:00': 789792.006,
+      '2026-12-22T00:00:00.000+01:00': 771858.351,
+    };
+
+    respondByStart({
+      '2026-10-15': bodyWith({ '10296': days }, '2026-12-11T16:41:08.000+01:00'),
+      '2026-12-01': bodyWith({ '10296': days }, '2026-12-22T11:38:05.000+01:00'),
+    });
+
+    const result = await getGeneration({
+      region: 'mainland',
+      period: { start: '2026-10-15', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      points: [
+        { time: '2026-10-31T00:00:00+01:00', total: 616914.026 },
+        { time: '2026-12-21T00:00:00+01:00', total: 789792.006 },
+        { time: '2026-12-22T00:00:00+01:00', total: 771858.351, partial: true },
+      ],
+    });
+    expect(result.structuredContent).not.toHaveProperty('points[1].partial');
+  });
+
+  test.each([
+    ['lacks its last day', '2026-11-29', '2026-12-01T11:38:05.000+01:00', true],
+    ['was last updated on its last day', '2026-11-30', '2026-11-30T11:38:05.000+01:00', true],
+    ['has all its days', '2026-11-30', '2026-12-01T11:38:05.000+01:00', false],
+  ])(
+    'tells whether the month just finished is partial when it %s',
+    async (_case, lastDay, lastUpdate, isPartial) => {
+      setSystemTime(new Date('2026-12-02T12:00:00+01:00'));
+      respondByStart({
+        '2026-10-01': bodyWith({
+          '10296': {
+            '2026-10-01T00:00:00.000+02:00': 22898194.9,
+            '2026-11-01T00:00:00.000+01:00': 23209123.338,
+          },
+        }),
+        '2026-11-22': bodyWith(
+          { '10296': eachWinterDay('2026-11-22', lastDay, 800000.5) },
+          lastUpdate,
+        ),
+      });
+
+      const result = await getGeneration({
+        period: { start: '2026-10-01', end: '2026-11-30' },
+        granularity: 'month',
+      });
+
+      const { points } = generationSchema.parse(result.structuredContent);
+
+      expect(points.map(({ partial }) => partial ?? false)).toEqual([false, isPartial]);
+    },
+  );
+
+  test('marks the year just finished as partial while its last day is not whole', async () => {
+    setSystemTime(new Date('2027-01-02T12:00:00+01:00'));
+    respondByStart({
+      '2026-01-01': bodyWith({ '10296': { '2026-01-01T00:00:00.000+01:00': 270000000.5 } }),
+      '2026-12-23': bodyWith(
+        { '10296': eachWinterDay('2026-12-23', '2026-12-31', 800000.5) },
+        '2026-12-31T18:29:30.000+01:00',
+      ),
+    });
+
+    const result = await getGeneration({
+      region: 'canary_islands',
+      period: { start: '2026-01-01', end: '2026-12-31' },
+      granularity: 'year',
+    });
+
+    expect(result.structuredContent).toHaveProperty('points[0].partial', true);
+  });
 
   test('does not mark as partial a finished day whose smallest technologies are late', async () => {
     respondWith(
