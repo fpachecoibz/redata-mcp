@@ -24,6 +24,12 @@ type PeriodData = Readonly<{
    * Whether the data exists by day.
    */
   isDaily: boolean;
+
+  /**
+   * Years that a period can have, for the data that takes too long to answer about as many as fit in
+   * one request.
+   */
+  maxYears?: number;
 }>;
 
 const findWholePeriodIfCut = (
@@ -116,11 +122,16 @@ export const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, mont
  *
  * @param period - Range of days to check.
  * @param granularity - Size of each point.
+ * @param maxYears - Points it can have by year, those of one request by default.
  * @throws {Error} If the period is too long.
  */
-export const checkLength = (period: Period, granularity: Granularity) => {
+export const checkLength = (
+  period: Period,
+  granularity: Granularity,
+  maxYears = maxPoints.year,
+) => {
   const points = countPoints(period, granularity);
-  const limit = maxPoints[granularity];
+  const limit = granularity === 'year' ? maxYears : maxPoints[granularity];
 
   if (points > limit) {
     throw new Error(
@@ -164,7 +175,7 @@ export const checkPeriod = (
 ) => {
   checkWholePointsToAvoidSilentCuts(period, granularity, today, data);
   checkStartToAvoidFalseOutage(period, granularity, data);
-  checkLength(period, granularity);
+  checkLength(period, granularity, data.maxYears);
 };
 
 /**

@@ -1,7 +1,7 @@
 import { asCall } from '../shared/call.ts';
 import { hasDetailedPoints } from '../shared/detail.ts';
 import { checkQuery } from '../shared/limits.ts';
-import { sum } from '../shared/numbers.ts';
+import { sum, sumPublished } from '../shared/numbers.ts';
 import { findPointsWith, getToday } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
 import type { Query } from '../shared/query.ts';
@@ -22,12 +22,6 @@ const dataSeries = {
   name: 'Storage data',
   communityStart: { month: '2011-01-01', year: '2011-01-01' },
 } as const;
-
-const sumPublished = (values: ReadonlyArray<number | undefined>) => {
-  const figures = values.filter((value) => value !== undefined);
-
-  return figures.length > 0 ? sum(figures) : undefined;
-};
 
 const addUpFlows = (flows: readonly Flow[]) => {
   const sumOf = (direction: Flow['direction']) =>

@@ -6,7 +6,7 @@ import {
 } from '../shared/grid-publication.ts';
 import type { GridRegion } from '../shared/grid-region.schema.ts';
 import { checkPeriod } from '../shared/limits.ts';
-import { sum } from '../shared/numbers.ts';
+import { sumPublished } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { findMissing, getToday, lastDayOf, splitByPoint } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
@@ -32,12 +32,6 @@ const describePoint = (
   ...point,
   ...(lacksMonths(day, publication) && { partial: true as const }),
 });
-
-const sumPublished = (figures: ReadonlyArray<number | undefined>) => {
-  const published = figures.filter((figure) => figure !== undefined);
-
-  return published.length > 0 ? sum(published) : undefined;
-};
 
 const addUp = (points: readonly PerformancePoint[], missing: readonly Period[]) => {
   const outages = points.map((point) => point.outages);
