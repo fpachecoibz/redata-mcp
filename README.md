@@ -4,25 +4,26 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Tools
 
-| Tool                   | Answers                                                                                                                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_demand`           | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
-| `get_demand_change`    | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
-| `get_generation`       | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                                  |
-| `get_storage`          | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
-| `get_peaks`            | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
-| `get_emissions`        | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
-| `get_exchanges`        | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                                 |
-| `get_grid_performance` | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
-| `get_grid_size`        | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
-| `get_prices`           | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
-| `get_price_breakdown`  | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                |
+| Tool                      | Answers                                                                                                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_demand`              | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
+| `get_demand_change`       | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
+| `get_generation`          | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                                  |
+| `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
+| `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
+| `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
+| `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                                 |
+| `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
+| `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
+| `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
+| `get_price_breakdown`     | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                |
+| `get_adjustment_services` | Which adjustment services keep the grid stable, how much energy each one moves, up and down, and at what price                                                                                      |
 
 The [notes](#notes) say what the data of each tool covers, how late it is published and how to read it.
 
@@ -151,6 +152,18 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Final price:** the average for all consumers, before tolls, charges and taxes, so it is not the cost of a bill.
 - **Averages:** weighted by energy, so the hours and months with more electricity count more.
 - **Cost in euros:** that of the adjustment services.
+
+### `get_adjustment_services`
+
+- **Regions:** the mainland.
+- **Detail:** by month or year since 2014. By month it covers up to 24 months at a time, and by year up to 3 years.
+- **Delay:** the month in progress reaches today or a couple of days ago, depending on the service. It is marked as partial, and so is a month or a year that ended less than about ten days ago.
+- **Services:** technical constraints, secondary reserve and the energy used from it, tertiary energy, deviation management and additional power reserve. One that was not used in a month or a year is left out.
+- **Energy:** in MWh, upward when plants generate more and downward when they generate less. The secondary reserve is power kept ready, in MW.
+- **Prices:** in €/MWh. The downward price is what plants pay back for the electricity that they do not generate. When it is negative, they are paid for it.
+- **Totals:** the total energy and the balancing energy are figures of their own, not the sum of the services.
+- **Whole period:** it adds up the energy, and gives the average of the prices that can be worked out from their months or years. The rest are in each month or year.
+- **Cost in euros:** in `get_price_breakdown`, with the weight of these services in the final price.
 
 ## Contributing
 

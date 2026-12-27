@@ -30,6 +30,31 @@ export const sumIfComplete = (values: ReadonlyArray<number | undefined>) => {
 };
 
 /**
+ * Adds up the figures that REData publishes, for those in which one that is missing is nothing to
+ * add.
+ *
+ * @param values - Figures to add, with those that are missing as `undefined`.
+ * @returns The sum of the others, with three decimals at most, or nothing when all are missing.
+ */
+export const sumPublished = (values: ReadonlyArray<number | undefined>) => {
+  const figures = values.filter((value) => value !== undefined);
+
+  return figures.length > 0 ? sum(figures) : undefined;
+};
+
+/**
+ * Calculates something from a figure that REData may not publish.
+ *
+ * @param figure - The figure, if it is published.
+ * @param calculate - Calculates the result from it.
+ * @returns The result, or nothing when there is no figure.
+ */
+export const ifPublished = <Figure, Result>(
+  figure: Figure | undefined,
+  calculate: (figure: Figure) => Result,
+) => (figure === undefined ? undefined : calculate(figure));
+
+/**
  * Rounds a price to cents, once nothing else is calculated from it.
  *
  * @param price - Price to round.

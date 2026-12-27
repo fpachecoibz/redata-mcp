@@ -1,6 +1,6 @@
 import { asCall } from '../shared/call.ts';
 import { checkPeriod } from '../shared/limits.ts';
-import { roundToCents, toPercentage } from '../shared/numbers.ts';
+import { ifPublished, roundToCents, toPercentage } from '../shared/numbers.ts';
 import { findMissing, getToday } from '../shared/periods.ts';
 import { findLastFinishedDay } from '../shared/publication.ts';
 import { averageByEnergy } from './averages.ts';
@@ -25,9 +25,6 @@ const requestPricesOfFinishedMonths = async (
     today,
   );
 };
-
-const ifPublished = (figure: number | undefined, calculate: (figure: number) => number) =>
-  figure === undefined ? undefined : calculate(figure);
 
 const describeFigures = (figures: PriceFigures) => {
   const { components, adjustmentsPrice, adjustmentsCost, energy } = figures;
