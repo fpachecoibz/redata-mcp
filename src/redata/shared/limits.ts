@@ -26,17 +26,28 @@ type PeriodData = Readonly<{
   isDaily: boolean;
 }>;
 
+const findWholePeriodIfCut = (
+  period: Period,
+  granularity: Granularity,
+  today: string,
+): Period | undefined => {
+  const start = firstDayOf(period.start, granularity);
+  const end = lastDayOf(period.end, granularity);
+  const endLeavesDataOut = period.end !== end && period.end < today;
+
+  return period.start !== start || endLeavesDataOut ? { start, end } : undefined;
+};
+
 const checkWholePointsToAvoidSilentCuts = (
   period: Period,
   granularity: Granularity,
   today: string,
   { isDaily }: PeriodData,
 ) => {
-  const start = firstDayOf(period.start, granularity);
-  const end = lastDayOf(period.end, granularity);
-  const endLeavesDataOut = period.end !== end && period.end < today;
+  const wholePeriod = findWholePeriodIfCut(period, granularity, today);
 
-  if (period.start !== start || endLeavesDataOut) {
+  if (wholePeriod) {
+    const { start, end } = wholePeriod;
     const alternative = isDaily ? ', or granularity "day" for the exact days' : '';
 
     throw new Error(
@@ -67,7 +78,38 @@ export const checkStartToAvoidFalseOutage = (
   }
 };
 
-const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, month: 24, year: 5 };
+/**
+ * Checks that REData can answer about the years of a period, for the data that is asked for without a
+ * granularity because it only exists by year.
+ *
+ * @param period - Range of days to check.
+ * @param today - Current day.
+ * @param data - Data asked for.
+ * @throws {Error} If the period cuts a year or starts before the data.
+ */
+export const checkYears = (
+  period: Period,
+  today: string,
+  data: Pick<PeriodData, 'name' | 'firstDay'>,
+) => {
+  const { name, firstDay } = data;
+  const wholePeriod = findWholePeriodIfCut(period, 'year', today);
+
+  if (wholePeriod) {
+    throw new Error(
+      `The period cuts a year. It must cover whole years, except the current one, which can end today: use ${wholePeriod.start} to ${wholePeriod.end}.`,
+    );
+  }
+
+  if (period.start < firstDay) {
+    throw new Error(`${name} starts on ${firstDay}. Use that date or a later one as "start".`);
+  }
+};
+
+/**
+ * Points that REData can give in one request, by their size.
+ */
+export const maxPoints: Readonly<Record<Granularity, number>> = { day: 366, month: 24, year: 5 };
 
 /**
  * Checks that a period does not have too many points.

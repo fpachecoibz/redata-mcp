@@ -4,23 +4,25 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, prices and what they are made of.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Tools
 
-| Tool                  | Answers                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_demand`          | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                     |
-| `get_demand_change`   | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying |
-| `get_generation`      | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                          |
-| `get_storage`         | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                            |
-| `get_peaks`           | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                   |
-| `get_emissions`       | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                           |
-| `get_exchanges`       | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                         |
-| `get_prices`          | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                             |
-| `get_price_breakdown` | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap        |
+| Tool                   | Answers                                                                                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_demand`           | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
+| `get_demand_change`    | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
+| `get_generation`       | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                                  |
+| `get_storage`          | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
+| `get_peaks`            | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
+| `get_emissions`        | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
+| `get_exchanges`        | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                                 |
+| `get_grid_performance` | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
+| `get_grid_size`        | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
+| `get_prices`           | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
+| `get_price_breakdown`  | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                |
 
 The [notes](#notes) say what the data of each tool covers, how late it is published and how to read it.
 
@@ -111,6 +113,25 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Detail:** by day since 2011, and by month or year since 1990.
 - **Delay:** published about two weeks late.
 - **Physical exchanges:** the figures are the electricity that crossed the border.
+
+### `get_grid_performance`
+
+- **Regions:** all of Spain, the mainland, the Canary Islands and the Balearic Islands.
+- **Detail:** by month or year. By month it covers up to 24 months at a time, and by year up to 5 years.
+- **First date:** 2015 for all of Spain, 2005 for the mainland, and 2006 for the Canary Islands and the Balearic Islands.
+- **Delay:** each month is published during the next one. The year in progress covers the months published so far, and is marked as partial.
+- **Outages:** those of the high-voltage transmission grid, not those of the local distribution networks that reach homes.
+- **Average interruption time:** in minutes. That of a year is not the sum of its months, so ask for it by year.
+- **Unavailability:** the percentage of the grid that was out of service, for planned work too. It does not mean that anyone lost supply.
+- **Causes:** force majeure and third parties have their own figure, which is not part of the total.
+
+### `get_grid_size`
+
+- **Regions:** all of Spain, the mainland, the Canary Islands and the Balearic Islands.
+- **Detail:** by year since 2005, with no limit on the number of years.
+- **Length:** that of the end of each year. The year in progress has the latest one published, and is marked as partial.
+- **Kilometers:** those of circuit, so a line that carries two circuits counts twice.
+- **Voltages:** 400 kV, 220 kV, and 132 kV or less.
 
 ### `get_prices`
 
