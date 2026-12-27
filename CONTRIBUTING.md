@@ -51,3 +51,5 @@ Commits and pull request titles follow [Conventional Commits](https://www.conven
 - `!` after the type, as in `feat!: rename the period parameter`, marks a breaking change. It raises the minor version before 1.0, and the major version after it.
 
 Merging that pull request creates the tag and the GitHub release, and stages the package on npm. A maintainer then approves it on npm to make it public.
+
+Once a day, a workflow publishes the latest version on npm to the [MCP Registry](https://registry.modelcontextprotocol.io), with the details in `server.json`. To publish it without waiting, run the `MCP Registry` workflow from the Actions tab.
