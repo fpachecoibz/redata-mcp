@@ -177,13 +177,11 @@ const renewableRecords = {
 
 const seasonsWith = (properties: Readonly<Record<string, unknown>>) => ({
   winter: {
-    description:
-      'All-time record of the months from October to May. Only for demand, without a period.',
+    description: 'All-time record of the months from October to May. Only without a period.',
     properties,
   },
   summer: {
-    description:
-      'All-time record of the months from June to September. Only for demand, without a period.',
+    description: 'All-time record of the months from June to September. Only without a period.',
     properties,
   },
 });
@@ -587,7 +585,7 @@ describe('get_peaks', () => {
       });
     });
 
-    test('returns the all-time record of renewable generation of Spain, without winter and summer', async () => {
+    test('returns the all-time record of renewable generation of Spain, with those of winter and summer', async () => {
       respondWith(renewableRecords);
 
       const result = await getPeaks({ metric: 'renewable_generation' });
@@ -600,6 +598,8 @@ describe('get_peaks', () => {
           time: '2026-01-09T00:00:00+01:00',
           energy: 610758.95,
           unit: 'MWh',
+          winter: { time: '2026-01-09T00:00:00+01:00', energy: 610758.95 },
+          summer: { time: '2026-06-29T00:00:00+02:00', energy: 546476.107 },
         },
       });
     });

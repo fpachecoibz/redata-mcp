@@ -1,4 +1,4 @@
-import { hourOf } from '../shared/hours.ts';
+import { dayOf, hourOf } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays, splitByPoint } from '../shared/periods.ts';
 import { requestIndicators } from '../shared/request.ts';
@@ -20,6 +20,8 @@ export type HourlyPricesByKind = Readonly<{
   spot: HourlyPrices;
 }>;
 
+const firstDayOfSpotByQuarter = '2025-01-01';
+
 /**
  * Requests the price of each hour of a period of one month at most, with one request.
  *
@@ -33,19 +35,28 @@ export const requestHourlyPrices = async (period: Period): Promise<HourlyPricesB
     granularity: 'hour',
   });
 
-  const pricesOf = (indicatorId: string): HourlyPrices => {
+  const pricesOf = (
+    indicatorId: string,
+    countPricesWithin: (hour: string) => number,
+  ): HourlyPrices => {
     const points = indicators.find(({ id }) => id === indicatorId)?.points ?? [];
     const pointsByHour = Map.groupBy(points, ({ time }) => hourOf(time));
 
     return new Map(
-      [...pointsByHour].map(([hour, quarters]) => [
+      [...pointsByHour].map(([hour, found]) => [
         hour,
-        averageOf(quarters.map(({ value }) => value)),
+        {
+          price: averageOf(found.map(({ value }) => value)),
+          isWhole: found.length >= countPricesWithin(hour),
+        },
       ]),
     );
   };
 
-  return { pvpc: pricesOf('1001'), spot: pricesOf('600') };
+  return {
+    pvpc: pricesOf('1001', () => 1),
+    spot: pricesOf('600', (hour) => (dayOf(hour) < firstDayOfSpotByQuarter ? 1 : 4)),
+  };
 };
 
 const joinMonths = (months: readonly HourlyPrices[]): HourlyPrices =>

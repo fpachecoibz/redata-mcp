@@ -1,6 +1,7 @@
 import { dayOf } from '../shared/hours.ts';
-import { firstDayOf, lastDayOf } from '../shared/periods.ts';
-import { averageOver, averageToDate } from './averages.ts';
+import { firstDayOf } from '../shared/periods.ts';
+import { averageMonthOrYear, averageOver } from './averages.ts';
+import type { PriceAverage } from './averages.ts';
 import type { HourlyPricesByKind } from './hourly-prices.ts';
 import { isMonthOrYear } from './month-or-year.ts';
 import type { MonthOrYear } from './month-or-year.ts';
@@ -26,22 +27,35 @@ export const groupByPoint = (hours: readonly string[], granularity: PriceGranula
 ];
 
 /**
+ * Average of each price over a point.
+ */
+type Averages = Readonly<Record<keyof HourlyPricesByKind, PriceAverage | undefined>>;
+
+const joinPrices = (time: string, { pvpc, spot }: Averages) => {
+  const isPartial = [pvpc, spot].some((price) => price?.isWhole === false);
+
+  return {
+    time,
+    pvpc: pvpc?.average,
+    spot: spot?.average,
+    ...(isPartial && { partial: true as const }),
+  };
+};
+
+/**
  * Finds the prices of an hour or a day.
  *
  * @param hours - Start of each hour of the point, in order.
  * @param prices - Price of each hour.
- * @returns The point, absent when it has no price at all.
+ * @returns The point, partial when one of its prices is not whole, and absent when it has no price
+ * at all.
  */
-export const findHourOrDay = (
-  hours: readonly string[],
-  prices: HourlyPricesByKind,
-): PricePoint | undefined => {
+export const findHourOrDay = (hours: readonly string[], prices: HourlyPricesByKind) => {
   const [time] = hours;
   const pvpc = averageOver(hours, prices.pvpc);
   const spot = averageOver(hours, prices.spot);
-  const hasPrice = pvpc !== undefined || spot !== undefined;
 
-  return time && hasPrice ? { time, pvpc, spot } : undefined;
+  return time && (pvpc || spot) ? joinPrices(time, { pvpc, spot }) : undefined;
 };
 
 const findMonthOrYear = (
@@ -50,19 +64,17 @@ const findMonthOrYear = (
   granularity: MonthOrYear,
 ): PricePoint | undefined => {
   const [time] = hours;
-  const pvpc = averageToDate(hours, prices.pvpc);
-  const spot = averageToDate(hours, prices.spot);
+  const pvpc = averageMonthOrYear(hours, prices.pvpc, granularity);
+  const spot = averageMonthOrYear(hours, prices.spot, granularity);
   const [lastDay] = [pvpc, spot].flatMap((price) => price?.lastDay ?? []).toSorted();
 
   if (!time || !lastDay) {
     return undefined;
   }
 
-  const averages = { time, pvpc: pvpc?.average, spot: spot?.average };
+  const point = joinPrices(time, { pvpc, spot });
 
-  return lastDay < lastDayOf(dayOf(time), granularity)
-    ? { ...averages, partial: true, lastDay }
-    : averages;
+  return point.partial ? { ...point, lastDay } : point;
 };
 
 /**

@@ -23,12 +23,30 @@ const indicatorWith = (id: string, values: Values) => ({
   },
 });
 
-const respondWith = ({ pvpc, spot }: Readonly<{ pvpc?: Values; spot?: Values }>) =>
+const firstDayInQuarters = '2025-01-01';
+
+const inQuarters = (hourlyPrices: Values): Values =>
+  Object.fromEntries(
+    Object.entries(hourlyPrices).flatMap(([hour, price]) =>
+      hour < firstDayInQuarters
+        ? [[hour, price]]
+        : ['00', '15', '30', '45'].map((minute) => [
+            hour.replace(':00:00.000', `:${minute}:00.000`),
+            price,
+          ]),
+    ),
+  );
+
+const respondWith = ({
+  pvpc,
+  spot,
+  spotQuarters = spot && inQuarters(spot),
+}: Readonly<{ pvpc?: Values; spot?: Values; spotQuarters?: Values }>) =>
   spyOn(globalThis, 'fetch').mockResolvedValueOnce(
     Response.json({
       included: [
         ...(pvpc ? [indicatorWith('1001', pvpc)] : []),
-        ...(spot ? [indicatorWith('600', spot)] : []),
+        ...(spotQuarters ? [indicatorWith('600', spotQuarters)] : []),
       ],
     }),
   );
@@ -76,10 +94,14 @@ const wholeDays = (start: string, end: string, price: number): Values => {
   );
 };
 
+const without = (values: Values, missingTime: string): Values =>
+  Object.fromEntries(Object.entries(values).filter(([time]) => time !== missingTime));
+
 const respondToEachRequest = ({
   pvpc = {},
   spot = {},
-}: Readonly<{ pvpc?: Values; spot?: Values }>) =>
+  spotQuarters = inQuarters(spot),
+}: Readonly<{ pvpc?: Values; spot?: Values; spotQuarters?: Values }>) =>
   spyOn(globalThis, 'fetch').mockImplementation(
     Object.assign(
       async (input: string | URL | Request) => {
@@ -87,7 +109,7 @@ const respondToEachRequest = ({
         const start = searchParams.get('start_date') ?? '';
         const end = searchParams.get('end_date') ?? '';
 
-        const included = [indicatorWith('1001', pvpc), indicatorWith('600', spot)]
+        const included = [indicatorWith('1001', pvpc), indicatorWith('600', spotQuarters)]
           .map(({ id, attributes }) => ({
             id,
             attributes: {
@@ -290,7 +312,7 @@ describe('get_prices', () => {
 
     expect(tool).toMatchObject({
       description:
-        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". Do not compare a point marked as "partial" with a whole month or year: ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
+        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price. Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -342,36 +364,36 @@ describe('get_prices', () => {
       },
       partial: {
         description:
-          'Present when some hours of the period have no price: the average is not that of the whole period. Only with granularity "month" or "year".',
+          'Present when some hour of the period has no price, or lacks a quarter of the spot price: the average is not that of the whole period.',
       },
       min: {
         description:
-          'Cheapest hour of the period, whatever the size of the points. The first one if several tie.',
+          'Cheapest hour of the period, whatever the size of the points. Only whole hours count, those that lack no quarter. The first one if several tie. Absent when no hour is whole.',
         properties: { time: { description: hour }, price: { description: 'Price in that hour.' } },
       },
       max: {
         description:
-          'Most expensive hour of the period, whatever the size of the points. The first one if several tie.',
+          'Most expensive hour of the period, whatever the size of the points. Only whole hours count, those that lack no quarter. The first one if several tie. Absent when no hour is whole.',
         properties: { time: { description: hour }, price: { description: 'Price in that hour.' } },
       },
       minDay: {
         description:
-          'Day of the period with the lowest average. The first one if several tie. Only with granularity "month" or "year".',
+          'Day of the period with the lowest average. Only whole days count, those in which every hour has this price and is whole. The first one if several tie. Absent when no day is whole. Only with granularity "month" or "year".',
         properties: dayFields,
       },
       maxDay: {
         description:
-          'Day of the period with the highest average. The first one if several tie. Only with granularity "month" or "year".',
+          'Day of the period with the highest average. Only whole days count, those in which every hour has this price and is whole. The first one if several tie. Absent when no day is whole. Only with granularity "month" or "year".',
         properties: dayFields,
       },
       minMonth: {
         description:
-          'Month of the period with the lowest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+          'Month of the period with the lowest average. Only whole months count, those in which every hour has this price and is whole. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
         properties: monthFields,
       },
       maxMonth: {
         description:
-          'Month of the period with the highest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+          'Month of the period with the highest average. Only whole months count, those in which every hour has this price and is whole. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
         properties: monthFields,
       },
     };
@@ -399,6 +421,10 @@ describe('get_prices', () => {
                 'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing.',
             },
             spot: { description: 'Spot market price in this hour. Absent when it is missing.' },
+            partial: {
+              description:
+                'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are.',
+            },
           },
         },
         summary: {
@@ -424,26 +450,26 @@ describe('get_prices', () => {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               pvpc: {
                 description:
-                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does.',
+                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it.',
               },
               spot: {
                 description:
-                  'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year. Absent when it is missing.',
+                  'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
               },
               partial: {
                 description:
-                  'Present when the average does not reach the end of the month or year, because it is in progress or the period ends before. Do not compare it with a whole one.',
+                  'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
               },
               lastDay: {
                 description:
-                  'Last day that all the prices in the point reach. Only with "partial".',
+                  'Last day that all the prices in the point reach. Only with "partial", and granularity "month" or "year".',
               },
             },
           },
         },
         missing: {
           description:
-            'Runs of hours of the period with no price, for each price. Empty when nothing is missing.',
+            'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices.',
           items: {
             properties: {
               price: { description: 'Price that is missing.' },
@@ -733,12 +759,12 @@ describe('get_prices', () => {
 
   test('takes prices that round to the same cent as a tie', async () => {
     respondWith({
-      spot: {
+      spotQuarters: {
         '2026-12-23T01:00:00.000+01:00': 50,
         '2026-12-23T01:15:00.000+01:00': 50,
         '2026-12-23T01:30:00.000+01:00': 50,
         '2026-12-23T01:45:00.000+01:00': 50.01,
-        '2026-12-23T02:00:00.000+01:00': 50,
+        ...inQuarters({ '2026-12-23T02:00:00.000+01:00': 50 }),
       },
     });
 
@@ -750,6 +776,159 @@ describe('get_prices', () => {
     expect(structuredContent).toMatchObject({
       summary: { spot: { min: { time: '2026-12-23T01:00:00+01:00', price: 50 } } },
     });
+  });
+
+  describe('when an hour of the spot price lacks a quarter', () => {
+    const quartersOfToday = {
+      ...inQuarters({
+        ...wholeDay('2026-12-24', '+01:00', 100),
+        '2026-12-24T16:00:00.000+01:00': 90,
+        '2026-12-24T18:00:00.000+01:00': 300,
+      }),
+      '2026-12-24T17:00:00.000+01:00': 10,
+      '2026-12-24T17:15:00.000+01:00': 20,
+      '2026-12-24T17:30:00.000+01:00': 60,
+    };
+
+    const spotQuarters = without(
+      without(quartersOfToday, '2026-12-24T17:45:00.000+01:00'),
+      '2026-12-24T18:00:00.000+01:00',
+    );
+
+    const getToday = async (granularity: string) => {
+      respondWith({ pvpc: wholeDay('2026-12-24', '+01:00', 200), spotQuarters });
+
+      return getPrices({ period: { start: '2026-12-24', end: '2026-12-24' }, granularity });
+    };
+
+    test('marks the hour as partial, with the average of the quarters there are', async () => {
+      const { structuredContent } = await getToday('hour');
+
+      expect(structuredContent).toHaveProperty('points[16]', {
+        time: '2026-12-24T16:00:00+01:00',
+        pvpc: 200,
+        spot: 90,
+      });
+      expect(structuredContent).toHaveProperty('points[17]', {
+        time: '2026-12-24T17:00:00+01:00',
+        pvpc: 200,
+        spot: 30,
+        partial: true,
+      });
+      expect(structuredContent).toHaveProperty('missing', []);
+    });
+
+    test.each(['hour', 'day'])('marks the price now as partial, by %s', async (granularity) => {
+      const { structuredContent } = await getToday(granularity);
+
+      expect(structuredContent).toHaveProperty('current', {
+        time: '2026-12-24T17:00:00+01:00',
+        pvpc: 200,
+        spot: 30,
+        partial: true,
+      });
+    });
+
+    test('marks its day as partial', async () => {
+      const { structuredContent } = await getToday('day');
+
+      expect(structuredContent).toHaveProperty('points', [
+        { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 105, partial: true },
+      ]);
+    });
+
+    test.each(['hour', 'day'])(
+      'counts it in the average of the period, marked as partial, and not as the cheapest or the most expensive, by %s',
+      async (granularity) => {
+        const { structuredContent } = await getToday(granularity);
+
+        expect(structuredContent).toHaveProperty('summary.spot', {
+          average: 105,
+          partial: true,
+          min: { time: '2026-12-24T16:00:00+01:00', price: 90 },
+          max: { time: '2026-12-24T00:00:00+01:00', price: 100 },
+        });
+        expect(structuredContent).not.toHaveProperty('summary.pvpc.partial');
+      },
+    );
+
+    test.each(['hour', 'day', 'month', 'year'])(
+      'gives the average alone when nothing is whole, by %s',
+      async (granularity) => {
+        respondWith({ spotQuarters: { '2026-01-01T10:00:00.000+01:00': 70 } });
+
+        const result = await getPrices({
+          period: { start: '2026-01-01', end: '2026-01-01' },
+          granularity,
+        });
+
+        expect(JSON.parse(textOf(result))).toHaveProperty('summary.spot', {
+          average: 70,
+          partial: true,
+        });
+      },
+    );
+
+    test.each([
+      ['month', '2025-01-31'],
+      ['year', '2025-12-31'],
+    ])('marks its %s as partial', async (granularity, end) => {
+      respondToEachRequest({
+        spotQuarters: without(
+          inQuarters(wholeDays('2025-01-01', end, 90)),
+          '2025-01-10T14:15:00.000+01:00',
+        ),
+      });
+
+      const { structuredContent } = await getPrices({
+        period: { start: '2025-01-01', end },
+        granularity,
+      });
+
+      expect(structuredContent).toHaveProperty('points', [
+        { time: '2025-01-01T00:00:00+01:00', spot: 90, partial: true, lastDay: end },
+      ]);
+    });
+  });
+
+  test('marks a day as partial when one price lacks an hour, without a last day', async () => {
+    respondWith({
+      pvpc: without(wholeDay('2026-12-23', '+01:00', 150), '2026-12-23T10:00:00.000+01:00'),
+      spot: {
+        ...wholeDay('2026-12-22', '+01:00', 80),
+        ...wholeDay('2026-12-23', '+01:00', 90),
+      },
+    });
+
+    const { structuredContent } = await getPrices({
+      period: { start: '2026-12-22', end: '2026-12-23' },
+      granularity: 'day',
+    });
+
+    expect(structuredContent).toHaveProperty('points', [
+      { time: '2026-12-22T00:00:00+01:00', spot: 80 },
+      { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 90, partial: true },
+    ]);
+  });
+
+  test('gives tomorrow as whole by day when only the spot price is published', async () => {
+    respondWith({
+      pvpc: wholeDay('2026-12-24', '+01:00', 200),
+      spot: {
+        ...wholeDay('2026-12-24', '+01:00', 100),
+        ...wholeDay('2026-12-25', '+01:00', 60),
+      },
+    });
+
+    const { structuredContent } = await getPrices({
+      period: { start: '2026-12-24', end: '2026-12-25' },
+      granularity: 'day',
+    });
+
+    expect(structuredContent).toHaveProperty('points', [
+      { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 100 },
+      { time: '2026-12-25T00:00:00+01:00', spot: 60 },
+    ]);
   });
 
   test('gives the price now by day too', async () => {
@@ -822,12 +1001,14 @@ describe('get_prices', () => {
 
     const result = await getPrices({ period: { start, end }, granularity });
 
-    expect(result.structuredContent).toHaveProperty('points', [
-      { time: `${start}T00:00:00${offset}`, spot: 50 },
-    ]);
+    expect(result.structuredContent).toMatchObject({
+      points: [{ time: `${start}T00:00:00${offset}`, spot: 50 }],
+    });
   });
 
   describe('by month and by year', () => {
+    const cheapFebruary = wholeDays('2025-02-01', '2025-02-28', 50);
+
     const pricesOf2025 = {
       pvpc: {
         ...wholeDays('2025-01-01', '2025-12-31', 100),
@@ -929,6 +1110,53 @@ describe('get_prices', () => {
 
       expect(structuredContent).toMatchObject({
         summary: { spot: { minMonth: { time: '2025-01-01T00:00:00+01:00', price: 90 } } },
+      });
+    });
+
+    test.each([
+      ['an hour', inQuarters(without(cheapFebruary, '2025-02-10T14:00:00.000+01:00'))],
+      ['a quarter', without(inQuarters(cheapFebruary), '2025-02-10T14:15:00.000+01:00')],
+    ])('does not take a month that lacks %s as the cheapest one', async (_case, february) => {
+      respondToEachRequest({
+        spotQuarters: {
+          ...inQuarters(wholeDays('2025-01-01', '2025-01-31', 90)),
+          ...february,
+        },
+      });
+
+      const { structuredContent } = await getPrices({
+        period: { start: '2025-01-01', end: '2025-02-28' },
+        granularity: 'month',
+      });
+
+      expect(structuredContent).toMatchObject({
+        summary: { spot: { minMonth: { time: '2025-01-01T00:00:00+01:00', price: 90 } } },
+      });
+    });
+
+    test('does not take a day that lacks an hour or a quarter as the cheapest or the most expensive', async () => {
+      const january = {
+        ...wholeDays('2025-01-01', '2025-01-31', 90),
+        ...wholeDays('2025-01-10', '2025-01-10', 50),
+        ...wholeDays('2025-01-20', '2025-01-20', 150),
+      };
+
+      respondToEachRequest({
+        spotQuarters: without(
+          inQuarters(without(january, '2025-01-10T14:00:00.000+01:00')),
+          '2025-01-20T14:15:00.000+01:00',
+        ),
+      });
+
+      const { structuredContent } = await getPrices({
+        period: { start: '2025-01-01', end: '2025-01-31' },
+        granularity: 'month',
+      });
+
+      const first = { time: '2025-01-01T00:00:00+01:00', price: 90 };
+
+      expect(structuredContent).toMatchObject({
+        summary: { spot: { minDay: first, maxDay: first } },
       });
     });
 
@@ -1075,7 +1303,7 @@ describe('get_prices', () => {
       expect(structuredContent).not.toHaveProperty('points[0].lastDay');
     });
 
-    test('leaves the PVPC out of 2021 by year, because it starts in June', async () => {
+    test('gives the PVPC of 2021 by year since June, marked as partial', async () => {
       respondToEachRequest({
         pvpc: wholeDays('2021-06-01', '2021-12-31', 200),
         spot: wholeDays('2021-01-01', '2021-12-31', 110),
@@ -1097,7 +1325,13 @@ describe('get_prices', () => {
         ],
       });
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2021-01-01T00:00:00+01:00', spot: 110 },
+        {
+          time: '2021-01-01T00:00:00+01:00',
+          pvpc: 200,
+          spot: 110,
+          partial: true,
+          lastDay: '2021-12-31',
+        },
       ]);
     });
 
@@ -1132,7 +1366,33 @@ describe('get_prices', () => {
       expect(structuredContent).not.toHaveProperty('summary.pvpc.average');
     });
 
-    test('leaves out a month in which the only price starts late', async () => {
+    test.each([
+      ['at the start', '2025-02-01T00:00:00.000+01:00'],
+      ['in the middle', '2025-02-10T14:00:00.000+01:00'],
+      ['at the end', '2025-02-28T23:00:00.000+01:00'],
+    ])('marks a month as partial when one price lacks an hour %s', async (_case, missingHour) => {
+      respondToEachRequest({
+        pvpc: wholeDays('2025-02-01', '2025-02-28', 160),
+        spot: without(wholeDays('2025-02-01', '2025-02-28', 110), missingHour),
+      });
+
+      const { structuredContent } = await getPrices({
+        period: { start: '2025-02-01', end: '2025-02-28' },
+        granularity: 'month',
+      });
+
+      expect(structuredContent).toHaveProperty('points', [
+        {
+          time: '2025-02-01T00:00:00+01:00',
+          pvpc: 160,
+          spot: 110,
+          partial: true,
+          lastDay: '2025-02-28',
+        },
+      ]);
+    });
+
+    test('gives a month in which the only price starts late, marked as partial', async () => {
       respondToEachRequest({
         spot: {
           ...wholeDays('2025-01-01', '2025-01-31', 90),
@@ -1147,6 +1407,12 @@ describe('get_prices', () => {
 
       expect(structuredContent).toHaveProperty('points', [
         { time: '2025-01-01T00:00:00+01:00', spot: 90 },
+        {
+          time: '2025-02-01T00:00:00+01:00',
+          spot: 110,
+          partial: true,
+          lastDay: '2025-02-28',
+        },
       ]);
     });
 
@@ -1262,7 +1528,7 @@ describe('get_prices', () => {
       respondWith({ spot: wholeDays('2026-12-01', '2026-12-01', 90) });
 
       const result = await getPrices({
-        period: { start: '2026-12-01', end: '2026-12-02' },
+        period: { start: '2026-12-01', end: '2026-12-01' },
         granularity,
       });
 
@@ -1271,6 +1537,23 @@ describe('get_prices', () => {
 
       expect(answer).toHaveProperty('summary.spot', { average: 90, min: first, max: first });
       expect(answer).toHaveProperty('points[0]', { time: first.time, spot: 90 });
+    },
+  );
+
+  test.each(['hour', 'day'])(
+    'marks the summary of the price that lacks hours of the period as partial, by %s',
+    async (granularity) => {
+      const today = wholeDay('2026-12-24', '+01:00', 200);
+
+      respondWith({ pvpc: today, spot: { ...today, ...wholeDay('2026-12-25', '+01:00', 60) } });
+
+      const { structuredContent } = await getPrices({
+        period: { start: '2026-12-24', end: '2026-12-25' },
+        granularity,
+      });
+
+      expect(structuredContent).toHaveProperty('summary.pvpc.partial', true);
+      expect(structuredContent).not.toHaveProperty('summary.spot.partial');
     },
   );
 

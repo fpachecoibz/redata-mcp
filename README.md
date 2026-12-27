@@ -58,7 +58,7 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
 - **Detail:** by hour, day, month or year. By hour, up to 7 days at a time.
 - **Delay:** by day, month and year, the figures of Spain and its electricity systems reach today or a couple of days ago. The points that are not complete yet are marked as partial.
-- **All of Spain by hour:** real-time measurements since 2019 and up to this moment. They are not comparable with the metered figures of the rest.
+- **All of Spain by hour:** real-time measurements since 2019 and up to this moment. They are not comparable with the metered figures of the rest. An hour that lacks some of them is marked as partial.
 - **Electricity systems by hour:** metered figures since 2011, with the same delay.
 - **Autonomous communities:** by month and year only. The last six months or so are incomplete, and marked as partial.
 
@@ -94,6 +94,7 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 - **Highest power:** that of the mainland, also for all of Spain.
 - **Highest hour:** that of the mainland for all of Spain. The islands, Ceuta and Melilla have it since 2016.
 - **Renewable generation:** the highest day.
+- **All-time records:** also those of winter and of summer.
 - **Delay:** the figures reach today or a couple of days ago. A period that can still change is marked as partial.
 
 ### `get_emissions`
@@ -114,9 +115,10 @@ Spain has five electricity systems: the mainland, the Canary Islands, the Balear
 - **Regions:** the mainland.
 - **Detail:** by hour, day, month or year. By month it covers up to 24 months at a time, and by year up to 5 years.
 - **Spot price:** since 2014.
-- **PVPC:** since June 2021, so 2021 has no yearly PVPC. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
+- **PVPC:** since June 2021, so the average of that year covers its last seven months and is marked as partial. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
 - **Tomorrow:** available once its prices are published.
 - **Averages:** every hour counts the same, so they differ from the day-ahead price of `get_price_breakdown`.
+- **Incomplete prices:** an hour, day, month or year that lacks part of its prices is marked as partial, and so is the average of a period that does. The cheapest and the most expensive are chosen among the complete ones.
 
 ### `get_price_breakdown`
 

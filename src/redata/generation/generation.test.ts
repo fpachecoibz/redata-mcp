@@ -183,7 +183,7 @@ describe('getGeneration', () => {
     expect(renewable).toBe(36);
   });
 
-  test('names the 16 technologies of an autonomous community, and adds up the renewable ones', async () => {
+  test('names the 17 technologies of an autonomous community, and adds up the renewable ones', async () => {
     respondWith(
       bodyWith({
         '10330': { [januaryStart]: 1 },
@@ -196,13 +196,14 @@ describe('getGeneration', () => {
         '10337': { [januaryStart]: 8 },
         '1695': { [januaryStart]: 9 },
         '10331': { [januaryStart]: 10 },
-        '10345': { [januaryStart]: 11 },
-        '1699': { [januaryStart]: 12 },
-        '1700': { [januaryStart]: 13 },
-        '1703': { [januaryStart]: 14 },
-        '10335': { [januaryStart]: 15 },
-        '10336': { [januaryStart]: 16 },
-        '10338': { [januaryStart]: 136 },
+        '10332': { [januaryStart]: 11 },
+        '10345': { [januaryStart]: 12 },
+        '1699': { [januaryStart]: 13 },
+        '1700': { [januaryStart]: 14 },
+        '1703': { [januaryStart]: 15 },
+        '10335': { [januaryStart]: 16 },
+        '10336': { [januaryStart]: 17 },
+        '10338': { [januaryStart]: 153 },
       }),
     );
 
@@ -223,12 +224,13 @@ describe('getGeneration', () => {
       renewable_waste: 8,
       nuclear: 9,
       coal: 10,
-      internal_combustion: 11,
-      gas_turbine: 12,
-      steam_turbine: 13,
-      combined_cycle: 14,
-      cogeneration: 15,
-      non_renewable_waste: 16,
+      fuel_and_gas: 11,
+      internal_combustion: 12,
+      gas_turbine: 13,
+      steam_turbine: 14,
+      combined_cycle: 15,
+      cogeneration: 16,
+      non_renewable_waste: 17,
     });
     expect(renewable).toBe(36);
   });

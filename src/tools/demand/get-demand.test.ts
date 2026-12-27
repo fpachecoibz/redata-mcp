@@ -264,7 +264,7 @@ describe('get_demand', () => {
       });
     });
 
-    test('averages an hour with some measurements missing, and marks it as partial with fewer than 6', async () => {
+    test('marks an hour with any measurement missing as partial, with the energy of those there are', async () => {
       respondWith(
         bodyWith('2037', {
           ...measure(
@@ -272,10 +272,9 @@ describe('get_demand', () => {
             '+01:00',
             [24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24000, 24011],
           ),
-          ...steadyHour('2026-12-22T01', '+01:00', 23000, 6),
-          ...steadyHour('2026-12-22T02', '+01:00', 22000, 5),
-          ...steadyHour('2026-12-22T03', '+01:00', 21000, 1),
-          ...steadyHour('2026-12-22T04', '+01:00', 25000),
+          ...steadyHour('2026-12-22T01', '+01:00', 24000, 7),
+          ...steadyHour('2026-12-22T02', '+01:00', 21000, 1),
+          ...steadyHour('2026-12-22T03', '+01:00', 25000),
         }),
       );
 
@@ -285,22 +284,20 @@ describe('get_demand', () => {
       });
 
       expect(result.structuredContent).toMatchObject({
-        total: 82918,
-        min: { time: '2026-12-22T01:00:00+01:00', demand: 23000 },
+        total: 62751,
         missingHours: [
-          { firstHour: '2026-12-22T05:00:00+01:00', lastHour: '2026-12-22T23:00:00+01:00' },
+          { firstHour: '2026-12-22T04:00:00+01:00', lastHour: '2026-12-22T23:00:00+01:00' },
         ],
       });
       expect(result.structuredContent).toHaveProperty('points', [
-        { time: '2026-12-22T00:00:00+01:00', demand: 24001 },
-        { time: '2026-12-22T01:00:00+01:00', demand: 23000 },
-        { time: '2026-12-22T02:00:00+01:00', demand: 9167, partial: true },
-        { time: '2026-12-22T03:00:00+01:00', demand: 1750, partial: true },
-        { time: '2026-12-22T04:00:00+01:00', demand: 25000 },
+        { time: '2026-12-22T00:00:00+01:00', demand: 22001, partial: true },
+        { time: '2026-12-22T01:00:00+01:00', demand: 14000, partial: true },
+        { time: '2026-12-22T02:00:00+01:00', demand: 1750, partial: true },
+        { time: '2026-12-22T03:00:00+01:00', demand: 25000 },
       ]);
     });
 
-    test('counts an hour that has just ended as whole, although its last measurement is not there yet', async () => {
+    test('marks an hour that has just ended as partial until its last measurement arrives', async () => {
       setSystemTime(new Date('2026-12-25T11:02:00+01:00'));
       respondWith(bodyWith('2037', steadyHour('2026-12-25T10', '+01:00', 25000, 11)));
 
@@ -311,13 +308,30 @@ describe('get_demand', () => {
 
       expect(result.structuredContent).toMatchObject({
         current: { time: '2026-12-25T10:50:00+01:00', power: 25000 },
-        points: [{ time: '2026-12-25T10:00:00+01:00', demand: 25000 }],
+        points: [{ time: '2026-12-25T10:00:00+01:00', demand: 22917, partial: true }],
         missingHours: [
           { firstHour: '2026-12-25T00:00:00+01:00', lastHour: '2026-12-25T09:00:00+01:00' },
           { firstHour: '2026-12-25T11:00:00+01:00', lastHour: '2026-12-25T23:00:00+01:00' },
         ],
       });
-      expect(result.structuredContent).not.toHaveProperty('points[0].partial');
+    });
+
+    test('leaves the hours with some measurements missing out of the lowest demand', async () => {
+      respondWith(
+        bodyWith('2037', {
+          ...steadyHour('2026-12-22T09', '+01:00', 30000),
+          ...steadyHour('2026-12-22T10', '+01:00', 29000, 7),
+        }),
+      );
+
+      const result = await getDemand({
+        period: { start: '2026-12-22', end: '2026-12-22' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        min: { time: '2026-12-22T09:00:00+01:00', demand: 30000 },
+      });
     });
 
     test('lists a whole day with no data as missing, apart from the hours of the days around it', async () => {
@@ -382,6 +396,22 @@ describe('get_demand', () => {
         total: 4000,
         points: [{ time: '2026-12-25T00:00:00+01:00', demand: 4000, partial: true }],
       });
+      expect(JSON.parse(textOf(result))).not.toHaveProperty('max');
+      expect(JSON.parse(textOf(result))).not.toHaveProperty('min');
+    });
+
+    test('marks the hour in progress as partial, and gives no highest or lowest demand, although it already has its 12 measurements', async () => {
+      setSystemTime(new Date('2026-12-25T10:57:00+01:00'));
+      respondWith(bodyWith('2037', steadyHour('2026-12-25T10', '+01:00', 25000)));
+
+      const result = await getDemand({
+        period: { start: '2026-12-25', end: '2026-12-25' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toHaveProperty('points', [
+        { time: '2026-12-25T10:00:00+01:00', demand: 25000, partial: true },
+      ]);
       expect(JSON.parse(textOf(result))).not.toHaveProperty('max');
       expect(JSON.parse(textOf(result))).not.toHaveProperty('min');
     });

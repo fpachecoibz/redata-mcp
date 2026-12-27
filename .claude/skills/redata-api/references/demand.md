@@ -42,7 +42,7 @@ One indicator, `Demanda`: 10297, or 10339 with `ccaa`.
 
 ## demanda-tiempo-real
 
-288 points per normal day although `time_trunc` is `hour`. Past days hold all the series complete; for today they reach:
+288 points per normal day although `time_trunc` is `hour`. Past days hold every series up to the end of the day; for today they reach:
 
 | id   | Indicator                                               | Today, until               |
 | ---- | ------------------------------------------------------- | -------------------------- |

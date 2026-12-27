@@ -34,13 +34,13 @@ const getDemandRecords = async (region: PeaksRegion, today: string): Promise<Pea
   };
 };
 
-const getRenewableRecord = async (region: PeaksRegion, today: string): Promise<Peaks> => {
-  const { highest } = await requestRecords('renewable_day', region, today);
+const getRenewableRecords = async (region: PeaksRegion, today: string): Promise<Peaks> => {
+  const days = await requestRecords('renewable_day', region, today);
 
   return {
     metric: 'renewable_generation',
     region,
-    day: { region, ...toEnergy(highest), unit: 'MWh' },
+    day: { region, ...describeRecords(days, toEnergy), unit: 'MWh' },
   };
 };
 
@@ -50,8 +50,8 @@ const getRenewableRecord = async (region: PeaksRegion, today: string): Promise<P
  * @param metric - What the records are the highest values of.
  * @param region - Part of Spain. The records of the demand of `spain` are those of the mainland.
  * @param today - Current day.
- * @returns The records: the power in MW, and the hour and the day in MWh. Those of demand have the
- * records of winter and summer too.
+ * @returns The records, each with those of winter and summer: the power in MW, and the hour and the
+ * day in MWh.
  * @throws {Error} If REData fails or does not give the records.
  */
 export const getRecords = async (
@@ -59,4 +59,4 @@ export const getRecords = async (
   region: PeaksRegion,
   today: string,
 ): Promise<Peaks> =>
-  metric === 'demand' ? getDemandRecords(region, today) : getRenewableRecord(region, today);
+  metric === 'demand' ? getDemandRecords(region, today) : getRenewableRecords(region, today);

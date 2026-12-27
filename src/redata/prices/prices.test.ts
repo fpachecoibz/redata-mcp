@@ -74,6 +74,16 @@ const everyHour = (day: string, offset: string, price: number, [first, last] = [
     ]),
   );
 
+const inQuarters = (hourlyPrices: Values): Values =>
+  Object.fromEntries(
+    Object.entries(hourlyPrices).flatMap(([hour, price]) =>
+      ['00', '15', '30', '45'].map((minute) => [
+        hour.replace(':00:00.000', `:${minute}:00.000`),
+        price,
+      ]),
+    ),
+  );
+
 const onlyDay = (day: string) => ({ start: day, end: day });
 
 describe('getPrices', () => {
@@ -218,6 +228,30 @@ describe('getPrices', () => {
     expect(points).toEqual([{ time: '2024-11-12T09:00:00+01:00', spot: 105.13 }]);
   });
 
+  test('takes an hour as whole with one spot price until 2024, and with four since 2025', async () => {
+    respondWith({
+      spot: {
+        '2024-12-31T23:00:00.000+01:00': 120,
+        '2025-01-01T00:00:00.000+01:00': 130,
+        '2025-01-01T01:00:00.000+01:00': 140,
+        '2025-01-01T01:15:00.000+01:00': 140,
+        '2025-01-01T01:30:00.000+01:00': 140,
+        '2025-01-01T01:45:00.000+01:00': 140,
+      },
+    });
+
+    const { points } = await getPrices({
+      period: { start: '2024-12-31', end: '2025-01-01' },
+      granularity: 'hour',
+    });
+
+    expect(points).toEqual([
+      { time: '2024-12-31T23:00:00+01:00', spot: 120 },
+      { time: '2025-01-01T00:00:00+01:00', spot: 130, partial: true },
+      { time: '2025-01-01T01:00:00+01:00', spot: 140 },
+    ]);
+  });
+
   test('keeps the two 02:00 of October apart', async () => {
     respondWith({
       pvpc: {
@@ -227,8 +261,12 @@ describe('getPrices', () => {
       spot: {
         '2025-10-26T02:00:00.000+02:00': 40,
         '2025-10-26T02:15:00.000+02:00': 42,
+        '2025-10-26T02:30:00.000+02:00': 40,
+        '2025-10-26T02:45:00.000+02:00': 42,
         '2025-10-26T02:00:00.000+01:00': 30,
         '2025-10-26T02:15:00.000+01:00': 31,
+        '2025-10-26T02:30:00.000+01:00': 30,
+        '2025-10-26T02:45:00.000+01:00': 31,
       },
     });
 
@@ -242,11 +280,11 @@ describe('getPrices', () => {
 
   test('accepts prices of zero and below', async () => {
     respondWith({
-      spot: {
+      spot: inQuarters({
         '2026-04-12T14:00:00.000+02:00': 0,
         '2026-04-12T15:00:00.000+02:00': -4.5,
         '2026-04-12T16:00:00.000+02:00': 3,
-      },
+      }),
     });
 
     const { points, summary } = await getPrices({
@@ -257,6 +295,7 @@ describe('getPrices', () => {
     expect(points.map(({ spot }) => spot)).toEqual([0, -4.5, 3]);
     expect(summary.spot).toEqual({
       average: -0.5,
+      partial: true,
       min: { time: '2026-04-12T15:00:00+02:00', price: -4.5 },
       max: { time: '2026-04-12T16:00:00+02:00', price: 3 },
     });
@@ -291,7 +330,7 @@ describe('getPrices', () => {
 
       const { points } = await getPrices({ period: onlyDay('2025-11-12'), granularity: 'day' });
 
-      expect(points).toEqual([{ time: '2025-11-12T00:00:00+01:00', spot: 50 }]);
+      expect(points).toEqual([{ time: '2025-11-12T00:00:00+01:00', spot: 50, partial: true }]);
     });
   });
 
@@ -337,6 +376,19 @@ describe('getPrices', () => {
     },
   );
 
+  test('gives a day of 23 hours as whole', async () => {
+    respondWith({
+      spot: inQuarters({
+        ...everyHour('2026-03-29', '+01:00', 100, [0, 1]),
+        ...everyHour('2026-03-29', '+02:00', 100, [3, 23]),
+      }),
+    });
+
+    const { points } = await getPrices({ period: onlyDay('2026-03-29'), granularity: 'day' });
+
+    expect(points).toEqual([{ time: '2026-03-29T00:00:00+01:00', spot: 100 }]);
+  });
+
   describe('by day, over a day of 25 hours', () => {
     const dayOf25Hours = {
       ...everyHour('2025-10-26', '+02:00', 100, [0, 2]),
@@ -345,7 +397,7 @@ describe('getPrices', () => {
     };
 
     test('averages its 25 hours', async () => {
-      respondWith({ spot: dayOf25Hours });
+      respondWith({ spot: inQuarters(dayOf25Hours) });
 
       const { points } = await getPrices({ period: onlyDay('2025-10-26'), granularity: 'day' });
 
@@ -353,7 +405,9 @@ describe('getPrices', () => {
     });
 
     test('averages the period over its hours, not over its days', async () => {
-      respondWith({ spot: { ...everyHour('2025-10-25', '+02:00', 10), ...dayOf25Hours } });
+      respondWith({
+        spot: inQuarters({ ...everyHour('2025-10-25', '+02:00', 10), ...dayOf25Hours }),
+      });
 
       const { points, summary } = await getPrices({
         period: { start: '2025-10-25', end: '2025-10-26' },
