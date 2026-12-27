@@ -19,3 +19,4 @@ Pull requests are squash-merged, so the title becomes the commit on main.
 
 - [ ] Tests cover the change.
 - [ ] `README.md` is updated if the change affects how people install or use the server.
+- [ ] `INSTRUCTIONS.md` is updated if the change affects how a model uses the tools.

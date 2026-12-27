@@ -6,12 +6,12 @@ redata-mcp is an MCP server that answers questions about the Spanish electricity
 MCP client ⇄ src/index.ts → src/server.ts → src/tools/ → src/redata/ → apidatos.ree.es
 ```
 
-| Module          | Owns                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------- |
-| `src/index.ts`  | The process: serves `createServer` over stdio                                               |
-| `src/server.ts` | `createServer`: builds the server and registers every tool                                  |
-| `src/tools/`    | The conversation with the LLM. One file per tool, one tool per user intent                  |
-| `src/redata/`   | The gateway: the domain model, and its translation to and from REData. Knows nothing of MCP |
+| Module          | Owns                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `src/index.ts`  | The process: serves `createServer` over stdio                                                           |
+| `src/server.ts` | `createServer`: builds the server, with `INSTRUCTIONS.md` as its instructions, and registers every tool |
+| `src/tools/`    | The conversation with the LLM. One file per tool, one tool per user intent                              |
+| `src/redata/`   | The gateway: the domain model, and its translation to and from REData. Knows nothing of MCP             |
 
 Imports follow the arrows, in that direction only. Tools do not import each other.
 

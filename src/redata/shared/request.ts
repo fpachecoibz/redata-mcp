@@ -20,7 +20,7 @@ const isNoData = (body: unknown) => {
 };
 
 const notAvailable =
-  'The data source (REData) is not available right now. The request is valid: try again in a few seconds.';
+  'The data source (REData) is not available right now, or is blocking the requests because it got too many. The request is valid: wait two minutes before trying again.';
 
 const tookTooLong =
   'The data source (REData) took too long to answer. The request is valid: try again, or use a shorter period.';
