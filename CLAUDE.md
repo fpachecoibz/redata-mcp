@@ -29,10 +29,11 @@ It holds what is true of several tools. What is about one goes in its descriptio
 
 ## Public docs
 
-`README.md`, `CONTRIBUTING.md` and `SECURITY.md` describe the project as it is now. Update them yourself, as part of every change that affects them, in `src/` or outside it:
+`README.md`, `server.json`, `CONTRIBUTING.md` and `SECURITY.md` describe the project as it is now. Update them yourself, as part of every change that affects them, in `src/` or outside it:
 
 - `README.md`: what the server answers, and how to install and use it. Every tool has its row in the Tools table, with the question it answers, and its section in Notes, with what its data covers, one fact per bullet: regions, detail, first date, delay, and what its figures measure. The `description` in `package.json` tells the same on npm, so they change together.
+- `server.json`: the listing in the MCP Registry. Its `title` and `description` sum up `README.md` for someone choosing a server: the main subjects of the tools, in up to 100 characters each. Its `packages` tells clients how to start the server: transport, arguments and environment variables.
 - `CONTRIBUTING.md`: setup, commands, guidelines, pull requests and releases.
 - `SECURITY.md`: supported versions, and how to report a vulnerability.
 
-A change is finished when everything that `INSTRUCTIONS.md` and the three public docs say is still true, and whatever it adds for the connected model, users or contributors is in them.
+A change is finished when everything that `INSTRUCTIONS.md` and the public docs say is still true, and whatever it adds for the connected model, users or contributors is in them.
