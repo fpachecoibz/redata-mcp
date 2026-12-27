@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.5.0...v0.6.0) (2026-12-27)
+
+
+### Features
+
+* give clients instructions on how to use the server ([#33](https://github.com/fpachecoibz/redata-mcp/issues/33)) ([08d4f37](https://github.com/fpachecoibz/redata-mcp/commit/08d4f378ceedb46dfc46f35e84dbb7d7ebd58f06))
+
+
+### Bug Fixes
+
+* mark incomplete hours, days and averages, and list what was left out ([#31](https://github.com/fpachecoibz/redata-mcp/issues/31)) ([1d94316](https://github.com/fpachecoibz/redata-mcp/commit/1d94316a2e39f3a02edb13130b5613a6f3cf63d1))
+
 ## [0.5.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.4.0...v0.5.0) (2026-12-26)
 
 
