@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.6.0...v0.7.0) (2026-12-27)
+
+
+### Features
+
+* add adjustment services tool ([#39](https://github.com/fpachecoibz/redata-mcp/issues/39)) ([d47f175](https://github.com/fpachecoibz/redata-mcp/commit/d47f17539a8b2fe1ebef579efee95c5ea0c580c2))
+* add transmission grid tools ([#37](https://github.com/fpachecoibz/redata-mcp/issues/37)) ([2f643d4](https://github.com/fpachecoibz/redata-mcp/commit/2f643d413d8e9a786ae3bb0fe2abf2d78c433daf))
+
 ## [0.6.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.5.0...v0.6.0) (2026-12-27)
 
 
