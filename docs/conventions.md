@@ -71,7 +71,7 @@ In a Zod schema, JSDoc and `.describe()` have different readers:
 The project uses v2 of the MCP TypeScript SDK (`@modelcontextprotocol/server`), whose API differs from v1 (`@modelcontextprotocol/sdk`). Its [documentation index](https://ts.sdk.modelcontextprotocol.io/v2/llms.txt) links every page as Markdown.
 
 - **Name:** `get_` and the intent, in snake_case: `get_demand`.
-- **Description:** what the tool answers and when to choose it over the others, in the words of someone who has never heard of REData. About the data, it says what it covers: regions, detail, first date, delay and unit.
+- **Description:** what the tool answers and when to choose it over the others, in the words of someone who has never heard of REData. About the data, it says what it covers: regions, detail, first date, delay and unit. What is true of several tools, such as how many calls to make, goes in `INSTRUCTIONS.md`, which the server sends to every client.
 - **Output:** an `outputSchema`, with the result in `structuredContent` and the same JSON as text in `content`. Every result states what its data covers, such as the region or the country, the period and the unit.
 - **Annotations:** `readOnlyHint: true` and `openWorldHint: true`.
 - **Errors:** throw an `Error`, in the tool or in the gateway, whose message tells the LLM what went wrong and what to change, in terms of the domain model. The SDK turns it into a result with `isError: true`.

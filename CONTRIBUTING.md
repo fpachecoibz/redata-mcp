@@ -32,6 +32,7 @@ bun install
 - [Architecture](docs/architecture.md): how the code is organized and where each thing goes.
 - [Conventions](docs/conventions.md): how the code is written.
 - [Testing](docs/testing.md): what to test, and how.
+- [Server instructions](INSTRUCTIONS.md): what the server tells the model that connects to it. Update them when a change affects when to use the tools, how to call them or how to read their answers.
 
 ## Pull requests
 

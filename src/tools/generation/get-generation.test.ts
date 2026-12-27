@@ -648,7 +648,7 @@ describe('get_generation', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'The data source (REData) is not available right now. The request is valid: try again in a few seconds.',
+        'The data source (REData) is not available right now, or is blocking the requests because it got too many. The request is valid: wait two minutes before trying again.',
       );
     });
   });

@@ -53,6 +53,8 @@ Add the server to the client's MCP configuration file:
 
 Spain has five electricity systems: the mainland, the Canary Islands, the Balearic Islands, Ceuta and Melilla.
 
+REData limits how much can be asked in a short time. After many questions in a row, or some about long periods, it can block your connection for a minute or two. The server tells the assistant how to avoid it, and to wait when it happens.
+
 ### `get_demand`
 
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.

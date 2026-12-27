@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 
+import instructions from '../INSTRUCTIONS.md' with { type: 'text' };
 import packageJson from '../package.json' with { type: 'json' };
 import { registerGetDemandChange } from './tools/demand-change/get-demand-change.ts';
 import { registerGetDemand } from './tools/demand/get-demand.ts';
@@ -12,12 +13,15 @@ import { registerGetPrices } from './tools/prices/get-prices.ts';
 import { registerGetStorage } from './tools/storage/get-storage.ts';
 
 /**
- * Creates the REData MCP server, with all its tools.
+ * Creates the REData MCP server, with its instructions and all its tools.
  *
  * @returns The MCP server.
  */
 export const createServer = () => {
-  const server = new McpServer({ name: packageJson.name, version: packageJson.version });
+  const server = new McpServer(
+    { name: packageJson.name, version: packageJson.version },
+    { instructions },
+  );
 
   registerGetDemand(server);
   registerGetDemandChange(server);
