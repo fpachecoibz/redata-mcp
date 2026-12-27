@@ -101,6 +101,28 @@ export const addDays = (day: string, days: number) => {
 };
 
 /**
+ * Takes the points of a period that have started, for the data that REData does not give for a point
+ * that is cut, not even for the one in progress.
+ *
+ * @param period - Range of days, from the first day of a point.
+ * @param granularity - Size of the points.
+ * @param today - Current day.
+ * @returns The range of whole points, with the one in progress up to its last day, or nothing when
+ * the period is still to come.
+ */
+export const takeStartedPoints = (
+  period: Period,
+  granularity: Granularity,
+  today: string,
+): Period | undefined => {
+  const { start, end } = period;
+
+  return start > today
+    ? undefined
+    : { start, end: lastDayOf(end < today ? end : today, granularity) };
+};
+
+/**
  * Splits a period at the start of each point.
  *
  * @param period - Range of days to split.

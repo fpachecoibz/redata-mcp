@@ -1,4 +1,4 @@
-Data on the Spanish electricity system, published by its operator, Red Eléctrica, in the REData API: demand and why it changes, generation by technology, storage, peaks and records, CO2 emissions, cross-border exchanges, prices and what they are made of. Use these tools for any question about those subjects in Spain, now or in past years. They have no forecasts, hourly generation, installed capacity, grid outages, bills or free-market tariffs.
+Data on the Spanish electricity system, published by its operator, Red Eléctrica, in the REData API: demand and why it changes, generation by technology, storage, peaks and records, CO2 emissions, cross-border exchanges, the outages, availability and length of the transmission grid, prices and what they are made of. Use these tools for any question about those subjects in Spain, now or in past years. They have no forecasts, hourly generation, installed capacity, outages of local networks, bills or free-market tariffs.
 
 ## Calls
 
