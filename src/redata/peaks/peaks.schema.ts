@@ -7,10 +7,10 @@ import { peakMetricSchema } from './peak-metric.schema.ts';
 import { peaksRegionSchema } from './peaks-region.schema.ts';
 
 const winterDescription =
-  'All-time record of the months from October to May. Only for demand, without a period.';
+  'All-time record of the months from October to May. Only without a period.';
 
 const summerDescription =
-  'All-time record of the months from June to September. Only for demand, without a period.';
+  'All-time record of the months from June to September. Only without a period.';
 
 /**
  * Moment with the highest power.

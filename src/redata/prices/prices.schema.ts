@@ -65,45 +65,49 @@ const priceSummarySchema = z.object({
     ),
 
   /**
-   * Present when some hours of the period have no price, only by month and by year.
+   * Present when some hour of the period has no price or is partial.
    */
   partial: z
     .literal(true)
     .optional()
     .describe(
-      'Present when some hours of the period have no price: the average is not that of the whole period. Only with granularity "month" or "year".',
+      'Present when some hour of the period has no price, or lacks a quarter of the spot price: the average is not that of the whole period.',
     ),
 
   /**
-   * Cheapest hour.
+   * Cheapest whole hour, absent when there is none.
    */
-  min: hourPriceSchema.describe(
-    'Cheapest hour of the period, whatever the size of the points. The first one if several tie.',
-  ),
+  min: hourPriceSchema
+    .optional()
+    .describe(
+      'Cheapest hour of the period, whatever the size of the points. Only whole hours count, those that lack no quarter. The first one if several tie. Absent when no hour is whole.',
+    ),
 
   /**
-   * Most expensive hour.
+   * Most expensive whole hour, absent when there is none.
    */
-  max: hourPriceSchema.describe(
-    'Most expensive hour of the period, whatever the size of the points. The first one if several tie.',
-  ),
+  max: hourPriceSchema
+    .optional()
+    .describe(
+      'Most expensive hour of the period, whatever the size of the points. Only whole hours count, those that lack no quarter. The first one if several tie. Absent when no hour is whole.',
+    ),
 
   /**
-   * Cheapest day, only by month and by year.
+   * Cheapest whole day, only by month and by year.
    */
   minDay: dayPriceSchema
     .optional()
     .describe(
-      'Day of the period with the lowest average. The first one if several tie. Only with granularity "month" or "year".',
+      'Day of the period with the lowest average. Only whole days count, those in which every hour has this price and is whole. The first one if several tie. Absent when no day is whole. Only with granularity "month" or "year".',
     ),
 
   /**
-   * Most expensive day, only by month and by year.
+   * Most expensive whole day, only by month and by year.
    */
   maxDay: dayPriceSchema
     .optional()
     .describe(
-      'Day of the period with the highest average. The first one if several tie. Only with granularity "month" or "year".',
+      'Day of the period with the highest average. Only whole days count, those in which every hour has this price and is whole. The first one if several tie. Absent when no day is whole. Only with granularity "month" or "year".',
     ),
 
   /**
@@ -112,7 +116,7 @@ const priceSummarySchema = z.object({
   minMonth: monthPriceSchema
     .optional()
     .describe(
-      'Month of the period with the lowest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+      'Month of the period with the lowest average. Only whole months count, those in which every hour has this price and is whole. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
     ),
 
   /**
@@ -121,7 +125,7 @@ const priceSummarySchema = z.object({
   maxMonth: monthPriceSchema
     .optional()
     .describe(
-      'Month of the period with the highest average. Only whole months count, so the one in progress is left out. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
+      'Month of the period with the highest average. Only whole months count, those in which every hour has this price and is whole. The first one if several tie. Absent when no month is whole. Only with granularity "month" or "year".',
     ),
 });
 
@@ -189,6 +193,16 @@ export const pricesSchema = z.object({
         .number()
         .optional()
         .describe('Spot market price in this hour. Absent when it is missing.'),
+
+      /**
+       * Present when the spot price lacks some quarter of the hour.
+       */
+      partial: z
+        .literal(true)
+        .optional()
+        .describe(
+          'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are.',
+        ),
     })
     .optional()
     .describe(
@@ -238,7 +252,7 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, or when it starts after the month or year does.',
+            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it.',
           ),
 
         /**
@@ -248,26 +262,28 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year. Absent when it is missing.',
+            'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
           ),
 
         /**
-         * Present when the average does not reach the end of the month or year.
+         * Present when a price of the point does not cover all of it.
          */
         partial: z
           .literal(true)
           .optional()
           .describe(
-            'Present when the average does not reach the end of the month or year, because it is in progress or the period ends before. Do not compare it with a whole one.',
+            'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
           ),
 
         /**
-         * Last day that all the prices in the point reach, only when it is partial.
+         * Last day that all the prices in the point reach, only when it is a partial month or year.
          */
         lastDay: z.iso
           .date()
           .optional()
-          .describe('Last day that all the prices in the point reach. Only with "partial".'),
+          .describe(
+            'Last day that all the prices in the point reach. Only with "partial", and granularity "month" or "year".',
+          ),
       }),
     )
     .describe('Prices over time, in order. A point with no price at all is left out.'),
@@ -308,7 +324,7 @@ export const pricesSchema = z.object({
       }),
     )
     .describe(
-      'Runs of hours of the period with no price, for each price. Empty when nothing is missing.',
+      'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices.',
     ),
 });
 

@@ -24,7 +24,7 @@ const codes: Readonly<Record<Technology, string>> = {
   non_renewable_waste: '10294',
 };
 
-const communityCodes: Readonly<Record<Exclude<Technology, 'fuel_and_gas'>, string>> = {
+const communityCodes: Readonly<Record<Technology, string>> = {
   hydro: '10330',
   wind: '10333',
   solar_photovoltaic: '1707',
@@ -35,6 +35,7 @@ const communityCodes: Readonly<Record<Exclude<Technology, 'fuel_and_gas'>, strin
   renewable_waste: '10337',
   nuclear: '1695',
   coal: '10331',
+  fuel_and_gas: '10332',
   internal_combustion: '10345',
   gas_turbine: '1699',
   steam_turbine: '1700',

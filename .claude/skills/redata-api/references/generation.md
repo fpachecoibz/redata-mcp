@@ -44,7 +44,7 @@ Shared by `estructura-generacion`, `estructura-renovables`, `estructura-generaci
 | Renewable waste                        | 10295 | 10337          | yes       | no            |
 | Nuclear                                | 1446  | 1695           | no        | no            |
 | Coal                                   | 10289 | 10331          | no        | yes           |
-| Fuel + gas                             | 10290 |                | no        | yes           |
+| Fuel + gas                             | 10290 | 10332          | no        | yes           |
 | Internal combustion engine             | 10344 | 10345          | no        | yes           |
 | Gas turbine                            | 1450  | 1699           | no        | yes           |
 | Steam turbine                          | 1451  | 1700           | no        | yes           |

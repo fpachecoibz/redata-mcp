@@ -16,12 +16,15 @@ const requestMeasurements = async (period: Period) => {
 
 const measurementsPerHour = 12;
 
-const minMeasurementsForAverage = 6;
+const toPoint = (time: string, powers: readonly number[], currentHour: string) => {
+  const isPartial = time === currentHour || powers.length < measurementsPerHour;
 
-const toPoint = (time: string, powers: readonly number[], currentHour: string) =>
-  time === currentHour || powers.length < minMeasurementsForAverage
-    ? { time, demand: Math.round(sum(powers) / measurementsPerHour), partial: true as const }
-    : { time, demand: Math.round(sum(powers) / powers.length) };
+  return {
+    time,
+    demand: Math.round(sum(powers) / measurementsPerHour),
+    ...(isPartial && { partial: true as const }),
+  };
+};
 
 const findCurrent = (measurements: Indicator['points'], today: string) => {
   const last = measurements.at(-1);

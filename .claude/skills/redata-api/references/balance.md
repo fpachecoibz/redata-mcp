@@ -26,7 +26,7 @@ Nested. Group ids follow the language, except `Almacenamiento`.
 | `No-Renovable` / `Non-renewable`        | Nuclear                                                | 1446  | 1695           |
 |                                         | Combined cycle                                         | 1454  | 1703           |
 |                                         | Coal                                                   | 10289 | 10331          |
-|                                         | Fuel + gas                                             | 10290 |                |
+|                                         | Fuel + gas                                             | 10290 | 10332          |
 |                                         | Internal combustion engine                             | 10344 | 10345          |
 |                                         | Gas turbine                                            | 1450  | 1699           |
 |                                         | Steam turbine                                          | 1451  | 1700           |

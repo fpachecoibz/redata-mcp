@@ -1,7 +1,4 @@
-import { dayOf } from '../shared/hours.ts';
-import { roundToCents } from '../shared/numbers.ts';
-import { lastDayOf } from '../shared/periods.ts';
-import { averageOf, averageOver, averageToDate } from './averages.ts';
+import { averageMonthOrYear, averageOver } from './averages.ts';
 import type { HourlyPrices } from './averages.ts';
 import { isMonthOrYear } from './month-or-year.ts';
 import { groupByPoint } from './points.ts';
@@ -16,7 +13,7 @@ type PriceSummary = NonNullable<Prices['summary']['pvpc']>;
 /**
  * Price of an hour, a day or a month, rounded to cents.
  */
-type TimedPrice = PriceSummary['min'];
+type TimedPrice = NonNullable<PriceSummary['min']>;
 
 const findExtremes = (prices: readonly TimedPrice[]) => {
   const [first] = prices;
@@ -31,34 +28,26 @@ const findExtremes = (prices: readonly TimedPrice[]) => {
   };
 };
 
-const averageDays = (hours: readonly string[], prices: HourlyPrices): readonly TimedPrice[] =>
-  groupByPoint(hours, 'day').flatMap((hoursOfDay) => {
-    const [time] = hoursOfDay;
-    const price = averageOver(hoursOfDay, prices);
-
-    return time && price !== undefined ? [{ time, price }] : [];
-  });
-
-const averageWholeMonths = (
+const findWhole = (
   hours: readonly string[],
   prices: HourlyPrices,
+  granularity: 'hour' | 'day' | 'month',
 ): readonly TimedPrice[] =>
-  groupByPoint(hours, 'month').flatMap((hoursOfMonth) => {
-    const [time] = hoursOfMonth;
-    const month = averageToDate(hoursOfMonth, prices);
+  groupByPoint(hours, granularity).flatMap((hoursOfPoint) => {
+    const [time] = hoursOfPoint;
+    const found =
+      granularity === 'month'
+        ? averageMonthOrYear(hoursOfPoint, prices, granularity)
+        : averageOver(hoursOfPoint, prices);
 
-    return time && month?.lastDay === lastDayOf(dayOf(time), 'month')
-      ? [{ time, price: month.average }]
-      : [];
+    return time && found?.isWhole ? [{ time, price: found.average }] : [];
   });
 
-const summarizeDaysAndMonths = (hours: readonly string[], prices: HourlyPrices) => {
-  const days = findExtremes(averageDays(hours, prices));
-  const months = findExtremes(averageWholeMonths(hours, prices));
-  const isPartial = hours.some((hour) => !prices.has(hour));
+const findExtremeDaysAndMonths = (hours: readonly string[], prices: HourlyPrices) => {
+  const days = findExtremes(findWhole(hours, prices, 'day'));
+  const months = findExtremes(findWhole(hours, prices, 'month'));
 
   return {
-    ...(isPartial && { partial: true as const }),
     ...(days && { minDay: days.min, maxDay: days.max }),
     ...(months && { minMonth: months.min, maxMonth: months.max }),
   };
@@ -70,24 +59,24 @@ const summarizeDaysAndMonths = (hours: readonly string[], prices: HourlyPrices) 
  * @param hours - Start of each hour of the period, in order.
  * @param prices - Price of each hour.
  * @param granularity - Size of each point: by month and by year, the summary has days and months too.
- * @returns The average and the extremes, absent when no hour has a price.
+ * @returns The average, partial when it does not cover the whole period, and the extremes among what
+ * is whole. Absent when no hour has a price.
  */
 export const summarize = (
   hours: readonly string[],
   prices: HourlyPrices,
   granularity: PriceGranularity,
 ): PriceSummary | undefined => {
-  const extremeHours = findExtremes(
-    Array.from(prices, ([time, price]) => ({ time, price: roundToCents(price) })),
-  );
+  const found = averageOver(hours, prices);
 
-  if (!extremeHours) {
+  if (!found) {
     return undefined;
   }
 
   return {
-    average: roundToCents(averageOf([...prices.values()])),
-    ...extremeHours,
-    ...(isMonthOrYear(granularity) && summarizeDaysAndMonths(hours, prices)),
+    average: found.average,
+    ...(!found.isWhole && { partial: true as const }),
+    ...findExtremes(findWhole(hours, prices, 'hour')),
+    ...(isMonthOrYear(granularity) && findExtremeDaysAndMonths(hours, prices)),
   };
 };

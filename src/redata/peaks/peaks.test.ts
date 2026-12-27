@@ -554,7 +554,7 @@ describe('getPeaks', () => {
       ['spain', '1823', ''],
       ['mainland', '1609', '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741'],
       ['balearic_islands', '1609', '&geo_trunc=electric_system&geo_limit=baleares&geo_ids=8743'],
-    ] as const)('asks for the renewable record of %s', async (region, id, scope) => {
+    ] as const)('asks for the renewable records of %s', async (region, id, scope) => {
       const requestedUrls = respondWith({
         'generacion/maxima-renovable': yearlyBodyWith(id, noPeaks, {
           winter: { '2024-05-29T00:00:00.000+02:00': 2986.768 },
@@ -575,7 +575,14 @@ describe('getPeaks', () => {
       expect(answer).toEqual({
         metric: 'renewable_generation',
         region,
-        day: { region, time: '2024-07-06T00:00:00+02:00', energy: 3194.522, unit: 'MWh' },
+        day: {
+          region,
+          time: '2024-07-06T00:00:00+02:00',
+          energy: 3194.522,
+          unit: 'MWh',
+          winter: { time: '2024-05-29T00:00:00+02:00', energy: 2986.768 },
+          summer: { time: '2024-07-06T00:00:00+02:00', energy: 3194.522 },
+        },
       });
     });
   });
