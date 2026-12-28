@@ -998,34 +998,46 @@ describe('get_emissions', () => {
     };
 
     test.each([
-      ['day', { start: '2026-12-01', end: '2026-12-24' }, 'Use it or an earlier day as "end".'],
+      [
+        'day',
+        { start: '2026-12-01', end: '2026-12-24' },
+        { start: '2026-11-26', end: '2026-11-26' },
+      ],
       [
         'month',
         { start: '2026-12-01', end: '2026-12-24' },
-        'Use the month of that day or an earlier one.',
+        { start: '2026-11-01', end: '2026-11-30' },
       ],
       [
         'year',
         { start: '2027-01-01', end: '2027-12-31' },
-        'Use the year of that day or an earlier one.',
+        { start: '2026-01-01', end: '2026-12-31' },
       ],
     ])(
-      'says which is the last day with data for recent dates by %s',
-      async (granularity, period, advice) => {
+      'says which is the last day with data for recent dates by %s, and suggests a period that has it',
+      async (granularity, period, suggestion) => {
+        const november = '2026-11-01T00:00:00.000+01:00';
+        const year2026 = '2026-01-01T00:00:00.000+01:00';
+
         respondWith({
-          'emissions by month': noData(),
-          'generation by month': noData(),
-          'emissions by year': noData(),
-          'generation by year': noData(),
+          'emissions by month': bodyWith({ 'tCO2 eq.': { [november]: 180000 } }),
+          'generation by month': bodyWith({ '10296': { [november]: 400000 } }),
+          'emissions by year': bodyWith({ 'tCO2 eq.': { [year2026]: 1900000 } }),
+          'generation by year': bodyWith({ '10296': { [year2026]: 4000000 } }),
           ...publishedUntil26November,
         });
 
-        const result = await getEmissions({ region: 'ceuta', period, granularity });
+        const error = await getEmissions({ region: 'ceuta', period, granularity });
+        const answer = await getEmissions({ region: 'ceuta', period: suggestion, granularity });
 
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          `There is no CO2 emissions data for "ceuta" from ${period.start} to ${period.end} yet. Some technologies are published about four weeks late, and the last day with data is 2026-11-26. ${advice}`,
+        expect(error.isError).toBe(true);
+        expect(textOf(error)).toBe(
+          `There is no CO2 emissions data for "ceuta" from ${period.start} to ${period.end} yet. Some technologies are published about four weeks late, and the last day with data is 2026-11-26. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
         );
+        expect(answer.structuredContent).toMatchObject({
+          period: suggestion,
+          points: [{ time: `${suggestion.start}T00:00:00+01:00` }],
+        });
       },
     );
 
@@ -1040,22 +1052,37 @@ describe('get_emissions', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no CO2 emissions data for "melilla" from 2027-01-01 to 2027-12-31 yet. Some technologies are published about four weeks late, and the last day with data is 2026-11-26. Use it or an earlier day as "end".',
+        'There is no CO2 emissions data for "melilla" from 2027-01-01 to 2027-12-31 yet. Some technologies are published about four weeks late, and the last day with data is 2026-11-26. Use an earlier period, such as 2026-11-26 to 2026-11-26.',
       );
     });
 
-    test('says since when there is none when nothing recent is published', async () => {
-      respondWith({ 'emissions by day': noData(), 'generation by day': noData() });
+    test('says since when there is none when nothing recent is published, and suggests a period before', async () => {
+      const dayBefore = eachDay('2026-10-24', '2026-10-24', 500);
 
-      const result = await getEmissions({
+      respondWith({
+        'emissions by day': bodyWith({ 'tCO2 eq.': dayBefore }),
+        'generation by day': bodyWith({ '10296': dayBefore }),
+        'emissions by day from 2026-10-25': noData(),
+        'generation by day from 2026-10-25': noData(),
+        'emissions by day from 2026-12-01': noData(),
+        'generation by day from 2026-12-01': noData(),
+      });
+
+      const error = await getEmissions({
         region: 'ceuta',
         period: { start: '2026-12-01', end: '2026-12-24' },
         granularity: 'day',
       });
+      const answer = await getEmissions({
+        region: 'ceuta',
+        period: { start: '2026-10-24', end: '2026-10-24' },
+        granularity: 'day',
+      });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        'There is no CO2 emissions data for "ceuta" from 2026-12-01 to 2026-12-24 yet. Some technologies are published about four weeks late, and there is none since 2026-10-25. Use an earlier "end".',
+      expect(answer.structuredContent).toMatchObject({ total: 500 });
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        'There is no CO2 emissions data for "ceuta" from 2026-12-01 to 2026-12-24 yet. Some technologies are published about four weeks late, and there is none since 2026-10-25. Use an earlier period, such as 2026-10-24 to 2026-10-24.',
       );
     });
 

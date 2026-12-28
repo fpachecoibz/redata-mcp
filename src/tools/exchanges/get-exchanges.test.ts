@@ -1138,26 +1138,40 @@ describe('get_exchanges', () => {
       });
     });
 
-    test('says which is the last day with data for dates still to come', async () => {
+    test('says which is the last day with data for dates still to come, and suggests a period that has it', async () => {
+      const lastDays = lastScheduledDays([yesterday, today], '2026-12-24T09:12:40.000+01:00');
+
       respondWith({
         'francia-frontera-programado': noData(),
-        'todas-fronteras-programados': lastScheduledDays(
-          [yesterday, today],
-          '2026-12-24T09:12:40.000+01:00',
-        ),
+        'todas-fronteras-programados': lastDays,
       });
 
-      const result = await getExchanges({
+      const error = await getExchanges({
         country: 'france',
         kind: 'scheduled',
         period: { start: '2026-12-25', end: '2026-12-31' },
         granularity: 'day',
       });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        'There is no scheduled exchange data for "france" from 2026-12-25 to 2026-12-31 yet. Scheduled exchanges are published up to today, and the last day with data is 2026-12-24. Use it or an earlier day as "end".',
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([today]),
+        'todas-fronteras-programados': lastDays,
+      });
+
+      const answer = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-24', end: '2026-12-24' },
+        granularity: 'day',
+      });
+
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        'There is no scheduled exchange data for "france" from 2026-12-25 to 2026-12-31 yet. Scheduled exchanges are published up to today, and the last day with data is 2026-12-24. Use an earlier period, such as 2026-12-24 to 2026-12-24.',
       );
+      expect(answer.structuredContent).toMatchObject({
+        total: { imports: 40, exports: 10, netImports: 30 },
+      });
     });
 
     test('asks for other dates when a period in the past has no data', async () => {
@@ -1764,31 +1778,48 @@ describe('get_exchanges', () => {
     });
 
     test.each([
-      ['day', { start: '2026-12-15', end: '2026-12-24' }, 'Use it or an earlier day as "end".'],
+      [
+        'day',
+        { start: '2026-12-15', end: '2026-12-24' },
+        { start: '2026-12-10', end: '2026-12-10' },
+      ],
       [
         'month',
         { start: '2027-01-01', end: '2027-01-31' },
-        'Use the month of that day or an earlier one.',
+        { start: '2026-12-01', end: '2026-12-31' },
       ],
       [
         'year',
         { start: '2027-01-01', end: '2027-12-31' },
-        'Use the year of that day or an earlier one.',
+        { start: '2026-01-01', end: '2026-12-31' },
       ],
     ])(
-      'says which is the last day with data for recent dates by %s',
-      async (granularity, period, advice) => {
+      'says which is the last day with data for recent dates by %s, and suggests a period that has it',
+      async (granularity, period, suggestion) => {
         respondWith({
           'francia-frontera': noData(),
           'frontera-fisicos': publishedUntil('2026-12-10'),
         });
 
-        const result = await getExchanges({ country: 'france', period, granularity });
+        const error = await getExchanges({ country: 'france', period, granularity });
 
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          `There is no exchange data for "france" from ${period.start} to ${period.end} yet. Exchanges are published about two weeks late, and the last day with data is 2026-12-10. ${advice}`,
+        const start = `${suggestion.start}T00:00:00.000+01:00`;
+
+        respondWith({
+          'francia-frontera': borderWith('Francia', { [start]: -10 }, { [start]: 40 }),
+          'frontera-fisicos': publishedUntil('2026-12-10'),
+        });
+
+        const answer = await getExchanges({ country: 'france', period: suggestion, granularity });
+
+        expect(error.isError).toBe(true);
+        expect(textOf(error)).toBe(
+          `There is no exchange data for "france" from ${period.start} to ${period.end} yet. Exchanges are published about two weeks late, and the last day with data is 2026-12-10. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
         );
+        expect(answer.structuredContent).toMatchObject({
+          period: suggestion,
+          total: { imports: 40, exports: 10, netImports: 30 },
+        });
       },
     );
 
@@ -1803,7 +1834,7 @@ describe('get_exchanges', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no exchange data for "france" from 2026-12-01 to 2026-12-24 yet. Exchanges are published about two weeks late, and there is none since 2026-10-25. Use an earlier "end".',
+        'There is no exchange data for "france" from 2026-12-01 to 2026-12-24 yet. Exchanges are published about two weeks late, and there is none since 2026-10-25. Use an earlier period, such as 2026-10-24 to 2026-10-24.',
       );
     });
 

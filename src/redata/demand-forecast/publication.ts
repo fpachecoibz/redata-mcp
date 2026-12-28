@@ -1,6 +1,7 @@
 import { dayOf, hourOf } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays } from '../shared/periods.ts';
+import { adviseEarlierPeriod } from '../shared/publication.ts';
 import { requestRealTimeDemand } from '../shared/real-time-demand.ts';
 
 const requestLastHour = async (today: string) => {
@@ -33,7 +34,7 @@ export const requestNoDataError = async (period: Period, today: string) => {
 
   return new Error(
     lastHour
-      ? `${noForecast}. It only reaches some hours ahead of now: the last hour with a forecast is ${lastHour}. Use ${dayOf(lastHour)} or an earlier day as "start".`
+      ? `${noForecast}. It only reaches some hours ahead of now: the last hour with a forecast is ${lastHour}. ${adviseEarlierPeriod(dayOf(lastHour), 'day')}`
       : `${noForecast}, and none for today, ${today}, either. Try again later, or use earlier dates.`,
   );
 };

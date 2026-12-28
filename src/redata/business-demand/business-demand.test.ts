@@ -334,7 +334,7 @@ describe('getBusinessDemand', () => {
       });
 
       await expect(answer).rejects.toThrow(
-        'There is no data on the electricity demand of businesses from 2027-01-01 to 2027-12-31 yet. Each month is published around the 23rd of the next one, and the last day with data is 2026-12-31. Use the year of that day or an earlier one.',
+        'There is no data on the electricity demand of businesses from 2027-01-01 to 2027-12-31 yet. Each month is published around the 23rd of the next one, and the last day with data is 2026-12-31. Use an earlier period, such as 2026-01-01 to 2026-12-31.',
       );
     });
   });

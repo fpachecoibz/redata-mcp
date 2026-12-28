@@ -632,16 +632,24 @@ describe('get_demand', () => {
           ),
         );
 
-        const result = await getDemand({
+        const error = await getDemand({
           region: 'mainland',
           period: { start: '2026-12-25', end: '2026-12-25' },
           granularity: 'hour',
         });
+        const answer = await getDemand({
+          region: 'mainland',
+          period: { start: '2026-12-23', end: '2026-12-23' },
+          granularity: 'hour',
+        });
 
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          'There is no demand data by hour for "mainland" from 2026-12-25 to 2026-12-25 yet. By hour, the demand of today is only available for "spain". That of the other regions is published a few days late, and the last day with data is 2026-12-23. Use it or an earlier day as "end".',
+        expect(error.isError).toBe(true);
+        expect(textOf(error)).toBe(
+          'There is no demand data by hour for "mainland" from 2026-12-25 to 2026-12-25 yet. By hour, the demand of today is only available for "spain". That of the other regions is published a few days late, and the last day with data is 2026-12-23. Use an earlier period, such as 2026-12-23 to 2026-12-23.',
         );
+        expect(answer.structuredContent).toMatchObject({
+          points: [{ time: '2026-12-23T23:00:00+01:00', demand: 950.5 }],
+        });
       });
 
       test('says since when there is nothing when no recent day is published', async () => {
@@ -656,7 +664,9 @@ describe('get_demand', () => {
         });
 
         expect(result.isError).toBe(true);
-        expect(textOf(result)).toContain('there is none since 2026-12-05. Use an earlier "end".');
+        expect(textOf(result)).toContain(
+          'there is none since 2026-12-05. Use an earlier period, such as 2026-12-04 to 2026-12-04.',
+        );
       });
 
       test('does not say that an old period with no data is still to be published', async () => {

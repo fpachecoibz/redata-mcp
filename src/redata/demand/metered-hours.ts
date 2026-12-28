@@ -38,7 +38,7 @@ export const getMeteredDemand = async (region: Region, period: Period, today: st
         delay:
           'By hour, the demand of today is only available for "spain". That of the other regions is published a few days late',
       },
-      { period, granularity: 'hour' },
+      { period, granularity: 'day' },
       await requestPublication(region, period, today),
     );
   }

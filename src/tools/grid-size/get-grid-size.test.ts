@@ -239,15 +239,22 @@ describe('get_grid_size', () => {
     expect(JSON.parse(textOf(result))).toEqual(result.structuredContent);
   });
 
-  test('says which is the last day with data when the period is still to come', async () => {
-    respondWith({ 'numero-cortes by month': publishedUntilNovember });
+  test('says which is the last day with data when the period is still to come, and suggests a period that has it', async () => {
+    respondWith({
+      'numero-cortes by month': publishedUntilNovember,
+      'kilometros-lineas by year': { '1610': { '2026-01-01T00:00': 22316.675 } },
+    });
 
-    const result = await getGridSize({ period: { start: '2027-01-01', end: '2027-12-31' } });
+    const error = await getGridSize({ period: { start: '2027-01-01', end: '2027-12-31' } });
+    const answer = await getGridSize({ period: { start: '2026-01-01', end: '2026-12-31' } });
 
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe(
-      'There is no data on the size of the transmission grid of "spain" from 2027-01-01 to 2027-12-31 yet. Each month is published during the next one, and the last day with data is 2026-11-30. Use the year of that day or an earlier one.',
+    expect(error.isError).toBe(true);
+    expect(textOf(error)).toBe(
+      'There is no data on the size of the transmission grid of "spain" from 2027-01-01 to 2027-12-31 yet. Each month is published during the next one, and the last day with data is 2026-11-30. Use an earlier period, such as 2026-01-01 to 2026-12-31.',
     );
+    expect(answer.structuredContent).toMatchObject({
+      points: [{ time: '2026-01-01T00:00:00+01:00', voltages: { '400_kv': 22316.675 } }],
+    });
   });
 
   test('says that there is no data when REData gives none of an old period', async () => {

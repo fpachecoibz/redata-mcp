@@ -1,5 +1,5 @@
 import type { Granularity } from './granularity.schema.ts';
-import { addDays, firstDayOf } from './periods.ts';
+import { addDays, firstDayOf, lastDayOf } from './periods.ts';
 import type { Point } from './periods.ts';
 import type { Query } from './query.ts';
 import { isCommunity } from './regions.ts';
@@ -31,6 +31,17 @@ export const findFirstUnfinishedDay = (today: string) => addDays(today, -maxDays
  * @returns The last day of the month before the current one, as YYYY-MM-DD.
  */
 export const findLastFinishedDay = (today: string) => addDays(firstDayOf(today, 'month'), -1);
+
+/**
+ * Advises on an earlier period, for a query whose period has no data yet. It is the shortest one with
+ * whole points, so every limit accepts it.
+ *
+ * @param day - Day that can have data, before the period of the query.
+ * @param granularity - Size of the points that the period cannot cut.
+ * @returns What to use, as a sentence.
+ */
+export const adviseEarlierPeriod = (day: string, granularity: Granularity) =>
+  `Use an earlier period, such as ${firstDayOf(day, granularity)} to ${lastDayOf(day, granularity)}.`;
 
 /**
  * Point that the publication of late data has reached.
@@ -65,18 +76,13 @@ export const findPublication = (points: readonly Point[], firstRecentDay: string
 
 const explainPublication = (
   { lastDay, firstPendingDay }: Publication,
-  granularity: Granularity | 'hour',
+  granularity: Granularity,
 ) => {
-  if (!lastDay) {
-    return `there is none since ${firstPendingDay}. Use an earlier "end".`;
-  }
+  const reached = lastDay
+    ? `the last day with data is ${lastDay}`
+    : `there is none since ${firstPendingDay}`;
 
-  const advice =
-    granularity === 'day' || granularity === 'hour'
-      ? 'Use it or an earlier day as "end".'
-      : `Use the ${granularity} of that day or an earlier one.`;
-
-  return `the last day with data is ${lastDay}. ${advice}`;
+  return `${reached}. ${adviseEarlierPeriod(addDays(firstPendingDay, -1), granularity)}`;
 };
 
 /**
@@ -95,28 +101,18 @@ type LateData = Readonly<{
 }>;
 
 /**
- * What the data that is published late is asked for.
- */
-type LateQuery = Pick<Query, 'period'> &
-  Readonly<{
-    /**
-     * Size of each point.
-     */
-    granularity: Granularity | 'hour';
-  }>;
-
-/**
  * Creates the error for a period with none of the data that is published late.
  *
  * @param data - Data asked for.
- * @param query - Period with no data, and granularity asked for.
+ * @param query - Period with no data, and size of the points that it cannot cut: the granularity
+ * asked for, or the day for the data by hour.
  * @param publication - Point that the publication has reached, absent for a period that is old
  * enough to be published whole.
  * @returns The error, to be thrown.
  */
 export const noLateDataError = (
   data: LateData,
-  query: LateQuery,
+  query: Pick<Query, 'period' | 'granularity'>,
   publication: Publication | undefined,
 ) => {
   const { period, granularity } = query;

@@ -242,24 +242,31 @@ describe('get_balearic_link', () => {
     });
   });
 
-  test('says which is the last day with data for dates still to come', async () => {
-    respondWith({
-      month: noData,
-      day: linkWith(
-        { '2026-12-27T00:00:00.000+01:00': -2782, '2026-12-28T00:00:00.000+01:00': -3306 },
-        '2026-12-28T09:02:31.000+01:00',
-      ),
-    });
+  test('says which is the last day with data for dates still to come, and suggests a period that has it', async () => {
+    const day = linkWith(
+      { '2026-12-27T00:00:00.000+01:00': -2782, '2026-12-28T00:00:00.000+01:00': -3306 },
+      '2026-12-28T09:02:31.000+01:00',
+    );
 
-    const result = await getBalearicLink({
+    respondWith({ month: noData, day });
+
+    const error = await getBalearicLink({
       period: { start: '2027-01-01', end: '2027-01-31' },
       granularity: 'month',
     });
 
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe(
-      'There is no data on the link with the Balearic Islands from 2027-01-01 to 2027-01-31 yet. It is published up to today, and the last day with data is 2026-12-28. Use the month of that day or an earlier one.',
+    respondWith({ month: linkWith({ '2026-12-01T00:00:00.000+01:00': -90000 }), day });
+
+    const answer = await getBalearicLink({
+      period: { start: '2026-12-01', end: '2026-12-31' },
+      granularity: 'month',
+    });
+
+    expect(error.isError).toBe(true);
+    expect(textOf(error)).toBe(
+      'There is no data on the link with the Balearic Islands from 2027-01-01 to 2027-01-31 yet. It is published up to today, and the last day with data is 2026-12-28. Use an earlier period, such as 2026-12-01 to 2026-12-31.',
     );
+    expect(answer.structuredContent).toMatchObject({ total: 90000 });
   });
 
   test('asks for other dates when a period in the past has no data', async () => {

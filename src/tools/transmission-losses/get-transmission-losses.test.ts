@@ -263,21 +263,20 @@ describe('get_transmission_losses', () => {
   });
 
   test.each([
-    [
-      'day',
-      '2026-12-14',
-      '2026-12-28',
-      'the last day with data is 2026-12-13. Use it or an earlier day as "end".',
-    ],
+    ['day', { start: '2026-12-14', end: '2026-12-28' }, { start: '2026-12-13', end: '2026-12-13' }],
     [
       'month',
-      '2027-01-01',
-      '2027-01-31',
-      'the last day with data is 2026-12-13. Use the month of that day or an earlier one.',
+      { start: '2027-01-01', end: '2027-01-31' },
+      { start: '2026-12-01', end: '2026-12-31' },
+    ],
+    [
+      'year',
+      { start: '2027-01-01', end: '2027-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
     ],
   ])(
-    'says which is the last day with data when a period by %s has no losses yet',
-    async (granularity, start, end, message) => {
+    'says which is the last day with data when a period by %s has no losses yet, and suggests a period that has it',
+    async (granularity, period, suggestion) => {
       respondWith({
         'national by day': {
           '2026-12-13T00:00:00.000+01:00': [15_000, 600_000],
@@ -285,12 +284,17 @@ describe('get_transmission_losses', () => {
         },
       });
 
-      const result = await getTransmissionLosses({ period: { start, end }, granularity });
+      const error = await getTransmissionLosses({ period, granularity });
+      const answer = await getTransmissionLosses({ period: suggestion, granularity });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        `There is no data on transmission losses for "spain" from ${start} to ${end} yet. Losses are published about two weeks late, and those of the Canary Islands about two months late, and ${message}`,
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        `There is no data on transmission losses for "spain" from ${period.start} to ${period.end} yet. Losses are published about two weeks late, and those of the Canary Islands about two months late, and the last day with data is 2026-12-13. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
       );
+      expect(answer.structuredContent).toMatchObject({
+        period: suggestion,
+        total: { losses: 15_000 },
+      });
     },
   );
 
