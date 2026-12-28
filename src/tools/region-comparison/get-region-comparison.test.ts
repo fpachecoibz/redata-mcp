@@ -481,6 +481,26 @@ describe('get_region_comparison', () => {
       'The comparison of regions starts on 2011-01-01. Use that date or a later one as "start".',
     ],
     [
+      'cuts a month and starts before the data',
+      { start: '2010-11-15', end: '2011-03-31' },
+      'The period cuts a month. It must cover whole months, except the current one, which can end today: use 2011-01-01 to 2011-03-31.',
+    ],
+    [
+      'cuts a month and is all before the data',
+      { start: '2010-03-15', end: '2010-06-30' },
+      'The comparison of regions starts on 2011-01-01. Use that date or a later one as "start".',
+    ],
+    [
+      'cuts a month and touches more than 12',
+      { start: '2024-01-15', end: '2025-01-14' },
+      'The period cuts a month. It must cover whole months, except the current one, which can end today: split 2024-01-01 to 2025-01-31 into several calls of 12 months at most.',
+    ],
+    [
+      'has more than 12 months even from the first data',
+      { start: '2010-12-01', end: '2012-01-31' },
+      'The comparison of regions starts on 2011-01-01. Use that date or a later one as "start", and 12 months at most in each call.',
+    ],
+    [
       'has more than 12 months',
       { start: '2024-01-01', end: '2025-01-31' },
       'The period has 13 months, and the limit is 12. Use a shorter period, or split it into several calls.',

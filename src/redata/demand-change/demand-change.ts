@@ -69,7 +69,6 @@ export const getDemandChange = asCall(async (query: DemandChangeQuery): Promise<
   checkPeriod(period, granularity, today, {
     name: 'The change in demand',
     firstDay,
-    isDaily: false,
   });
 
   const { points, last12Months, publication } = await requestPublishedChanges(query, today);

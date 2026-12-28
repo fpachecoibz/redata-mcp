@@ -298,6 +298,16 @@ describe('get_balearic_link', () => {
       'The period cuts a year. With granularity "year" it must cover whole years: use 2024-01-01 to 2024-12-31, or granularity "day" for the exact days.',
     ],
     [
+      'cuts a year and starts before the data by day',
+      { period: { start: '2011-10-15', end: '2011-12-31' }, granularity: 'year' },
+      'The period cuts a year. With granularity "year" it must cover whole years: use 2011-01-01 to 2011-12-31.',
+    ],
+    [
+      'cuts a month before the data',
+      { period: { start: '2011-10-15', end: '2011-12-31' }, granularity: 'month' },
+      'The period cuts a month. With granularity "month" it must cover whole months: use 2011-11-01 to 2011-12-31.',
+    ],
+    [
       'is too long',
       { period: { start: '2019-01-01', end: '2024-12-31' }, granularity: 'year' },
       'The period has 6 years, and the limit with granularity "year" is 5. Use a shorter period, or split it into several calls.',
