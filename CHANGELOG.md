@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.10.0...v0.11.0) (2026-12-28)
+
+
+### Features
+
+* keep the pace that REData allows and remember its answers ([#61](https://github.com/fpachecoibz/redata-mcp/issues/61)) ([86bb69b](https://github.com/fpachecoibz/redata-mcp/commit/86bb69b890df2e1ddb24f2d42f23adf1d558ab6a))
+
+
+### Bug Fixes
+
+* suggest only periods that the tool accepts ([#58](https://github.com/fpachecoibz/redata-mcp/issues/58)) ([9768f45](https://github.com/fpachecoibz/redata-mcp/commit/9768f45b5dbb4d55fe7a42612c5ce84c76fbb9e9))
+
 ## [0.10.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.9.0...v0.10.0) (2026-12-28)
 
 
