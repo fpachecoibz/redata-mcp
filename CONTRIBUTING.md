@@ -18,14 +18,15 @@ bun install
 
 ## Commands
 
-| Command             | What it does                            |
-| ------------------- | --------------------------------------- |
-| `bun run inspect`   | Opens the server in the MCP Inspector   |
-| `bun run test`      | Runs the tests and checks coverage      |
-| `bun run typecheck` | Checks the types                        |
-| `bun run lint:fix`  | Lints the code and fixes what it can    |
-| `bun run format`    | Formats the code                        |
-| `bun run build`     | Builds the published package in `dist/` |
+| Command                  | What it does                                           |
+| ------------------------ | ------------------------------------------------------ |
+| `bun run inspect`        | Opens the server in the MCP Inspector                  |
+| `bun run test`           | Runs the tests and checks coverage                     |
+| `bun run typecheck`      | Checks the types                                       |
+| `bun run lint:fix`       | Lints the code and fixes what it can                   |
+| `bun run format`         | Formats the code                                       |
+| `bun run build`          | Builds the published package in `dist/`                |
+| `bun run pack:extension` | Packs the extension for Claude Desktop in `extension/` |
 
 ## Guidelines
 
@@ -50,6 +51,6 @@ Commits and pull request titles follow [Conventional Commits](https://www.conven
 - `feat` raises the minor version.
 - `!` after the type, as in `feat!: rename the period parameter`, marks a breaking change. It raises the minor version before 1.0, and the major version after it.
 
-Merging that pull request creates the tag and the GitHub release, and stages the package on npm. A maintainer then approves it on npm to make it public.
+Merging that pull request creates the tag and the GitHub release, attaches the extension for Claude Desktop to it, and stages the package on npm. A maintainer then approves it on npm to make it public.
 
 Once a day, a workflow publishes the latest version on npm to the [MCP Registry](https://registry.modelcontextprotocol.io), with the details in `server.json`. To publish it without waiting, run the `MCP Registry` workflow from the Actions tab.

@@ -58,3 +58,12 @@ jobs:
       - name: Start the package on Node.js
         timeout-minutes: 1
         run: echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | node dist/index.mjs | grep '"result"'
+
+      - name: Pack the extension
+        run: bun run pack:extension
+
+      - name: Start the extension on Node.js
+        timeout-minutes: 1
+        run: |
+          unzip -q extension/redata-mcp.mcpb -d "$RUNNER_TEMP/extension"
+          echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | node "$RUNNER_TEMP/extension/server/index.mjs" | grep '"result"'
