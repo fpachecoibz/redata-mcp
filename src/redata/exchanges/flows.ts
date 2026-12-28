@@ -1,10 +1,12 @@
 import type { Granularity } from '../shared/granularity.schema.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { requestIndicators } from '../shared/request.ts';
+import type { Indicator } from '../shared/request.ts';
 import type { Country } from './country.schema.ts';
+import type { ExchangeKind } from './exchange-kind.schema.ts';
 
 /**
- * Published figure of the electricity that crossed a border, in a point.
+ * Published figure of the electricity exchanged with a country, in a point.
  */
 export type Flow = Readonly<{
   /**
@@ -34,6 +36,26 @@ export type Flow = Readonly<{
 }>;
 
 /**
+ * Codes of the indicators of a border, or of a line that crosses it.
+ */
+type FlowCodes = Readonly<{
+  /**
+   * Code of the imports, absent when REData has no indicator for them.
+   */
+  imports?: string;
+
+  /**
+   * Code of the exports.
+   */
+  exports: string;
+
+  /**
+   * Code of the net balance.
+   */
+  netImports: string;
+}>;
+
+/**
  * Where REData publishes the exchanges with a country.
  */
 type Border = Readonly<{
@@ -43,37 +65,74 @@ type Border = Readonly<{
   widget: string;
 
   /**
-   * Code of the indicator of the net balance.
+   * Codes of its indicators.
    */
-  balanceId: string;
+  codes: FlowCodes;
 }>;
 
-const borders: Readonly<Record<Country, Border>> = {
-  france: { widget: 'intercambios/francia-frontera', balanceId: 'Francia' },
-  portugal: { widget: 'intercambios/portugal-frontera', balanceId: 'Portugal' },
-  morocco: { widget: 'intercambios/marruecos-frontera', balanceId: 'Marruecos' },
-  andorra: { widget: 'intercambios/andorra-frontera', balanceId: 'Andorra' },
+const physicalCodes = { imports: '10309', exports: '10310' } as const;
+
+const borders: Readonly<Record<ExchangeKind, Readonly<Record<Country, Border>>>> = {
+  physical: {
+    france: {
+      widget: 'intercambios/francia-frontera',
+      codes: { ...physicalCodes, netImports: 'Francia' },
+    },
+    portugal: {
+      widget: 'intercambios/portugal-frontera',
+      codes: { ...physicalCodes, netImports: 'Portugal' },
+    },
+    morocco: {
+      widget: 'intercambios/marruecos-frontera',
+      codes: { ...physicalCodes, netImports: 'Marruecos' },
+    },
+    andorra: {
+      widget: 'intercambios/andorra-frontera',
+      codes: { ...physicalCodes, netImports: 'Andorra' },
+    },
+  },
+  scheduled: {
+    france: {
+      widget: 'intercambios/francia-frontera-programado',
+      codes: { imports: '98', exports: '102', netImports: 'Francia' },
+    },
+    portugal: {
+      widget: 'intercambios/portugal-frontera-programado',
+      codes: { imports: '99', exports: '103', netImports: 'Portugal' },
+    },
+    morocco: {
+      widget: 'intercambios/marruecos-frontera-programado',
+      codes: { imports: '100', exports: '104', netImports: 'Marruecos' },
+    },
+    andorra: {
+      widget: 'intercambios/andorra-frontera-programado',
+      codes: { exports: '105', netImports: 'Andorra' },
+    },
+  },
 };
 
 /**
- * Requests the electricity that crossed the border with a country to REData.
- *
- * @param country - Country on the other side of the border.
- * @param period - Range of days to cover.
- * @param granularity - Size of each point.
- * @returns The figures that have data: the imports in order, then the exports, and then the balance.
- * @throws {Error} If REData fails.
+ * Codes of the scheduled imports and exports, which are different for each country.
  */
-export const requestFlows = async (
-  country: Country,
-  period: Period,
-  granularity: Granularity,
-): Promise<readonly Flow[]> => {
-  const { widget, balanceId } = borders[country];
-  const indicators = await requestIndicators(widget, { period, granularity });
+export const scheduledFlowIds: readonly string[] = Object.values(borders.scheduled).flatMap(
+  ({ codes: { imports, exports } }) => (imports ? [imports, exports] : [exports]),
+);
 
-  const flowsOf = (code: string, direction: Flow['direction']): readonly Flow[] => {
-    const points = indicators.find(({ id }) => id === code)?.points ?? [];
+/**
+ * Takes the exchanges of a border, or of a line that crosses it, from the indicators of a widget.
+ *
+ * @param indicators - Indicators of the widget.
+ * @param country - Country on the other side of the border.
+ * @param codes - Codes of the border or the line.
+ * @returns The figures that have data: the imports in order, then the exports, and then the balance.
+ */
+export const takeFlows = (
+  indicators: readonly Indicator[],
+  country: Country,
+  codes: FlowCodes,
+): readonly Flow[] => {
+  const flowsOf = (direction: Flow['direction']): readonly Flow[] => {
+    const points = indicators.find(({ id }) => id === codes[direction])?.points ?? [];
 
     return points.map(({ day, time, value }) => ({
       country,
@@ -84,9 +143,26 @@ export const requestFlows = async (
     }));
   };
 
-  return [
-    ...flowsOf('10309', 'imports'),
-    ...flowsOf('10310', 'exports'),
-    ...flowsOf(balanceId, 'netImports'),
-  ];
+  return [...flowsOf('imports'), ...flowsOf('exports'), ...flowsOf('netImports')];
+};
+
+/**
+ * Requests the electricity exchanged with a country to REData.
+ *
+ * @param kind - What the figures measure.
+ * @param country - Country on the other side of the border.
+ * @param period - Range of days to cover.
+ * @param granularity - Size of each point.
+ * @returns The figures that have data: the imports in order, then the exports, and then the balance.
+ * @throws {Error} If REData fails.
+ */
+export const requestFlows = async (
+  kind: ExchangeKind,
+  country: Country,
+  period: Period,
+  granularity: Granularity,
+): Promise<readonly Flow[]> => {
+  const { widget, codes } = borders[kind][country];
+
+  return takeFlows(await requestIndicators(widget, { period, granularity }), country, codes);
 };
