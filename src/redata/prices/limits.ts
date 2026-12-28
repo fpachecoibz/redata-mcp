@@ -1,14 +1,18 @@
-import { checkDaysByHour, checkLength } from '../shared/limits.ts';
+import { checkDaysByHour, checkLength, maxDaysByHour } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { firstDayOf } from '../shared/periods.ts';
+import { countPoints, firstDayOf } from '../shared/periods.ts';
+import { firstDayOfSpotByQuarter } from './hourly-prices.ts';
 import { isMonthOrYear } from './month-or-year.ts';
 import type { MonthOrYear } from './month-or-year.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
+
+const firstDayOfPrices = '2014-01-01';
 
 const anyDayAdvice =
   'Prices start on 2014-01-01, and the PVPC on 2021-06-01. Use one of those dates or a later one as "start".';
 
 const startAdvice: Readonly<Record<PriceGranularity, string>> = {
+  quarter_hour: `The spot price by quarter of an hour starts on ${firstDayOfSpotByQuarter}. Use that date or a later one as "start", or granularity "hour", which starts on ${firstDayOfPrices}.`,
   hour: anyDayAdvice,
   day: anyDayAdvice,
   month:
@@ -17,8 +21,22 @@ const startAdvice: Readonly<Record<PriceGranularity, string>> = {
 };
 
 const checkStartToAvoidFalseOutage = ({ start }: Period, granularity: PriceGranularity) => {
-  if (start < '2014-01-01') {
+  const firstDay = granularity === 'quarter_hour' ? firstDayOfSpotByQuarter : firstDayOfPrices;
+
+  if (start < firstDay) {
     throw new Error(startAdvice[granularity]);
+  }
+};
+
+const maxDaysByQuarter = 2;
+
+const checkDaysByQuarter = (period: Period) => {
+  const days = countPoints(period, 'day');
+
+  if (days > maxDaysByQuarter) {
+    throw new Error(
+      `The period has ${days} days, and the limit with granularity "quarter_hour" is ${maxDaysByQuarter}. Use a shorter period, granularity "hour" for up to ${maxDaysByHour} days, or split it into several calls.`,
+    );
   }
 };
 
@@ -67,6 +85,8 @@ export const checkPeriod = (period: Period, granularity: PriceGranularity) => {
   if (isMonthOrYear(granularity)) {
     checkStartsWithAPoint(period, granularity);
     checkLength(period, granularity);
+  } else if (granularity === 'quarter_hour') {
+    checkDaysByQuarter(period);
   } else if (granularity === 'hour') {
     checkDaysByHour(period);
   } else {

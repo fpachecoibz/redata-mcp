@@ -2,6 +2,7 @@ import { dayOf, hourOf } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays, splitByPoint } from '../shared/periods.ts';
 import { requestIndicators } from '../shared/request.ts';
+import type { Indicator } from '../shared/request.ts';
 import { averageOf } from './averages.ts';
 import type { HourlyPrices } from './averages.ts';
 
@@ -20,7 +21,42 @@ export type HourlyPricesByKind = Readonly<{
   spot: HourlyPrices;
 }>;
 
-const firstDayOfSpotByQuarter = '2025-01-01';
+/**
+ * First day with a spot price for each quarter of an hour, as YYYY-MM-DD.
+ */
+export const firstDayOfSpotByQuarter = '2025-01-01';
+
+const requestPublishedPrices = async (period: Period) => {
+  const indicators = await requestIndicators('mercados/precios-mercados-tiempo-real', {
+    period,
+    granularity: 'hour',
+  });
+
+  const pointsOf = (indicatorId: string) =>
+    indicators.find(({ id }) => id === indicatorId)?.points ?? [];
+
+  return { pvpc: pointsOf('1001'), spot: pointsOf('600') };
+};
+
+const averageByHour = (
+  points: Indicator['points'],
+  countPricesWithin: (hour: string) => number,
+): HourlyPrices => {
+  const pointsByHour = Map.groupBy(points, ({ time }) => hourOf(time));
+
+  return new Map(
+    [...pointsByHour].map(([hour, found]) => [
+      hour,
+      {
+        price: averageOf(found.map(({ value }) => value)),
+        isWhole: found.length >= countPricesWithin(hour),
+      },
+    ]),
+  );
+};
+
+const averageSpotByHour = (spot: Indicator['points']) =>
+  averageByHour(spot, (hour) => (dayOf(hour) < firstDayOfSpotByQuarter ? 1 : 4));
 
 /**
  * Requests the price of each hour of a period of one month at most, with one request.
@@ -30,32 +66,40 @@ const firstDayOfSpotByQuarter = '2025-01-01';
  * @throws {Error} If REData fails.
  */
 export const requestHourlyPrices = async (period: Period): Promise<HourlyPricesByKind> => {
-  const indicators = await requestIndicators('mercados/precios-mercados-tiempo-real', {
-    period,
-    granularity: 'hour',
-  });
+  const { pvpc, spot } = await requestPublishedPrices(period);
 
-  const pricesOf = (
-    indicatorId: string,
-    countPricesWithin: (hour: string) => number,
-  ): HourlyPrices => {
-    const points = indicators.find(({ id }) => id === indicatorId)?.points ?? [];
-    const pointsByHour = Map.groupBy(points, ({ time }) => hourOf(time));
+  return { pvpc: averageByHour(pvpc, () => 1), spot: averageSpotByHour(spot) };
+};
 
-    return new Map(
-      [...pointsByHour].map(([hour, found]) => [
-        hour,
-        {
-          price: averageOf(found.map(({ value }) => value)),
-          isWhole: found.length >= countPricesWithin(hour),
-        },
-      ]),
-    );
-  };
+/**
+ * Spot price of each quarter of an hour, and of the hours they make up.
+ */
+type SpotByQuarter = Readonly<{
+  /**
+   * Price of each quarter that has one, by the start of the quarter and in order.
+   */
+  quarters: ReadonlyMap<string, number>;
+
+  /**
+   * Average of the quarters of each hour.
+   */
+  hours: HourlyPrices;
+}>;
+
+/**
+ * Requests the spot price of each quarter of an hour of a period of one month at most, with one
+ * request.
+ *
+ * @param period - Range of days.
+ * @returns The quarters that have a price, and their hours, in €/MWh.
+ * @throws {Error} If REData fails.
+ */
+export const requestSpotByQuarter = async (period: Period): Promise<SpotByQuarter> => {
+  const { spot } = await requestPublishedPrices(period);
 
   return {
-    pvpc: pricesOf('1001', () => 1),
-    spot: pricesOf('600', (hour) => (dayOf(hour) < firstDayOfSpotByQuarter ? 1 : 4)),
+    quarters: new Map(spot.map(({ time, value }) => [time, value])),
+    hours: averageSpotByHour(spot),
   };
 };
 

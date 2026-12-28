@@ -312,18 +312,92 @@ describe('get_prices', () => {
     });
   });
 
+  test('gives the quarters of an hour that are published, and tells which are missing', async () => {
+    respondWith({
+      pvpc: wholeDay('2026-12-24', '+01:00', 200),
+      spotQuarters: {
+        '2026-12-24T17:00:00.000+01:00': 100.25,
+        '2026-12-24T17:15:00.000+01:00': 110.5,
+        '2026-12-24T17:30:00.000+01:00': 120.75,
+        '2026-12-24T17:45:00.000+01:00': 150.5,
+        '2026-12-24T18:15:00.000+01:00': 90,
+      },
+    });
+
+    const result = await getPrices({
+      period: { start: '2026-12-24', end: '2026-12-25' },
+      granularity: 'quarter_hour',
+    });
+
+    const answer = {
+      region: 'mainland',
+      period: { start: '2026-12-24', end: '2026-12-25' },
+      granularity: 'quarter_hour',
+      unit: '€/MWh',
+      averageType: 'simple',
+      current: { time: '2026-12-24T17:30:00+01:00', spot: 120.75 },
+      summary: {
+        spot: {
+          average: 105.25,
+          partial: true,
+          min: { time: '2026-12-24T17:00:00+01:00', price: 120.5 },
+          max: { time: '2026-12-24T17:00:00+01:00', price: 120.5 },
+          minQuarter: { time: '2026-12-24T18:15:00+01:00', price: 90 },
+          maxQuarter: { time: '2026-12-24T17:45:00+01:00', price: 150.5 },
+          ...noHoursAtZeroOrBelow,
+        },
+      },
+      points: [
+        { time: '2026-12-24T17:00:00+01:00', spot: 100.25 },
+        { time: '2026-12-24T17:15:00+01:00', spot: 110.5 },
+        { time: '2026-12-24T17:30:00+01:00', spot: 120.75 },
+        { time: '2026-12-24T17:45:00+01:00', spot: 150.5 },
+        { time: '2026-12-24T18:15:00+01:00', spot: 90 },
+      ],
+      missing: [
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T00:00:00+01:00',
+          lastQuarter: '2026-12-24T16:45:00+01:00',
+          reason: 'no_data',
+        },
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T18:00:00+01:00',
+          lastQuarter: '2026-12-24T18:00:00+01:00',
+          reason: 'no_data',
+        },
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T18:30:00+01:00',
+          lastQuarter: '2026-12-24T23:45:00+01:00',
+          reason: 'no_data',
+        },
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-25T00:00:00+01:00',
+          lastQuarter: '2026-12-25T23:45:00+01:00',
+          reason: 'not_published_yet',
+        },
+      ],
+    };
+
+    expect(result.structuredContent).toEqual(answer);
+    expect(JSON.parse(textOf(result))).toStrictEqual(answer);
+  });
+
   test('tells the LLM when to use it and how to fill it in', async () => {
     const tool = await findTool();
 
     expect(tool).toMatchObject({
       description:
-        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. It also tells how many hours the spot price was zero or negative. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". For how many hours the price was zero or negative, one call with "month" or "year" is enough: it counts them in the whole period and in each month or year. For exact days, such as last week, "day" counts them too, for up to one month. That is the wholesale price: when it is zero, a household on the PVPC still pays tolls and charges. What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price. Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
+        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. It also tells how many hours the spot price was zero or negative. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". Use "quarter_hour" only for the exact price of a quarter of an hour, for how much the price moves within an hour, or for someone who buys at the market price by quarters: it gives the spot price every 15 minutes, with the cheapest and most expensive quarter. For anything else within a day use "hour", also for households on the PVPC, which is set by hour and is not in the answer by quarters. Up to 2025-09-30 the four quarters of each hour have the same price, because the market still set it by hour. For how many hours the price was zero or negative, one call with "month" or "year" is enough: it counts them in the whole period and in each month or year. For exact days, such as last week, "day" counts them too, for up to one month. That is the wholesale price: when it is zero, a household on the PVPC still pays tolls and charges. What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price, or which quarters with "quarter_hour". Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
           period: {
             description:
-              'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. With granularity "month" or "year" it must start on the first day of a month or a year, and it can end on any day. Limits: 7 days with granularity "hour", one month with "day", 24 months or 5 years. The spot price starts on 2014-01-01, and the PVPC on 2021-06-01.',
+              'Range of days, in Madrid time. It can end tomorrow, whose prices are published today. With granularity "month" or "year" it must start on the first day of a month or a year, and it can end on any day. Limits: 2 days with granularity "quarter_hour", 7 days with "hour", one month with "day", 24 months or 5 years. The spot price starts on 2014-01-01, or on 2025-01-01 with "quarter_hour", and the PVPC on 2021-06-01.',
             required: ['start', 'end'],
             properties: {
               start: { description: 'First day, as YYYY-MM-DD.' },
@@ -331,9 +405,9 @@ describe('get_prices', () => {
             },
           },
           granularity: {
-            enum: ['hour', 'day', 'month', 'year'],
+            enum: ['quarter_hour', 'hour', 'day', 'month', 'year'],
             description:
-              'Size of each point: "hour", or "day", "month" or "year" for the average of their hours.',
+              'Size of each point: "hour", or "day", "month" or "year" for the average of their hours. "quarter_hour" is only for the spot price of each 15 minutes, and has no PVPC: use "hour" for it, and unless the question is about quarters.',
           },
         },
       },
@@ -351,6 +425,11 @@ describe('get_prices', () => {
     const tool = await findTool();
 
     const hour = 'Start of the hour, in ISO 8601 with the Madrid offset.';
+
+    const quarterFields = {
+      time: { description: 'Start of the quarter, in ISO 8601 with the Madrid offset.' },
+      price: { description: 'Price in that quarter.' },
+    };
 
     const dayFields = {
       time: { description: 'Start of the day, in ISO 8601 with the Madrid offset.' },
@@ -418,27 +497,33 @@ describe('get_prices', () => {
         },
         current: {
           description:
-            'Prices right now: those of the hour in progress. Absent when the period does not include it or it has no price.',
+            'Prices right now: those of the hour in progress or, with granularity "quarter_hour", the spot price of the quarter in progress. Absent when the period does not include it or it has no price.',
           properties: {
-            time: { description: hour },
+            time: {
+              description:
+                'Start of the hour, or of the quarter with granularity "quarter_hour", in ISO 8601 with the Madrid offset.',
+            },
             pvpc: {
               description:
-                'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing.',
+                'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, and with granularity "quarter_hour".',
             },
-            spot: { description: 'Spot market price in this hour. Absent when it is missing.' },
+            spot: {
+              description:
+                'Spot market price in this hour, or in this quarter with granularity "quarter_hour". Absent when it is missing.',
+            },
             partial: {
               description:
-                'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are.',
+                'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are. Never with granularity "quarter_hour".',
             },
           },
         },
         summary: {
           description:
-            'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month. For the spot price, also how many hours it was zero or negative.',
+            'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month, or with "quarter_hour", also quarter of an hour. For the spot price, also how many hours it was zero or negative.',
           properties: {
             pvpc: {
               description:
-                'Summary of the PVPC, the regulated tariff. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the period has it.',
+                'Summary of the PVPC, the regulated tariff. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the period has it, and with granularity "quarter_hour".',
               properties: summaryFields,
             },
             spot: {
@@ -446,6 +531,16 @@ describe('get_prices', () => {
                 'Summary of the spot market price. Absent when no hour of the period has it.',
               properties: {
                 ...summaryFields,
+                minQuarter: {
+                  description:
+                    'Cheapest quarter of an hour of the period, while "min" is a whole hour. The first one if several tie. Only with granularity "quarter_hour".',
+                  properties: quarterFields,
+                },
+                maxQuarter: {
+                  description:
+                    'Most expensive quarter of an hour of the period, while "max" is a whole hour. The first one if several tie. Only with granularity "quarter_hour".',
+                  properties: quarterFields,
+                },
                 hoursWithNegativeSpot: {
                   description:
                     'Number of hours of the period with a spot price below zero, whatever the size of the points. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour is whole.',
@@ -465,11 +560,11 @@ describe('get_prices', () => {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               pvpc: {
                 description:
-                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it.',
+                  'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it, and with granularity "quarter_hour", because it is set by hour: use "hour" for it.',
               },
               spot: {
                 description:
-                  'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
+                  'Spot market price in the point: the price of the quarter or the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
               },
               hoursWithNegativeSpot: {
                 description:
@@ -481,7 +576,7 @@ describe('get_prices', () => {
               },
               partial: {
                 description:
-                  'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
+                  'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. With granularity "quarter_hour" no point is partial: a quarter with no price is left out, and "missing" tells which. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
               },
               lastDay: {
                 description:
@@ -492,21 +587,29 @@ describe('get_prices', () => {
         },
         missing: {
           description:
-            'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices.',
+            'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices. With granularity "quarter_hour", runs of quarters with no spot price instead, whether they are a whole day or one quarter of an hour, and empty when every quarter has it.',
           items: {
             properties: {
               price: { description: 'Price that is missing.' },
               firstHour: {
                 description:
-                  'Start of the first hour without it, in ISO 8601 with the Madrid offset.',
+                  'Start of the first hour without it, in ISO 8601 with the Madrid offset. Absent with granularity "quarter_hour", which has "firstQuarter".',
               },
               lastHour: {
                 description:
-                  'Start of the last hour without it, included, in ISO 8601 with the Madrid offset.',
+                  'Start of the last hour without it, included, in ISO 8601 with the Madrid offset. Absent with granularity "quarter_hour", which has "lastQuarter".',
+              },
+              firstQuarter: {
+                description:
+                  'Start of the first quarter of an hour without it, in ISO 8601 with the Madrid offset. Only with granularity "quarter_hour".',
+              },
+              lastQuarter: {
+                description:
+                  'Start of the last quarter of an hour without it, included, in ISO 8601 with the Madrid offset. Only with granularity "quarter_hour".',
               },
               reason: {
                 description:
-                  'Why it is missing. "not_published_yet": the day is still to come, and its prices are published the day before. "no_data": there is no price for those hours, such as the PVPC before 2021-06-01.',
+                  'Why it is missing. "not_published_yet": the day is still to come, and its prices are published the day before. "no_data": there is no price for those hours or quarters, such as the PVPC before 2021-06-01.',
               },
             },
           },
@@ -1679,19 +1782,22 @@ describe('get_prices', () => {
   });
 
   describe('when REData has no data', () => {
-    test('says when the prices still to come are published', async () => {
-      answerNoData();
+    test.each(['quarter_hour', 'hour'])(
+      'says when the prices still to come are published, by %s',
+      async (granularity) => {
+        answerNoData();
 
-      const result = await getPrices({
-        period: { start: '2026-12-26', end: '2026-12-27' },
-        granularity: 'hour',
-      });
+        const result = await getPrices({
+          period: { start: '2026-12-26', end: '2026-12-27' },
+          granularity,
+        });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        'The prices from 2026-12-26 to 2026-12-27 are not published yet. The prices of each day are published the day before, in Madrid time: the spot price in the afternoon and the PVPC around 20:45. Today is 2026-12-24. Use earlier dates, or try again later.',
-      );
-    });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The prices from 2026-12-26 to 2026-12-27 are not published yet. The prices of each day are published the day before, in Madrid time: the spot price in the afternoon and the PVPC around 20:45. Today is 2026-12-24. Use earlier dates, or try again later.',
+        );
+      },
+    );
 
     test.each([
       ['in the past', '2024-01-01', '2024-01-02'],
@@ -1802,6 +1908,33 @@ describe('get_prices', () => {
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
         `The period has ${length}, and the limit with granularity "${granularity}" is ${limit}. Use a shorter period, or split it into several calls.`,
+      );
+    });
+
+    test.each(['2024-12-31', '2013-06-15'])(
+      'says when the quarters of an hour start, and offers the hours, from %s',
+      async (start) => {
+        const result = await getPrices({
+          period: { start, end: '2025-01-01' },
+          granularity: 'quarter_hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The spot price by quarter of an hour starts on 2025-01-01. Use that date or a later one as "start", or granularity "hour", which starts on 2014-01-01.',
+        );
+      },
+    );
+
+    test('rejects 3 days by quarter of an hour, and offers the hours', async () => {
+      const result = await getPrices({
+        period: { start: '2026-12-22', end: '2026-12-24' },
+        granularity: 'quarter_hour',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period has 3 days, and the limit with granularity "quarter_hour" is 2. Use a shorter period, granularity "hour" for up to 7 days, or split it into several calls.',
       );
     });
 

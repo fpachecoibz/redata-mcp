@@ -7,6 +7,21 @@ import { priceGranularitySchema } from './price-granularity.schema.ts';
 const hourSchema = timeSchema.describe('Start of the hour, in ISO 8601 with the Madrid offset.');
 
 /**
+ * Price of one quarter of an hour.
+ */
+const quarterPriceSchema = z.object({
+  /**
+   * Start of the quarter, in ISO 8601 with the Madrid offset.
+   */
+  time: timeSchema.describe('Start of the quarter, in ISO 8601 with the Madrid offset.'),
+
+  /**
+   * Price in that quarter.
+   */
+  price: z.number().describe('Price in that quarter.'),
+});
+
+/**
  * Price of one hour.
  */
 const hourPriceSchema = z.object({
@@ -134,6 +149,24 @@ const priceSummarySchema = z.object({
  */
 const spotSummarySchema = priceSummarySchema.extend({
   /**
+   * Cheapest quarter of an hour, only by quarter.
+   */
+  minQuarter: quarterPriceSchema
+    .optional()
+    .describe(
+      'Cheapest quarter of an hour of the period, while "min" is a whole hour. The first one if several tie. Only with granularity "quarter_hour".',
+    ),
+
+  /**
+   * Most expensive quarter of an hour, only by quarter.
+   */
+  maxQuarter: quarterPriceSchema
+    .optional()
+    .describe(
+      'Most expensive quarter of an hour of the period, while "max" is a whole hour. The first one if several tie. Only with granularity "quarter_hour".',
+    ),
+
+  /**
    * Whole hours of the period with a negative spot price, absent when no hour is whole.
    */
   hoursWithNegativeSpot: z
@@ -192,32 +225,37 @@ export const pricesSchema = z.object({
     ),
 
   /**
-   * Prices of the hour in progress, absent when the period leaves it out or it has no price.
+   * Prices of the hour in progress, or of the quarter by quarter of an hour, absent when the period
+   * leaves it out or it has no price.
    */
   current: z
     .object({
       /**
-       * Start of the hour, in ISO 8601 with the Madrid offset.
+       * Start of the hour, or of the quarter, in ISO 8601 with the Madrid offset.
        */
-      time: hourSchema,
+      time: timeSchema.describe(
+        'Start of the hour, or of the quarter with granularity "quarter_hour", in ISO 8601 with the Madrid offset.',
+      ),
 
       /**
-       * PVPC in this hour.
+       * PVPC in this hour, absent by quarter of an hour.
        */
       pvpc: z
         .number()
         .optional()
         .describe(
-          'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing.',
+          'PVPC in this hour. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when it is missing, and with granularity "quarter_hour".',
         ),
 
       /**
-       * Spot market price in this hour.
+       * Spot market price in this hour, or in this quarter.
        */
       spot: z
         .number()
         .optional()
-        .describe('Spot market price in this hour. Absent when it is missing.'),
+        .describe(
+          'Spot market price in this hour, or in this quarter with granularity "quarter_hour". Absent when it is missing.',
+        ),
 
       /**
        * Present when the spot price lacks some quarter of the hour.
@@ -226,12 +264,12 @@ export const pricesSchema = z.object({
         .literal(true)
         .optional()
         .describe(
-          'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are.',
+          'Present when this hour lacks some of the four quarters that the spot price has had since 2025-01-01: "spot" is the average of those there are. Never with granularity "quarter_hour".',
         ),
     })
     .optional()
     .describe(
-      'Prices right now: those of the hour in progress. Absent when the period does not include it or it has no price.',
+      'Prices right now: those of the hour in progress or, with granularity "quarter_hour", the spot price of the quarter in progress. Absent when the period does not include it or it has no price.',
     ),
 
   /**
@@ -241,12 +279,12 @@ export const pricesSchema = z.object({
   summary: z
     .object({
       /**
-       * Summary of the PVPC.
+       * Summary of the PVPC, absent by quarter of an hour.
        */
       pvpc: priceSummarySchema
         .optional()
         .describe(
-          'Summary of the PVPC, the regulated tariff. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the period has it.',
+          'Summary of the PVPC, the regulated tariff. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the period has it, and with granularity "quarter_hour".',
         ),
 
       /**
@@ -257,7 +295,7 @@ export const pricesSchema = z.object({
         .describe('Summary of the spot market price. Absent when no hour of the period has it.'),
     })
     .describe(
-      'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month. For the spot price, also how many hours it was zero or negative.',
+      'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month, or with "quarter_hour", also quarter of an hour. For the spot price, also how many hours it was zero or negative.',
     ),
 
   /**
@@ -272,13 +310,13 @@ export const pricesSchema = z.object({
         time: timeSchema,
 
         /**
-         * PVPC in the point.
+         * PVPC in the point, absent by quarter of an hour.
          */
         pvpc: z
           .number()
           .optional()
           .describe(
-            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it.',
+            'PVPC in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Without taxes or the fixed charge for contracted power, so it is not the cost of a bill. Absent when no hour of the point has it, and with granularity "quarter_hour", because it is set by hour: use "hour" for it.',
           ),
 
         /**
@@ -288,7 +326,7 @@ export const pricesSchema = z.object({
           .number()
           .optional()
           .describe(
-            'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
+            'Spot market price in the point: the price of the quarter or the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
           ),
 
         /**
@@ -320,7 +358,7 @@ export const pricesSchema = z.object({
           .literal(true)
           .optional()
           .describe(
-            'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
+            'Present when "pvpc", "spot" or both do not cover the whole point, and are the average of what there is. An hour is partial when it lacks some of the four quarters that the spot price has had since 2025-01-01. A day, month or year is partial when some of its hours have no price, such as those not published yet, or are partial, and a month or year also when the period ends before it does. "missing" tells which price lacks which hours of the period, but not which quarters. With granularity "quarter_hour" no point is partial: a quarter with no price is left out, and "missing" tells which. A price that is absent from the point does not count. Do not compare a partial price with a whole one.',
           ),
 
         /**
@@ -337,7 +375,7 @@ export const pricesSchema = z.object({
     .describe('Prices over time, in order. A point with no price at all is left out.'),
 
   /**
-   * Hours of the period with no price, in order for each price.
+   * Hours of the period with no price, or quarters by quarter of an hour, in order for each price.
    */
   missing: z
     .array(
@@ -348,18 +386,40 @@ export const pricesSchema = z.object({
         price: z.enum(['pvpc', 'spot']).describe('Price that is missing.'),
 
         /**
-         * Start of the first hour without it.
+         * Start of the first hour without it, absent by quarter of an hour.
          */
-        firstHour: timeSchema.describe(
-          'Start of the first hour without it, in ISO 8601 with the Madrid offset.',
-        ),
+        firstHour: timeSchema
+          .optional()
+          .describe(
+            'Start of the first hour without it, in ISO 8601 with the Madrid offset. Absent with granularity "quarter_hour", which has "firstQuarter".',
+          ),
 
         /**
-         * Start of the last hour without it.
+         * Start of the last hour without it, absent by quarter of an hour.
          */
-        lastHour: timeSchema.describe(
-          'Start of the last hour without it, included, in ISO 8601 with the Madrid offset.',
-        ),
+        lastHour: timeSchema
+          .optional()
+          .describe(
+            'Start of the last hour without it, included, in ISO 8601 with the Madrid offset. Absent with granularity "quarter_hour", which has "lastQuarter".',
+          ),
+
+        /**
+         * Start of the first quarter of an hour without it, only by quarter.
+         */
+        firstQuarter: timeSchema
+          .optional()
+          .describe(
+            'Start of the first quarter of an hour without it, in ISO 8601 with the Madrid offset. Only with granularity "quarter_hour".',
+          ),
+
+        /**
+         * Start of the last quarter of an hour without it, only by quarter.
+         */
+        lastQuarter: timeSchema
+          .optional()
+          .describe(
+            'Start of the last quarter of an hour without it, included, in ISO 8601 with the Madrid offset. Only with granularity "quarter_hour".',
+          ),
 
         /**
          * Why it is missing.
@@ -367,12 +427,12 @@ export const pricesSchema = z.object({
         reason: z
           .enum(['not_published_yet', 'no_data'])
           .describe(
-            'Why it is missing. "not_published_yet": the day is still to come, and its prices are published the day before. "no_data": there is no price for those hours, such as the PVPC before 2021-06-01.',
+            'Why it is missing. "not_published_yet": the day is still to come, and its prices are published the day before. "no_data": there is no price for those hours or quarters, such as the PVPC before 2021-06-01.',
           ),
       }),
     )
     .describe(
-      'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices.',
+      'Runs of hours of the period with no price, for each price. An hour that only lacks some quarter of the spot price has one, so it is not here. Empty when every hour has both prices. With granularity "quarter_hour", runs of quarters with no spot price instead, whether they are a whole day or one quarter of an hour, and empty when every quarter has it.',
     ),
 });
 

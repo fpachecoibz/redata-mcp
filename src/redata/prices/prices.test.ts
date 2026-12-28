@@ -515,6 +515,253 @@ describe('getPrices', () => {
     ]);
   });
 
+  describe('by quarter of an hour', () => {
+    test('gives the spot price of each quarter as it is published, without the PVPC', async () => {
+      respondWith({
+        pvpc: { '2025-11-12T09:00:00.000+01:00': 180.5 },
+        spot: {
+          '2025-11-12T09:00:00.000+01:00': 105.1,
+          '2025-11-12T09:15:00.000+01:00': 104.24,
+          '2025-11-12T09:30:00.000+01:00': 0,
+          '2025-11-12T09:45:00.000+01:00': -4.5,
+        },
+      });
+
+      const { points } = await getPrices({
+        period: onlyDay('2025-11-12'),
+        granularity: 'quarter_hour',
+      });
+
+      expect(points).toStrictEqual([
+        { time: '2025-11-12T09:00:00+01:00', spot: 105.1 },
+        { time: '2025-11-12T09:15:00+01:00', spot: 104.24 },
+        { time: '2025-11-12T09:30:00+01:00', spot: 0 },
+        { time: '2025-11-12T09:45:00+01:00', spot: -4.5 },
+      ]);
+    });
+
+    test('sums up the spot price by its hours, and gives its cheapest and most expensive quarter', async () => {
+      respondWith({
+        pvpc: everyHour('2026-04-12', '+02:00', 150),
+        spot: {
+          ...inQuarters(everyHour('2026-04-12', '+02:00', 20)),
+          ...inQuarters(everyHour('2026-04-12', '+02:00', -4, [13, 14])),
+          ...inQuarters(everyHour('2026-04-12', '+02:00', 0, [15, 15])),
+          '2026-04-12T20:00:00.000+02:00': 40,
+          '2026-04-12T20:15:00.000+02:00': 60,
+          '2026-04-12T20:30:00.000+02:00': 100,
+          '2026-04-12T20:45:00.000+02:00': 120,
+          '2026-04-12T21:00:00.000+02:00': -6,
+        },
+      });
+
+      const { summary } = await getPrices({
+        period: onlyDay('2026-04-12'),
+        granularity: 'quarter_hour',
+      });
+
+      expect(summary).toStrictEqual({
+        spot: {
+          average: 19.4,
+          min: { time: '2026-04-12T13:00:00+02:00', price: -4 },
+          max: { time: '2026-04-12T20:00:00+02:00', price: 80 },
+          minQuarter: { time: '2026-04-12T21:00:00+02:00', price: -6 },
+          maxQuarter: { time: '2026-04-12T20:45:00+02:00', price: 120 },
+          hoursWithNegativeSpot: 2,
+          hoursWithZeroSpot: 1,
+        },
+      });
+    });
+
+    describe('the price now', () => {
+      const pricesOfToday = {
+        pvpc: everyHour('2026-12-24', '+01:00', 200),
+        spot: {
+          '2026-12-24T17:15:00.000+01:00': 170,
+          '2026-12-24T17:30:00.000+01:00': 180.5,
+          '2026-12-24T17:45:00.000+01:00': 190,
+        },
+      };
+
+      const getPricesOfToday = async () => {
+        respondWith(pricesOfToday);
+
+        return getPrices({ period: onlyDay('2026-12-24'), granularity: 'quarter_hour' });
+      };
+
+      test.each(['17:30:00', '17:44:59'])(
+        'is that of the quarter in progress, at %s',
+        async (clock) => {
+          setSystemTime(new Date(`2026-12-24T${clock}+01:00`));
+
+          const { current } = await getPricesOfToday();
+
+          expect(current).toStrictEqual({ time: '2026-12-24T17:30:00+01:00', spot: 180.5 });
+        },
+      );
+
+      test('is absent when the quarter in progress has no price', async () => {
+        setSystemTime(new Date('2026-12-24T17:05:00+01:00'));
+
+        const { current } = await getPricesOfToday();
+
+        expect(current).toBeUndefined();
+      });
+
+      test('is absent when the period leaves it out', async () => {
+        respondWith({ spot: { '2026-12-23T17:30:00.000+01:00': 90 } });
+
+        const { current } = await getPrices({
+          period: onlyDay('2026-12-23'),
+          granularity: 'quarter_hour',
+        });
+
+        expect(current).toBeUndefined();
+      });
+    });
+  });
+
+  describe('by quarter of an hour, when some have no price', () => {
+    const whole = inQuarters(everyHour('2026-12-24', '+01:00', 100));
+
+    const getQuarters = async (spot: Values, end = '2026-12-24') => {
+      respondWith({ pvpc: everyHour('2026-12-24', '+01:00', 200), spot });
+
+      return getPrices({ period: { start: '2026-12-24', end }, granularity: 'quarter_hour' });
+    };
+
+    test('lists each run of them as missing, and marks the average as partial', async () => {
+      const {
+        '2026-12-24T09:45:00.000+01:00': _first,
+        '2026-12-24T10:00:00.000+01:00': _second,
+        '2026-12-24T20:15:00.000+01:00': _apart,
+        ...spot
+      } = whole;
+
+      const { points, summary, missing } = await getQuarters(spot);
+
+      expect(points).toHaveLength(93);
+      expect(summary.spot).toMatchObject({ average: 100, partial: true });
+      expect(missing).toStrictEqual([
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T09:45:00+01:00',
+          lastQuarter: '2026-12-24T10:00:00+01:00',
+          reason: 'no_data',
+        },
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T20:15:00+01:00',
+          lastQuarter: '2026-12-24T20:15:00+01:00',
+          reason: 'no_data',
+        },
+      ]);
+    });
+
+    test('lists those of tomorrow apart when they are not published yet', async () => {
+      const { '2026-12-24T23:45:00.000+01:00': _last, ...spot } = whole;
+
+      const { missing } = await getQuarters(spot, '2026-12-25');
+
+      expect(missing).toStrictEqual([
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-24T23:45:00+01:00',
+          lastQuarter: '2026-12-24T23:45:00+01:00',
+          reason: 'no_data',
+        },
+        {
+          price: 'spot',
+          firstQuarter: '2026-12-25T00:00:00+01:00',
+          lastQuarter: '2026-12-25T23:45:00+01:00',
+          reason: 'not_published_yet',
+        },
+      ]);
+    });
+
+    test('compares only whole hours, and every quarter there is', async () => {
+      const { '2026-12-24T09:45:00.000+01:00': _missing, ...rest } = whole;
+
+      const { summary } = await getQuarters({
+        ...rest,
+        '2026-12-24T09:00:00.000+01:00': 10,
+        '2026-12-24T09:30:00.000+01:00': 500,
+      });
+
+      expect(summary.spot).toMatchObject({
+        min: { time: '2026-12-24T00:00:00+01:00', price: 100 },
+        max: { time: '2026-12-24T00:00:00+01:00', price: 100 },
+        minQuarter: { time: '2026-12-24T09:00:00+01:00', price: 10 },
+        maxQuarter: { time: '2026-12-24T09:30:00+01:00', price: 500 },
+      });
+    });
+  });
+
+  describe('by quarter of an hour, on the days when the clock changes', () => {
+    test.each([
+      [
+        92,
+        '2026-03-29',
+        {
+          ...everyHour('2026-03-29', '+01:00', 50, [0, 1]),
+          ...everyHour('2026-03-29', '+02:00', 50, [3, 23]),
+        },
+      ],
+      [
+        100,
+        '2025-10-26',
+        {
+          ...everyHour('2025-10-26', '+02:00', 50, [0, 2]),
+          ...everyHour('2025-10-26', '+01:00', 50, [2, 23]),
+        },
+      ],
+    ])('gives the %i quarters of %s, with none missing', async (count, day, hours) => {
+      const spot = inQuarters(hours);
+
+      respondWith({ spot });
+
+      const { points, missing } = await getPrices({
+        period: onlyDay(day),
+        granularity: 'quarter_hour',
+      });
+
+      expect(points).toHaveLength(count);
+      expect(points.map(({ time }) => time)).toEqual(
+        Object.keys(spot).map((time) => time.replace('.000', '')),
+      );
+      expect(missing).toBeEmpty();
+    });
+
+    test('tells the price now apart in the hour that happens twice', async () => {
+      setSystemTime(new Date('2025-10-26T02:20:00+01:00'));
+
+      respondWith({
+        spot: {
+          '2025-10-26T02:15:00.000+02:00': 40,
+          '2025-10-26T02:15:00.000+01:00': 30,
+        },
+      });
+
+      const { current } = await getPrices({
+        period: onlyDay('2025-10-26'),
+        granularity: 'quarter_hour',
+      });
+
+      expect(current).toEqual({ time: '2025-10-26T02:15:00+01:00', spot: 30 });
+    });
+  });
+
+  test('asks for the quarters of two days, until tomorrow, with one request', async () => {
+    const requestedUrls = respondToEachRequest(respondWithFirstHour);
+
+    await getPrices({
+      period: { start: '2026-12-24', end: '2026-12-25' },
+      granularity: 'quarter_hour',
+    });
+
+    expect(requestedUrls).toEqual([urlOf('2026-12-24', '2026-12-25')]);
+  });
+
   describe('by day, over a day of 25 hours', () => {
     const dayOf25Hours = {
       ...everyHour('2025-10-26', '+02:00', 100, [0, 2]),

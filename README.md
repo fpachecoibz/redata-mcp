@@ -216,9 +216,9 @@ REData limits how much can be asked in a short time. After many questions in a r
 ### `get_prices`
 
 - **Regions:** the mainland.
-- **Detail:** by hour, day, month or year. By month it covers up to 24 months at a time, and by year up to 5 years.
-- **Spot price:** since 2014.
-- **PVPC:** since June 2021, so the average of that year covers its last seven months and is marked as partial. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
+- **Detail:** by quarter of an hour, hour, day, month or year. By quarter of an hour it covers up to 2 days at a time, by month it covers up to 24 months at a time, and by year up to 5 years.
+- **Spot price:** since 2014, and by quarter of an hour since 2025. The four quarters of each hour have the same price until 30 September 2025, because the market still set it by hour.
+- **PVPC:** by hour or longer, since June 2021, so the average of that year covers its last seven months and is marked as partial. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
 - **Zero and negative hours:** how many hours the spot price was exactly zero, and how many below it, by day, month or year. A household on the PVPC still pays tolls and charges in them.
 - **Tomorrow:** available once its prices are published.
 - **Averages:** every hour counts the same, so they differ from the day-ahead price of `get_price_breakdown`.

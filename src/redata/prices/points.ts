@@ -4,8 +4,7 @@ import { averageMonthOrYear, averageOver } from './averages.ts';
 import type { PriceAverage } from './averages.ts';
 import type { HourlyPricesByKind } from './hourly-prices.ts';
 import { isMonthOrYear } from './month-or-year.ts';
-import type { MonthOrYear } from './month-or-year.ts';
-import type { PriceGranularity } from './price-granularity.schema.ts';
+import type { HourOrLonger, MonthOrYear } from './month-or-year.ts';
 import type { Prices } from './prices.schema.ts';
 import { countZeroAndNegativeHours } from './zero-and-negative-hours.ts';
 
@@ -21,7 +20,7 @@ type PricePoint = Prices['points'][number];
  * @param granularity - Size of the points.
  * @returns The hours of each point, in order.
  */
-export const groupByPoint = (hours: readonly string[], granularity: PriceGranularity) => [
+export const groupByPoint = (hours: readonly string[], granularity: HourOrLonger) => [
   ...Map.groupBy(hours, (hour) =>
     granularity === 'hour' ? hour : firstDayOf(dayOf(hour), granularity),
   ).values(),
@@ -81,7 +80,7 @@ const findMonthOrYear = (
 const findPoint = (
   hours: readonly string[],
   prices: HourlyPricesByKind,
-  granularity: PriceGranularity,
+  granularity: HourOrLonger,
 ): PricePoint | undefined => {
   if (granularity === 'hour') {
     return findHourOrDay(hours, prices);
@@ -105,7 +104,7 @@ const findPoint = (
 export const findPoints = (
   hours: readonly string[],
   prices: HourlyPricesByKind,
-  granularity: PriceGranularity,
+  granularity: HourOrLonger,
 ) =>
   groupByPoint(hours, granularity)
     .map((hoursOfPoint) => findPoint(hoursOfPoint, prices, granularity))
