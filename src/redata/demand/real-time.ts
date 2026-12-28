@@ -1,37 +1,19 @@
-import { dayOf, hourOf } from '../shared/hours.ts';
-import { sum } from '../shared/numbers.ts';
+import { dayOf } from '../shared/hours.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { noDataError } from '../shared/publication.ts';
-import { requestIndicators } from '../shared/request.ts';
-import type { Indicator } from '../shared/request.ts';
+import { findCurrentDemand, requestRealTimeDemand, toHours } from '../shared/real-time-demand.ts';
+import type { HourlyEnergy, Measurements } from '../shared/real-time-demand.ts';
 
-const requestMeasurements = async (period: Period) => {
-  const indicators = await requestIndicators('demanda/demanda-tiempo-real', {
-    period,
-    granularity: 'hour',
-  });
+const toPoint = ({ time, energy, isWhole }: HourlyEnergy, currentHour: string) => {
+  const isPartial = time === currentHour || !isWhole;
 
-  return indicators.find(({ id }) => id === '2037')?.points ?? [];
+  return { time, demand: energy, ...(isPartial && { partial: true as const }) };
 };
 
-const measurementsPerHour = 12;
+const findCurrent = (demand: Measurements, today: string) => {
+  const current = findCurrentDemand(demand, today);
 
-const toPoint = (time: string, powers: readonly number[], currentHour: string) => {
-  const isPartial = time === currentHour || powers.length < measurementsPerHour;
-
-  return {
-    time,
-    demand: Math.round(sum(powers) / measurementsPerHour),
-    ...(isPartial && { partial: true as const }),
-  };
-};
-
-const findCurrent = (measurements: Indicator['points'], today: string) => {
-  const last = measurements.at(-1);
-
-  return last?.day === today
-    ? { time: last.time, power: last.value, unit: 'MW' as const }
-    : undefined;
+  return current && { time: current.time, power: current.value, unit: 'MW' as const };
 };
 
 const noMeasurementsError = (period: Period, today: string) =>
@@ -52,21 +34,15 @@ const noMeasurementsError = (period: Period, today: string) =>
  */
 export const getRealTimeDemand = async (period: Period, currentHour: string) => {
   const today = dayOf(currentHour);
-  const measurements = await requestMeasurements(period);
+  const { demand } = await requestRealTimeDemand(period);
 
-  if (measurements.length === 0) {
+  if (demand.length === 0) {
     throw noMeasurementsError(period, today);
   }
 
-  const measurementsByHour = Map.groupBy(measurements, ({ time }) => hourOf(time));
-
-  const points = [...measurementsByHour].map(([hour, found]) =>
-    toPoint(
-      hour,
-      found.map(({ value }) => value),
-      currentHour,
-    ),
-  );
-
-  return { basis: 'real_time', current: findCurrent(measurements, today), points } as const;
+  return {
+    basis: 'real_time',
+    current: findCurrent(demand, today),
+    points: toHours(demand).map((hour) => toPoint(hour, currentHour)),
+  } as const;
 };

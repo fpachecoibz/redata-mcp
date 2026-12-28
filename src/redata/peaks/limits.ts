@@ -5,7 +5,7 @@ import { countPoints, firstDayOf, lastDayOf } from '../shared/periods.ts';
 const checkHasStarted = ({ start, end }: Period, today: string) => {
   if (start > today) {
     throw new Error(
-      `The period from ${start} to ${end} has not started yet: today is ${today}. There are no forecasts. Use an earlier "start".`,
+      `The period from ${start} to ${end} has not started yet: today is ${today}. There are no forecasts of peaks. Use an earlier "start".`,
     );
   }
 };

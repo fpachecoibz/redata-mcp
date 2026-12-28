@@ -4,29 +4,30 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid and its losses, prices and what they are made of, and the adjustment services that keep the grid stable.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, its forecast for the next hours and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid and its losses, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
 ## Tools
 
-| Tool                      | Answers                                                                                                                                                                                             |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_demand`              | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
-| `get_demand_change`       | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
-| `get_business_demand`     | Whether businesses consume more or less electricity, and whether industry or services grow faster, with and without the effect of the calendar and the temperature                                  |
-| `get_generation`          | How much electricity was generated and how much of it did not emit CO2, also by hour; how much was renewable, and how much came from each technology                                                |
-| `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
-| `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
-| `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
-| `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines           |
-| `get_balearic_link`       | How much electricity the mainland sends to the Balearic Islands, and how it has changed                                                                                                             |
-| `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
-| `get_transmission_losses` | How much electricity is lost in the transmission grid, what percentage of the demand it is, how it has changed, and in which month or on which day most was lost                                    |
-| `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
-| `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
-| `get_price_breakdown`     | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                |
-| `get_adjustment_services` | Which adjustment services keep the grid stable, how much energy each one moves, up and down, and at what price                                                                                      |
+| Tool                      | Answers                                                                                                                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_demand`              | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                                     |
+| `get_demand_forecast`     | How much electricity is expected to be consumed in the next hours, when the highest demand is expected, whether more or less than expected is being consumed, and how far off the forecast was on past days |
+| `get_demand_change`       | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying                 |
+| `get_business_demand`     | Whether businesses consume more or less electricity, and whether industry or services grow faster, with and without the effect of the calendar and the temperature                                          |
+| `get_generation`          | How much electricity was generated and how much of it did not emit CO2, also by hour; how much was renewable, and how much came from each technology                                                        |
+| `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                            |
+| `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                                   |
+| `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                           |
+| `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines                   |
+| `get_balearic_link`       | How much electricity the mainland sends to the Balearic Islands, and how it has changed                                                                                                                     |
+| `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why         |
+| `get_transmission_losses` | How much electricity is lost in the transmission grid, what percentage of the demand it is, how it has changed, and in which month or on which day most was lost                                            |
+| `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                               |
+| `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                             |
+| `get_price_breakdown`     | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                        |
+| `get_adjustment_services` | Which adjustment services keep the grid stable, how much energy each one moves, up and down, and at what price                                                                                              |
 
 The [notes](#notes) say what the data of each tool covers, how late it is published and how to read it.
 
@@ -69,6 +70,16 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **All of Spain by hour:** real-time measurements since 2019 and up to this moment. They are not comparable with the metered figures of the rest. An hour that lacks some of them is marked as partial.
 - **Electricity systems by hour:** metered figures since 2011, with the same delay.
 - **Autonomous communities:** by month and year only. The last six months or so are incomplete, and marked as partial.
+
+### `get_demand_forecast`
+
+- **Regions:** all of Spain.
+- **Detail:** by hour since 28 December 2018, up to 7 days at a time.
+- **Reach:** the hours that Red Eléctrica has already published, which are the next ones and not the next days. While any is left, the answer tells the last one.
+- **Forecast:** worked out by Red Eléctrica from the consumption of similar periods, the working calendar, the weather and the economic activity.
+- **Demand:** the same real-time measurements as `get_demand`. The hour in progress is marked as partial, and only whole hours are compared with the forecast.
+- **Scheduled:** what power plants are due to generate, without the self-consumption that does not go through the markets. Since 11 December 2025 there is also a figure that adds an estimate of it, as the demand and the forecast do since that day.
+- **Past days:** some have no forecast, or only that of some hours. They are listed as missing.
 
 ### `get_demand_change`
 
