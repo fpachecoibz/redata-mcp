@@ -2,22 +2,22 @@
 
 Energy is MWh, power is MW. All widgets are flat.
 
-| Widget                                                       | Data                                                         | Unit     | `time_trunc`                     | Scopes, default first                          | Earliest in the default scope        |
-| ------------------------------------------------------------ | ------------------------------------------------------------ | -------- | -------------------------------- | ---------------------------------------------- | ------------------------------------ |
-| `evolucion`                                                  | Demand                                                       | MWh      | `hour`\*, `day`, `month`, `year` | national; systems; `ccaa` by `month`, `year`   | 2007                                 |
-| `demanda-tiempo-real`                                        | Real, forecast and scheduled demand every 5 minutes          | MW       | `hour`                           | national only                                  | `hour`: 2014, data from January 2019 |
-| `demanda-maxima-diaria`                                      | Day with the highest demand of each period                   | MWh      | `month`, `year`                  | mainland; systems                              | 1990 or before                       |
-| `demanda-maxima-horaria`                                     | Hour with the highest demand of each period                  | MWh      | `month`, `year`                  | mainland; systems                              | 1990 or before                       |
-| `potencia-maxima-instantanea`                                | Highest instantaneous power of each period                   | MW       | `month`, `year`                  | mainland only                                  | 2006                                 |
-| `potencia-maxima-instantanea-variacion`                      | The same and its % change on a year earlier                  | MW, %    | `month`                          | mainland only                                  | none, data from 2005                 |
-| `potencia-maxima-instantanea-variacion-historico`            | Monthly peaks                                                | MW       | `month`                          | mainland only                                  | none, data from 2005                 |
-| `variacion-componentes`                                      | % change in monthly demand on a year earlier, split by cause | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011                 |
-| `variacion-componentes-anual`                                | The same, for the year to date                               | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011                 |
-| `variacion-componentes-movil`                                | The same, for the last 12 months                             | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011                 |
-| `perdidas-transporte`                                        | Transmission losses, with demand alongside                   | MWh      | `day`, `month`, `year`           | national; `peninsular`, `canarias`, `baleares` | 2006                                 |
-| `ire-general`, `ire-industria`, `ire-servicios`, `ire-otras` | Red Eléctrica Index (IRE) of the month                       | index, % | `month`                          | mainland only                                  | 2010                                 |
-| `ire-…-anual` (same four)                                    | IRE average for the year to date                             | index, % | `month`                          | mainland only                                  | 2012                                 |
-| `ire-…-movil` (same four)                                    | IRE average for the last 12 months                           | index, % | `month`                          | mainland only                                  | 2012                                 |
+| Widget                                                       | Data                                                         | Unit     | `time_trunc`                     | Scopes, default first                          | Earliest in the default scope      |
+| ------------------------------------------------------------ | ------------------------------------------------------------ | -------- | -------------------------------- | ---------------------------------------------- | ---------------------------------- |
+| `evolucion`                                                  | Demand                                                       | MWh      | `hour`\*, `day`, `month`, `year` | national; systems; `ccaa` by `month`, `year`   | 2007                               |
+| `demanda-tiempo-real`                                        | Real, forecast and scheduled demand every 5 minutes          | MW       | `hour`                           | national only                                  | `hour`: 2014, data from 2018-12-28 |
+| `demanda-maxima-diaria`                                      | Day with the highest demand of each period                   | MWh      | `month`, `year`                  | mainland; systems                              | 1990 or before                     |
+| `demanda-maxima-horaria`                                     | Hour with the highest demand of each period                  | MWh      | `month`, `year`                  | mainland; systems                              | 1990 or before                     |
+| `potencia-maxima-instantanea`                                | Highest instantaneous power of each period                   | MW       | `month`, `year`                  | mainland only                                  | 2006                               |
+| `potencia-maxima-instantanea-variacion`                      | The same and its % change on a year earlier                  | MW, %    | `month`                          | mainland only                                  | none, data from 2005               |
+| `potencia-maxima-instantanea-variacion-historico`            | Monthly peaks                                                | MW       | `month`                          | mainland only                                  | none, data from 2005               |
+| `variacion-componentes`                                      | % change in monthly demand on a year earlier, split by cause | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011               |
+| `variacion-componentes-anual`                                | The same, for the year to date                               | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011               |
+| `variacion-componentes-movil`                                | The same, for the last 12 months                             | %        | `month`                          | national; `peninsular`, `canarias`, `baleares` | 2007, data from 2011               |
+| `perdidas-transporte`                                        | Transmission losses, with demand alongside                   | MWh      | `day`, `month`, `year`           | national; `peninsular`, `canarias`, `baleares` | 2006                               |
+| `ire-general`, `ire-industria`, `ire-servicios`, `ire-otras` | Red Eléctrica Index (IRE) of the month                       | index, % | `month`                          | mainland only                                  | 2010                               |
+| `ire-…-anual` (same four)                                    | IRE average for the year to date                             | index, % | `month`                          | mainland only                                  | 2012                               |
+| `ire-…-movil` (same four)                                    | IRE average for the last 12 months                           | index, % | `month`                          | mainland only                                  | 2012                               |
 
 Named scopes start on other dates by `month` and `year`:
 
@@ -42,16 +42,22 @@ One indicator, `Demanda`: 10297, or 10339 with `ccaa`.
 
 ## demanda-tiempo-real
 
-288 points per normal day although `time_trunc` is `hour`. Past days hold every series up to the end of the day; for today they reach:
+288 points per normal day although `time_trunc` is `hour`.
 
-| id   | Indicator                                               | Today, until               |
-| ---- | ------------------------------------------------------- | -------------------------- |
-| 2037 | Real                                                    | The last few minutes       |
-| 2052 | Forecast (`Prevista`)                                   | About 4 hours ahead of now |
-| 2053 | Scheduled (`Programada`)                                | About 4 hours ahead of now |
-| 2054 | Total scheduled (`Programada total`). Recent dates only | About 4 hours ahead of now |
+| id   | Indicator                            | First point      | Today, until            |
+| ---- | ------------------------------------ | ---------------- | ----------------------- |
+| 2037 | Real                                 | 2018-12-28 21:00 | About 10 minutes ago    |
+| 2052 | Forecast (`Prevista`)                | 2018-12-28 21:00 | Some hours ahead of now |
+| 2053 | Scheduled (`Programada`)             | 2018-12-28 21:00 | Some hours ahead of now |
+| 2054 | Total scheduled (`Programada total`) | 2025-12-11 00:00 | Some hours ahead of now |
 
-`percentage` compares the three series with each other.
+- **Forecast:** worked out from the consumption of similar earlier periods, corrected for the working calendar, the weather and the economic activity.
+- **Scheduled:** what the power plants are due to generate after the markets and the adjustments of the system operator. It leaves out the self-consumption that is not scheduled in the markets.
+- **Total scheduled:** the scheduled one plus an estimate of that self-consumption. Since 2025-12-11 the real and the forecast series include it too, so compare them with 2054, and with 2053 before that date.
+- **To know how far the forecast reaches, read its last `datetime`**, with `end_date` on the next day: one day at 16:40, it was 02:55 of the next one. A range that goes on beyond the last point returns the points there are, and one that starts after it returns the 502 for no data.
+- **Each series has its own gaps.** A past day can have the real demand and lack part or all of the other three.
+
+`percentage` is the share of each series in the sum of all of them at that moment.
 
 ## Peaks
 

@@ -6,6 +6,7 @@ import { registerGetAdjustmentServices } from './tools/adjustment-services/get-a
 import { registerGetBalearicLink } from './tools/balearic-link/get-balearic-link.ts';
 import { registerGetBusinessDemand } from './tools/business-demand/get-business-demand.ts';
 import { registerGetDemandChange } from './tools/demand-change/get-demand-change.ts';
+import { registerGetDemandForecast } from './tools/demand-forecast/get-demand-forecast.ts';
 import { registerGetDemand } from './tools/demand/get-demand.ts';
 import { registerGetEmissions } from './tools/emissions/get-emissions.ts';
 import { registerGetExchanges } from './tools/exchanges/get-exchanges.ts';
@@ -30,6 +31,7 @@ export const createServer = () => {
   );
 
   registerGetDemand(server);
+  registerGetDemandForecast(server);
   registerGetDemandChange(server);
   registerGetBusinessDemand(server);
   registerGetGeneration(server);

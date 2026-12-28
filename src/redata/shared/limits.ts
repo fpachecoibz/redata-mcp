@@ -140,7 +140,10 @@ export const checkLength = (
   }
 };
 
-const maxDaysByHour = 7;
+/**
+ * Days that an answer by hour can have without being too long.
+ */
+export const maxDaysByHour = 7;
 
 /**
  * Checks that the answer about a period by hour is not too long.
