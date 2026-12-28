@@ -29,7 +29,7 @@ Ask things such as:
 | `get_generation`          | How much electricity was generated and how much of it did not emit CO2, also by hour; how much was renewable, and how much came from each technology                                                        |
 | `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                            |
 | `get_region_comparison`   | Which autonomous community consumes or generates the most electricity, which one is the most renewable, and which ones generate less than they consume                                                      |
-| `get_peaks`               | When electricity demand and renewable and emission-free generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                 |
+| `get_peaks`               | When electricity demand and renewable and emission-free generation were at their highest: the all-time records, the peak of a month, a winter or a year, and how it has changed over the years              |
 | `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                           |
 | `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines                   |
 | `get_balearic_link`       | How much electricity the mainland sends to the Balearic Islands, and how it has changed                                                                                                                     |
@@ -155,7 +155,8 @@ REData limits how much can be asked in a short time. After many questions in a r
 ### `get_peaks`
 
 - **Regions:** all of Spain and its electricity systems, but not the autonomous communities.
-- **Period:** since 2011, or 2014 for the emission-free generation, and up to 24 months at a time, besides the all-time records.
+- **Period:** since 2011, or 2014 for the emission-free generation, besides the all-time records. It covers up to 24 months at a time, or 5 years by year.
+- **Detail:** one peak for the whole period or, to see how it has changed, also that of each month or year.
 - **Demand:** the highest power, the highest hour and the highest day.
 - **Highest power:** that of the mainland, also for all of Spain.
 - **Highest hour:** that of the mainland for all of Spain. The islands, Ceuta and Melilla have it since 2016.

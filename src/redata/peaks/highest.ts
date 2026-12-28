@@ -16,6 +16,14 @@ export const findHighest = (figures: readonly Figure[]) =>
   figures.toSorted((a, b) => b.value - a.value || Date.parse(a.time) - Date.parse(b.time)).at(0);
 
 /**
+ * Turns the figure of a moment into its power.
+ *
+ * @param figure - Figure, in MW.
+ * @returns When it was and its power.
+ */
+export const toPower = (figure: Figure) => ({ time: figure.time, power: figure.value });
+
+/**
  * Turns the figure of an hour or a day into its energy, once the highest is found: rounding before
  * could change which one it is.
  *

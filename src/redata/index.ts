@@ -74,6 +74,8 @@ export { getGridSize } from './grid-size/grid-size.ts';
 export type { GridSizeQuery } from './grid-size/published-lengths.ts';
 export { peakMetricSchema } from './peaks/peak-metric.schema.ts';
 export type { PeakMetric } from './peaks/peak-metric.schema.ts';
+export { peaksGranularitySchema } from './peaks/peaks-granularity.schema.ts';
+export type { PeaksGranularity } from './peaks/peaks-granularity.schema.ts';
 export { peaksRegionSchema } from './peaks/peaks-region.schema.ts';
 export type { PeaksRegion } from './peaks/peaks-region.schema.ts';
 export { peaksSchema } from './peaks/peaks.schema.ts';

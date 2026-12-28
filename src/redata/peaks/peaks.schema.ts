@@ -4,6 +4,7 @@ import { missingSchema } from '../shared/missing.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { timeSchema } from '../shared/time.schema.ts';
 import { peakMetricSchema } from './peak-metric.schema.ts';
+import { peaksGranularitySchema } from './peaks-granularity.schema.ts';
 import { peaksRegionSchema } from './peaks-region.schema.ts';
 
 const winterDescription =
@@ -98,6 +99,13 @@ export const peaksSchema = z.object({
     ),
 
   /**
+   * Size of each point, absent when it was not asked for.
+   */
+  granularity: peaksGranularitySchema
+    .optional()
+    .describe('Size of each point. Only when it was asked for.'),
+
+  /**
    * What the figures of demand measure, absent for the other metrics.
    */
   basis: z
@@ -118,13 +126,13 @@ export const peaksSchema = z.object({
       region: z
         .literal('mainland')
         .describe(
-          'Part of Spain with that power: always the mainland, the only one with this data.',
+          'Part of Spain with that power, here and in "points": always the mainland, the only one with this data.',
         ),
 
       /**
        * Unit of `power`.
        */
-      unit: z.literal('MW').describe('Unit of "power".'),
+      unit: z.literal('MW').describe('Unit of "power", here and in "points".'),
 
       /**
        * All-time record of winter, absent when a period is asked for.
@@ -148,13 +156,13 @@ export const peaksSchema = z.object({
        * Part of Spain that consumed it.
        */
       region: peaksRegionSchema.describe(
-        'Part of Spain that consumed it. For "spain", it is that of "mainland".',
+        'Part of Spain that consumed it, here and in "points". For "spain", it is that of "mainland".',
       ),
 
       /**
        * Unit of `energy`.
        */
-      unit: z.literal('MWh').describe('Unit of "energy".'),
+      unit: z.literal('MWh').describe('Unit of "energy", here and in "points".'),
 
       /**
        * All-time record of winter, absent when a period is asked for.
@@ -181,13 +189,13 @@ export const peaksSchema = z.object({
        * Part of Spain that consumed or generated it.
        */
       region: peaksRegionSchema.describe(
-        'Part of Spain that consumed or generated it. The all-time records of demand and of emission-free generation of "spain" are those of "mainland".',
+        'Part of Spain that consumed or generated it, here and in "points". The all-time records of demand and of emission-free generation of "spain" are those of "mainland".',
       ),
 
       /**
        * Unit of `energy`.
        */
-      unit: z.literal('MWh').describe('Unit of "energy".'),
+      unit: z.literal('MWh').describe('Unit of "energy", here and in "points".'),
 
       /**
        * All-time record of winter, absent for the emission-free generation or when a period is asked
@@ -207,13 +215,70 @@ export const peaksSchema = z.object({
     ),
 
   /**
+   * Peaks of each month or year, in order, absent without a granularity.
+   */
+  points: z
+    .array(
+      z.object({
+        /**
+         * Start of the month or the year, in ISO 8601 with the Madrid offset.
+         */
+        time: timeSchema.describe(
+          'Start of the month or the year, in ISO 8601 with the Madrid offset. Each peak has its own "time".',
+        ),
+
+        /**
+         * Highest instantaneous power, absent when it has no figure.
+         */
+        power: highestPowerSchema
+          .optional()
+          .describe(
+            'Instant with the highest demand of the month or the year, with the region and the unit of the "power" of the whole period. Absent when it has no figure.',
+          ),
+
+        /**
+         * Hour with the highest demand, absent when it has no figure.
+         */
+        hour: highestHourSchema
+          .optional()
+          .describe(
+            'Hour with the highest demand of the month or the year, with the region and the unit of the "hour" of the whole period. Absent when it has no figure, such as before 2016 outside the mainland.',
+          ),
+
+        /**
+         * Day with the highest demand, renewable generation or emission-free generation, absent when
+         * it has no figure.
+         */
+        day: highestDaySchema
+          .optional()
+          .describe(
+            'Day with the highest demand, renewable generation or emission-free generation of the month or the year, with the region and the unit of the "day" of the whole period. Absent when it has no figure.',
+          ),
+
+        /**
+         * Present when the peaks of the point can still change.
+         */
+        partial: z
+          .literal(true)
+          .optional()
+          .describe(
+            'Present when the month or the year has days still to come, not published yet or not over at the last update: its peaks can still change, like those of a partial period.',
+          ),
+      }),
+    )
+    .optional()
+    .describe(
+      'Peaks of each month or year, in order. The peaks of the whole period, outside "points", are the highest of these. Only with a granularity. A month or a year with no figures is left out.',
+    ),
+
+  /**
    * Present when the peaks can still change, because some days are not there yet or are not whole.
    */
   partial: z
     .literal(true)
     .optional()
     .describe(
-      'Present when the period has days still to come, not published yet or not over at the last update: its peaks are the highest so far, and can still change.',
+      'Present when the period has days still to come, not published yet or not over at the last update: its peaks are the highest so far, and can still change. For renewable and emission-free generation, the figure of today already includes the hours still to come, so the peak can also go down.',
     ),
 
   /**

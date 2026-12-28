@@ -111,6 +111,16 @@ const joinRangesInARow = (urls: readonly string[]) => {
 
 const isAboutDays = (url: string) => url.includes('time_trunc=day');
 
+const firstDaysOfMonthOf2026 = (month: string, length: number) =>
+  Object.fromEntries(
+    Array.from({ length }, (_, index) => {
+      const day = `${month}-${String(index + 1).padStart(2, '0')}`;
+      const offset = day > '2026-03-29' && day <= '2026-10-25' ? '+02:00' : '+01:00';
+
+      return [`${day}T00:00:00.000${offset}`, 400000.5];
+    }),
+  );
+
 const noPeaks = { winter: {}, summer: {} };
 
 describe('getPeaks', () => {
@@ -470,6 +480,177 @@ describe('getPeaks', () => {
         },
       );
     });
+  });
+
+  describe('of each month or year', () => {
+    test.each([
+      ['month', { start: '2024-07-01', end: '2026-06-30' }],
+      ['year', { start: '2022-01-01', end: '2026-12-25' }],
+    ] as const)(
+      'asks for the peaks of Spain by %s once, and for each of its days once, without waiting for any answer',
+      async (granularity, period) => {
+        const { promise: held, resolve: release } = Promise.withResolvers<void>();
+
+        const requestedUrls = respondWith(
+          {
+            'demanda/potencia-maxima-instantanea': bodyWith('1606', {}),
+            'demanda/demanda-maxima-horaria': bodyWith('1608', {}),
+            'demanda/evolucion': bodyWith('10297', { '2025-01-15T00:00:00.000+01:00': 800000.5 }),
+          },
+          async () => held,
+        );
+
+        const answer = getPeaks({ metric: 'demand', region: 'spain', period, granularity });
+        const urlsBeforeAnyAnswer = [...requestedUrls];
+
+        release();
+        await answer;
+
+        const urlsOfDays = urlsBeforeAnyAnswer.filter(isAboutDays);
+
+        expect(urlsBeforeAnyAnswer).toEqual(requestedUrls);
+        expect(urlsBeforeAnyAnswer.filter((url) => !isAboutDays(url)).toSorted()).toEqual([
+          urlOf('demanda/demanda-maxima-horaria', period, granularity),
+          urlOf('demanda/potencia-maxima-instantanea', period, granularity),
+        ]);
+        expect(urlsOfDays.filter((url) => !url.includes('/demanda/evolucion?'))).toEqual([]);
+        expect(joinRangesInARow(urlsOfDays)).toEqual([period]);
+      },
+    );
+
+    test('returns the hours of an island system only in the years since 2016', async () => {
+      const requestedUrls = respondWith({
+        'demanda/demanda-maxima-horaria': yearlyBodyWith(
+          '1608',
+          {
+            winter: {
+              '2016-12-31T19:00:00.000+01:00': 1290.5,
+              '2017-10-05T20:00:00.000+02:00': 1320.25,
+            },
+            summer: {
+              '2016-09-06T13:00:00.000+02:00': 1350.75,
+              '2017-08-07T13:00:00.000+02:00': 1310.5,
+            },
+          },
+          noPeaks,
+        ),
+        'demanda/evolucion': bodyWith('10297', {
+          '2015-08-10T00:00:00.000+02:00': 26000.5,
+          '2016-09-06T00:00:00.000+02:00': 27000.25,
+          '2017-08-07T00:00:00.000+02:00': 26500.75,
+        }),
+      });
+
+      const { hour, points } = await getPeaks({
+        metric: 'demand',
+        region: 'canary_islands',
+        period: { start: '2015-01-01', end: '2017-12-31' },
+        granularity: 'year',
+      });
+
+      expect(requestedUrls.filter((url) => !isAboutDays(url))).toEqual([
+        urlOf(
+          'demanda/demanda-maxima-horaria',
+          { start: '2016-01-01', end: '2017-12-31' },
+          'year',
+          canaryIslands,
+        ),
+      ]);
+      expect(hour).toMatchObject({ time: '2016-09-06T13:00:00+02:00', energy: 1350.75 });
+      expect(points).toEqual([
+        {
+          time: '2015-01-01T00:00:00+01:00',
+          day: { time: '2015-08-10T00:00:00+02:00', energy: 26000.5 },
+        },
+        {
+          time: '2016-01-01T00:00:00+01:00',
+          hour: { time: '2016-09-06T13:00:00+02:00', energy: 1350.75 },
+          day: { time: '2016-09-06T00:00:00+02:00', energy: 27000.25 },
+        },
+        {
+          time: '2017-01-01T00:00:00+01:00',
+          hour: { time: '2017-10-05T20:00:00+02:00', energy: 1320.25 },
+          day: { time: '2017-08-07T00:00:00+02:00', energy: 26500.75 },
+        },
+      ]);
+    });
+
+    test('leaves out the peaks of a month that have no figure', async () => {
+      respondWith({
+        'demanda/potencia-maxima-instantanea': bodyWith('1606', {
+          '2024-01-09T20:56:00.000+01:00': 38272,
+        }),
+        'demanda/demanda-maxima-horaria': bodyWith('1608', {
+          '2024-02-05T20:00:00.000+01:00': 35000.5,
+        }),
+        'demanda/evolucion': bodyWith('10297', { '2024-03-04T00:00:00.000+01:00': 700000.5 }),
+      });
+
+      const { points } = await getPeaks({
+        metric: 'demand',
+        region: 'spain',
+        period: { start: '2024-01-01', end: '2024-05-31' },
+        granularity: 'month',
+      });
+
+      expect(points).toEqual([
+        {
+          time: '2024-01-01T00:00:00+01:00',
+          power: { time: '2024-01-09T20:56:00+01:00', power: 38272 },
+        },
+        {
+          time: '2024-02-01T00:00:00+01:00',
+          hour: { time: '2024-02-05T20:00:00+01:00', energy: 35000.5 },
+        },
+        {
+          time: '2024-03-01T00:00:00+01:00',
+          day: { time: '2024-03-04T00:00:00+01:00', energy: 700000.5 },
+        },
+      ]);
+    });
+
+    test.each([
+      ['a day that was not over at the last update', '2026-12-30T18:29:30.000+01:00', 31, true],
+      ['a recent day not published yet', '2027-01-01T08:12:20.000+01:00', 30, true],
+      [
+        'nothing left, although an older month lacks a day',
+        '2027-01-01T08:12:20.000+01:00',
+        31,
+        undefined,
+      ],
+    ] as const)(
+      'marks only the last month as partial when it has %s',
+      async (_case, lastUpdate, daysOfDecember, expected) => {
+        setSystemTime(new Date('2027-01-01T12:00:00+01:00'));
+        respondWith({
+          'generacion/evolucion-renovable-no-renovable': bodyWith(
+            '10299',
+            {
+              ...firstDaysOfMonthOf2026('2026-09', 29),
+              ...firstDaysOfMonthOf2026('2026-10', 31),
+              ...firstDaysOfMonthOf2026('2026-11', 30),
+              ...firstDaysOfMonthOf2026('2026-12', daysOfDecember),
+            },
+            lastUpdate,
+          ),
+        });
+
+        const { points, partial } = await getPeaks({
+          metric: 'renewable_generation',
+          region: 'spain',
+          period: { start: '2026-09-01', end: '2026-12-31' },
+          granularity: 'month',
+        });
+
+        expect(points?.map((point) => point.partial)).toEqual([
+          undefined,
+          undefined,
+          undefined,
+          expected,
+        ]);
+        expect(partial).toBe(expected);
+      },
+    );
   });
 
   describe('without a period', () => {
