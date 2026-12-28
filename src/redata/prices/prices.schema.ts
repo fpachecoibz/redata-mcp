@@ -130,6 +130,31 @@ const priceSummarySchema = z.object({
 });
 
 /**
+ * Average and extremes of the spot price over a period, and its hours at zero or below.
+ */
+const spotSummarySchema = priceSummarySchema.extend({
+  /**
+   * Whole hours of the period with a negative spot price, absent when no hour is whole.
+   */
+  hoursWithNegativeSpot: z
+    .number()
+    .optional()
+    .describe(
+      'Number of hours of the period with a spot price below zero, whatever the size of the points. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour is whole.',
+    ),
+
+  /**
+   * Whole hours of the period with a spot price of zero, absent when no hour is whole.
+   */
+  hoursWithZeroSpot: z
+    .number()
+    .optional()
+    .describe(
+      'Number of hours of the period with a spot price of exactly zero, whatever the size of the points. The negative ones are not in it. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour is whole.',
+    ),
+});
+
+/**
  * What electricity costs over a period: the regulated tariff and the spot market price.
  */
 export const pricesSchema = z.object({
@@ -210,7 +235,8 @@ export const pricesSchema = z.object({
     ),
 
   /**
-   * Average and extremes of each price over the whole period.
+   * Average and extremes of each price over the whole period, and hours of the spot price at zero or
+   * below.
    */
   summary: z
     .object({
@@ -226,12 +252,12 @@ export const pricesSchema = z.object({
       /**
        * Summary of the spot market price.
        */
-      spot: priceSummarySchema
+      spot: spotSummarySchema
         .optional()
         .describe('Summary of the spot market price. Absent when no hour of the period has it.'),
     })
     .describe(
-      'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month.',
+      'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month. For the spot price, also how many hours it was zero or negative.',
     ),
 
   /**
@@ -263,6 +289,28 @@ export const pricesSchema = z.object({
           .optional()
           .describe(
             'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
+          ),
+
+        /**
+         * Whole hours of the point with a negative spot price, only by day, month and year, and
+         * absent when no hour is whole.
+         */
+        hoursWithNegativeSpot: z
+          .number()
+          .optional()
+          .describe(
+            'Number of hours of the point with a spot price below zero. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour of the point has a whole spot price. Only with granularity "day", "month" or "year".',
+          ),
+
+        /**
+         * Whole hours of the point with a spot price of zero, only by day, month and year, and absent
+         * when no hour is whole.
+         */
+        hoursWithZeroSpot: z
+          .number()
+          .optional()
+          .describe(
+            'Number of hours of the point with a spot price of exactly zero. The negative ones are not in it. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour of the point has a whole spot price. Only with granularity "day", "month" or "year".',
           ),
 
         /**

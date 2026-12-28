@@ -128,6 +128,8 @@ const respondToEachRequest = ({
     ),
   );
 
+const noHoursAtZeroOrBelow = { hoursWithNegativeSpot: 0, hoursWithZeroSpot: 0 };
+
 const textOf = ({ content }: CallToolResult) =>
   content.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
@@ -196,6 +198,7 @@ describe('get_prices', () => {
           average: 107.87,
           min: { time: '2026-12-24T03:00:00+01:00', price: 57.5 },
           max: { time: '2026-12-24T19:00:00+01:00', price: 236.93 },
+          ...noHoursAtZeroOrBelow,
         },
       },
       points: [
@@ -264,11 +267,12 @@ describe('get_prices', () => {
           average: 98.75,
           min: { time: '2026-12-23T04:00:00+01:00', price: 30 },
           max: { time: '2026-12-24T00:00:00+01:00', price: 110 },
+          ...noHoursAtZeroOrBelow,
         },
       },
       points: [
-        { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 87.5 },
-        { time: '2026-12-24T00:00:00+01:00', pvpc: 205, spot: 110 },
+        { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 87.5, ...noHoursAtZeroOrBelow },
+        { time: '2026-12-24T00:00:00+01:00', pvpc: 205, spot: 110, ...noHoursAtZeroOrBelow },
       ],
       missing: [],
     });
@@ -293,9 +297,10 @@ describe('get_prices', () => {
           average: 40,
           min: { time: '2020-01-01T00:00:00+01:00', price: 40 },
           max: { time: '2020-01-01T00:00:00+01:00', price: 40 },
+          ...noHoursAtZeroOrBelow,
         },
       },
-      points: [{ time: '2020-01-01T00:00:00+01:00', spot: 40 }],
+      points: [{ time: '2020-01-01T00:00:00+01:00', spot: 40, ...noHoursAtZeroOrBelow }],
       missing: [
         {
           price: 'pvpc',
@@ -312,7 +317,7 @@ describe('get_prices', () => {
 
     expect(tool).toMatchObject({
       description:
-        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price. Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
+        'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. It also tells how many hours the spot price was zero or negative. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". For how many hours the price was zero or negative, one call with "month" or "year" is enough: it counts them in the whole period and in each month or year. For exact days, such as last week, "day" counts them too, for up to one month. That is the wholesale price: when it is zero, a household on the PVPC still pays tolls and charges. What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price. Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -429,7 +434,7 @@ describe('get_prices', () => {
         },
         summary: {
           description:
-            'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month.',
+            'Average and extremes of each price over the whole period: its cheapest and most expensive hour and, with granularity "month" or "year", also day and month. For the spot price, also how many hours it was zero or negative.',
           properties: {
             pvpc: {
               description:
@@ -439,7 +444,17 @@ describe('get_prices', () => {
             spot: {
               description:
                 'Summary of the spot market price. Absent when no hour of the period has it.',
-              properties: summaryFields,
+              properties: {
+                ...summaryFields,
+                hoursWithNegativeSpot: {
+                  description:
+                    'Number of hours of the period with a spot price below zero, whatever the size of the points. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour is whole.',
+                },
+                hoursWithZeroSpot: {
+                  description:
+                    'Number of hours of the period with a spot price of exactly zero, whatever the size of the points. The negative ones are not in it. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour is whole.',
+                },
+              },
             },
           },
         },
@@ -455,6 +470,14 @@ describe('get_prices', () => {
               spot: {
                 description:
                   'Spot market price in the point: the price of the hour, or the average of the hours of the day, month or year that have it. Absent when no hour of the point has it.',
+              },
+              hoursWithNegativeSpot: {
+                description:
+                  'Number of hours of the point with a spot price below zero. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour of the point has a whole spot price. Only with granularity "day", "month" or "year".',
+              },
+              hoursWithZeroSpot: {
+                description:
+                  'Number of hours of the point with a spot price of exactly zero. The negative ones are not in it. It goes by the price of each hour rounded to two decimals, the one given with granularity "hour". Only whole hours count, those that lack no quarter: with "partial", it covers only the hours there are. Absent when no hour of the point has a whole spot price. Only with granularity "day", "month" or "year".',
               },
               partial: {
                 description:
@@ -546,6 +569,7 @@ describe('get_prices', () => {
         average: 60,
         min: { time: '2026-12-25T00:00:00+01:00', price: 60 },
         max: { time: '2026-12-25T00:00:00+01:00', price: 60 },
+        ...noHoursAtZeroOrBelow,
       },
     });
   });
@@ -571,9 +595,9 @@ describe('get_prices', () => {
     };
 
     expect(structuredContent).toHaveProperty('points', [
-      { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 150 },
-      { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 200 },
-      { time: '2026-12-25T00:00:00+01:00', pvpc: 100, spot: 100 },
+      { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 150, ...noHoursAtZeroOrBelow },
+      { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 200, ...noHoursAtZeroOrBelow },
+      { time: '2026-12-25T00:00:00+01:00', pvpc: 100, spot: 100, ...noHoursAtZeroOrBelow },
     ]);
     expect(structuredContent).toHaveProperty('missing', [
       { price: 'pvpc', ...days },
@@ -833,7 +857,13 @@ describe('get_prices', () => {
       const { structuredContent } = await getToday('day');
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 105, partial: true },
+        {
+          time: '2026-12-24T00:00:00+01:00',
+          pvpc: 200,
+          spot: 105,
+          ...noHoursAtZeroOrBelow,
+          partial: true,
+        },
       ]);
     });
 
@@ -847,6 +877,7 @@ describe('get_prices', () => {
           partial: true,
           min: { time: '2026-12-24T16:00:00+01:00', price: 90 },
           max: { time: '2026-12-24T00:00:00+01:00', price: 100 },
+          ...noHoursAtZeroOrBelow,
         });
         expect(structuredContent).not.toHaveProperty('summary.pvpc.partial');
       },
@@ -886,7 +917,13 @@ describe('get_prices', () => {
       });
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2025-01-01T00:00:00+01:00', spot: 90, partial: true, lastDay: end },
+        {
+          time: '2025-01-01T00:00:00+01:00',
+          spot: 90,
+          ...noHoursAtZeroOrBelow,
+          partial: true,
+          lastDay: end,
+        },
       ]);
     });
   });
@@ -906,8 +943,14 @@ describe('get_prices', () => {
     });
 
     expect(structuredContent).toHaveProperty('points', [
-      { time: '2026-12-22T00:00:00+01:00', spot: 80 },
-      { time: '2026-12-23T00:00:00+01:00', pvpc: 150, spot: 90, partial: true },
+      { time: '2026-12-22T00:00:00+01:00', spot: 80, ...noHoursAtZeroOrBelow },
+      {
+        time: '2026-12-23T00:00:00+01:00',
+        pvpc: 150,
+        spot: 90,
+        ...noHoursAtZeroOrBelow,
+        partial: true,
+      },
     ]);
   });
 
@@ -926,8 +969,8 @@ describe('get_prices', () => {
     });
 
     expect(structuredContent).toHaveProperty('points', [
-      { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 100 },
-      { time: '2026-12-25T00:00:00+01:00', spot: 60 },
+      { time: '2026-12-24T00:00:00+01:00', pvpc: 200, spot: 100, ...noHoursAtZeroOrBelow },
+      { time: '2026-12-25T00:00:00+01:00', spot: 60, ...noHoursAtZeroOrBelow },
     ]);
   });
 
@@ -1329,6 +1372,7 @@ describe('get_prices', () => {
           time: '2021-01-01T00:00:00+01:00',
           pvpc: 200,
           spot: 110,
+          ...noHoursAtZeroOrBelow,
           partial: true,
           lastDay: '2021-12-31',
         },
@@ -1347,8 +1391,8 @@ describe('get_prices', () => {
       });
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2021-05-01T00:00:00+02:00', spot: 110 },
-        { time: '2021-06-01T00:00:00+02:00', pvpc: 200, spot: 110 },
+        { time: '2021-05-01T00:00:00+02:00', spot: 110, ...noHoursAtZeroOrBelow },
+        { time: '2021-06-01T00:00:00+02:00', pvpc: 200, spot: 110, ...noHoursAtZeroOrBelow },
       ]);
     });
 
@@ -1361,7 +1405,7 @@ describe('get_prices', () => {
       });
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2020-01-01T00:00:00+01:00', spot: 34 },
+        { time: '2020-01-01T00:00:00+01:00', spot: 34, ...noHoursAtZeroOrBelow },
       ]);
       expect(structuredContent).not.toHaveProperty('summary.pvpc.average');
     });
@@ -1386,6 +1430,7 @@ describe('get_prices', () => {
           time: '2025-02-01T00:00:00+01:00',
           pvpc: 160,
           spot: 110,
+          ...noHoursAtZeroOrBelow,
           partial: true,
           lastDay: '2025-02-28',
         },
@@ -1406,10 +1451,11 @@ describe('get_prices', () => {
       });
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2025-01-01T00:00:00+01:00', spot: 90 },
+        { time: '2025-01-01T00:00:00+01:00', spot: 90, ...noHoursAtZeroOrBelow },
         {
           time: '2025-02-01T00:00:00+01:00',
           spot: 110,
+          ...noHoursAtZeroOrBelow,
           partial: true,
           lastDay: '2025-02-28',
         },
@@ -1487,6 +1533,7 @@ describe('get_prices', () => {
           time: '2025-02-01T00:00:00+01:00',
           pvpc: 160,
           spot: 110,
+          ...noHoursAtZeroOrBelow,
           partial: true,
           lastDay: '2025-02-26',
         },
@@ -1506,7 +1553,7 @@ describe('get_prices', () => {
       });
 
       expect(structuredContent).toHaveProperty('points', [
-        { time: '2026-01-01T00:00:00+01:00', pvpc: 158, spot: 158 },
+        { time: '2026-01-01T00:00:00+01:00', pvpc: 158, spot: 158, ...noHoursAtZeroOrBelow },
       ]);
     });
   });
@@ -1522,23 +1569,28 @@ describe('get_prices', () => {
     expect(structuredContent).toHaveProperty('points.length', count);
   });
 
-  test.each(['hour', 'day'])(
-    'does not add the fields of months and years by %s',
-    async (granularity) => {
-      respondWith({ spot: wholeDays('2026-12-01', '2026-12-01', 90) });
+  test.each([
+    ['hour', {}],
+    ['day', noHoursAtZeroOrBelow],
+  ])('does not add the fields of longer points by %s', async (granularity, countsOfPoint) => {
+    respondWith({ spot: wholeDays('2026-12-01', '2026-12-01', 90) });
 
-      const result = await getPrices({
-        period: { start: '2026-12-01', end: '2026-12-01' },
-        granularity,
-      });
+    const result = await getPrices({
+      period: { start: '2026-12-01', end: '2026-12-01' },
+      granularity,
+    });
 
-      const answer: unknown = JSON.parse(textOf(result));
-      const first = { time: '2026-12-01T00:00:00+01:00', price: 90 };
+    const answer: unknown = JSON.parse(textOf(result));
+    const first = { time: '2026-12-01T00:00:00+01:00', price: 90 };
 
-      expect(answer).toHaveProperty('summary.spot', { average: 90, min: first, max: first });
-      expect(answer).toHaveProperty('points[0]', { time: first.time, spot: 90 });
-    },
-  );
+    expect(answer).toHaveProperty('summary.spot', {
+      average: 90,
+      min: first,
+      max: first,
+      ...noHoursAtZeroOrBelow,
+    });
+    expect(answer).toHaveProperty('points[0]', { time: first.time, spot: 90, ...countsOfPoint });
+  });
 
   test.each(['hour', 'day'])(
     'marks the summary of the price that lacks hours of the period as partial, by %s',

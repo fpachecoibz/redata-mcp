@@ -7,6 +7,7 @@ import { isMonthOrYear } from './month-or-year.ts';
 import type { MonthOrYear } from './month-or-year.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 import type { Prices } from './prices.schema.ts';
+import { countZeroAndNegativeHours } from './zero-and-negative-hours.ts';
 
 /**
  * Prices of a point.
@@ -77,6 +78,22 @@ const findMonthOrYear = (
   return point.partial ? { ...point, lastDay } : point;
 };
 
+const findPoint = (
+  hours: readonly string[],
+  prices: HourlyPricesByKind,
+  granularity: PriceGranularity,
+): PricePoint | undefined => {
+  if (granularity === 'hour') {
+    return findHourOrDay(hours, prices);
+  }
+
+  const point = isMonthOrYear(granularity)
+    ? findMonthOrYear(hours, prices, granularity)
+    : findHourOrDay(hours, prices);
+
+  return point && { ...point, ...countZeroAndNegativeHours(hours, prices.spot) };
+};
+
 /**
  * Finds the prices of each point of a period.
  *
@@ -91,9 +108,5 @@ export const findPoints = (
   granularity: PriceGranularity,
 ) =>
   groupByPoint(hours, granularity)
-    .map((hoursOfPoint) =>
-      isMonthOrYear(granularity)
-        ? findMonthOrYear(hoursOfPoint, prices, granularity)
-        : findHourOrDay(hoursOfPoint, prices),
-    )
+    .map((hoursOfPoint) => findPoint(hoursOfPoint, prices, granularity))
     .filter((point) => point !== undefined);

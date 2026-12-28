@@ -11,6 +11,7 @@
 Ask things such as:
 
 - What are the cheapest hours of electricity tomorrow?
+- How many hours has the market price been zero or negative this year?
 - How much of the electricity of this year has been renewable, compared with last year?
 - Is electricity demand really growing, or is it just the heat?
 - Which autonomous community generates the most wind power?
@@ -35,7 +36,7 @@ Ask things such as:
 | `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why         |
 | `get_transmission_losses` | How much electricity is lost in the transmission grid, what percentage of the demand it is, how it has changed, and in which month or on which day most was lost                                            |
 | `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                               |
-| `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                             |
+| `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year, and how many hours the spot price was zero or negative     |
 | `get_price_breakdown`     | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                        |
 | `get_adjustment_services` | Which adjustment services keep the grid stable, how much energy each one moves, up and down, and at what price                                                                                              |
 
@@ -217,6 +218,7 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Detail:** by hour, day, month or year. By month it covers up to 24 months at a time, and by year up to 5 years.
 - **Spot price:** since 2014.
 - **PVPC:** since June 2021, so the average of that year covers its last seven months and is marked as partial. It includes tolls and charges, but not taxes or the fixed charge for contracted power, so it is not the cost of a bill.
+- **Zero and negative hours:** how many hours the spot price was exactly zero, and how many below it, by day, month or year. A household on the PVPC still pays tolls and charges in them.
 - **Tomorrow:** available once its prices are published.
 - **Averages:** every hour counts the same, so they differ from the day-ahead price of `get_price_breakdown`.
 - **Incomplete prices:** an hour, day, month or year that lacks part of its prices is marked as partial, and so is the average of a period that does. The cheapest and the most expensive are chosen among the complete ones.
