@@ -1,9 +1,9 @@
 import type { Community } from '../shared/community.schema.ts';
-import { dayOf, findRuns, getCurrentHour, listHours } from '../shared/hours.ts';
+import { dayOf, getCurrentHour } from '../shared/hours.ts';
 import { checkDaysByHour, checkStartToAvoidFalseOutage, firstDayByDay } from '../shared/limits.ts';
+import { findGaps } from '../shared/missing-hours.ts';
 import { sum } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { findMissing } from '../shared/periods.ts';
 import type { Region } from '../shared/region.schema.ts';
 import { isCommunity } from '../shared/regions.ts';
 import type { Demand } from './demand.schema.ts';
@@ -47,23 +47,6 @@ const findExtremes = (points: Demand['points']) => {
   };
 };
 
-const findGaps = (period: Period, points: Demand['points']) => {
-  const hoursWithData = new Set(points.map(({ time }) => time));
-  const daysWithData = new Set(points.map(({ time }) => dayOf(time)));
-
-  return {
-    missing: findMissing(
-      period,
-      'day',
-      [...daysWithData].map((day) => ({ day })),
-    ),
-    missingHours: findRuns(
-      listHours(period),
-      (hour) => daysWithData.has(dayOf(hour)) && !hoursWithData.has(hour),
-    ),
-  };
-};
-
 /**
  * Gets the electricity consumed in a region by hour.
  *
@@ -92,6 +75,9 @@ export const getHourlyDemand = async (region: Region, period: Period): Promise<D
     total: sum(points.map(({ demand }) => demand)),
     ...findExtremes(points),
     points,
-    ...findGaps(period, points),
+    ...findGaps(
+      period,
+      points.map(({ time }) => time),
+    ),
   };
 };

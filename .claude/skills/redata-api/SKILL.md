@@ -167,7 +167,7 @@ For an autonomous community, `geo_limit=ccaa` and one of these `geo_ids`: Andalu
 
 **Missing data is absent, never `null`.** Points are dropped from `values`, and an indicator with no data in the range disappears from `included`. Series in one response can have different lengths, so join them by `datetime`.
 
-**Time zone.** `datetime` carries the Madrid offset, `+01:00` or `+02:00`. Clock-change days have 23 or 25 hours, and in October 02:00 appears twice with different offsets. `variacion-componentes*`, `kilometros-lineas` by `year` and `tiempo-interrupcion-medio-tim` by `year` return `2023-10-01T00:00` with no offset; read it as Madrid time.
+**Time zone.** `datetime` carries the Madrid offset, `+01:00` or `+02:00`. Clock-change days have 23 or 25 hours, and in October 02:00 appears twice with different offsets. National [hourly generation](references/generation.md#hourly-data) has points with a wrong offset: correct them before joining by `datetime`. `variacion-componentes*`, `kilometros-lineas` by `year` and `tiempo-interrupcion-medio-tim` by `year` return `2023-10-01T00:00` with no offset; read it as Madrid time.
 
 ## Errors
 

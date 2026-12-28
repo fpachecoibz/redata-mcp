@@ -82,6 +82,17 @@ const respondByRange = (bodies: Readonly<Record<string, unknown>>) => {
   return urls;
 };
 
+const hourOf = (day: string, hour: number, offset: string) =>
+  `${day}T${String(hour).padStart(2, '0')}:00:00.000${offset}`;
+
+const hoursOf = (day: string, first: number, last: number, offset: string, value: number) =>
+  Object.fromEntries(
+    Array.from({ length: last - first + 1 }, (_, index) => [
+      hourOf(day, first + index, offset),
+      value,
+    ]),
+  );
+
 const january = { start: '2024-01-01', end: '2024-01-31' };
 const januaryStart = '2024-01-01T00:00:00.000+01:00';
 
@@ -93,6 +104,251 @@ describe('getGeneration', () => {
   afterEach(() => {
     mock.restore();
     setSystemTime();
+  });
+
+  describe('by hour', () => {
+    test('adds up the two parts of the first hour, one of them with an offset that Madrid does not have', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-12-16T00:00:00.000+02:00': 2000.5,
+            '2026-12-16T00:00:00.000+01:00': 20000.25,
+            '2026-12-16T01:00:00.000+01:00': 21000.5,
+          },
+          '2': {
+            '2026-12-16T00:00:00.000+02:00': 1016.644,
+            '2026-12-16T00:00:00.000+01:00': 15460.506,
+            '2026-12-16T01:00:00.000+01:00': 15000.25,
+          },
+        }),
+      );
+
+      const { points } = await getGeneration({
+        region: 'spain',
+        period: { start: '2026-12-16', end: '2026-12-16' },
+        granularity: 'hour',
+      });
+
+      expect(points).toEqual([
+        {
+          time: '2026-12-16T00:00:00+01:00',
+          total: 38477.9,
+          emissionFree: 22000.75,
+          emissionFreePercentage: 57.2,
+        },
+        {
+          time: '2026-12-16T01:00:00+01:00',
+          total: 36000.75,
+          emissionFree: 21000.5,
+          emissionFreePercentage: 58.3,
+        },
+      ]);
+    });
+
+    test('adds up the two parts of an hour in the middle of the period, and leaves the others alone', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-12-09T06:00:00.000+01:00': 18000.5,
+            '2026-12-09T07:00:00.000+02:00': 300.25,
+            '2026-12-09T07:00:00.000+01:00': 18500.5,
+            '2026-12-09T08:00:00.000+01:00': 19000.25,
+          },
+          '2': {
+            '2026-12-09T06:00:00.000+01:00': 9000.25,
+            '2026-12-09T07:00:00.000+01:00': 9500.5,
+            '2026-12-09T08:00:00.000+01:00': 9900.5,
+          },
+        }),
+      );
+
+      const { points } = await getGeneration({
+        region: 'spain',
+        period: { start: '2026-12-09', end: '2026-12-09' },
+        granularity: 'hour',
+      });
+
+      expect(
+        points.map(({ time, total, emissionFree }) => ({ time, total, emissionFree })),
+      ).toEqual([
+        { time: '2026-12-09T06:00:00+01:00', total: 27000.75, emissionFree: 18000.5 },
+        { time: '2026-12-09T07:00:00+01:00', total: 28301.25, emissionFree: 18800.75 },
+        { time: '2026-12-09T08:00:00+01:00', total: 28900.75, emissionFree: 19000.25 },
+      ]);
+    });
+
+    test('adds up the two parts of an hour of summer that come out of order, and gives the hours in order', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-07-15T10:00:00.000+02:00': 20000.5,
+            '2026-07-15T12:00:00.000+02:00': 22000.5,
+            '2026-07-15T11:00:00.000+02:00': 21000.25,
+            '2026-07-15T11:00:00.000+01:00': 500.5,
+          },
+          '2': {
+            '2026-07-15T10:00:00.000+02:00': 7000.25,
+            '2026-07-15T11:00:00.000+02:00': 7100.25,
+            '2026-07-15T12:00:00.000+02:00': 7200.25,
+          },
+        }),
+      );
+
+      const { points } = await getGeneration({
+        region: 'spain',
+        period: { start: '2026-07-15', end: '2026-07-15' },
+        granularity: 'hour',
+      });
+
+      expect(
+        points.map(({ time, total, emissionFree }) => ({ time, total, emissionFree })),
+      ).toEqual([
+        { time: '2026-07-15T10:00:00+02:00', total: 27000.75, emissionFree: 20000.5 },
+        { time: '2026-07-15T11:00:00+02:00', total: 28601, emissionFree: 21500.75 },
+        { time: '2026-07-15T12:00:00+02:00', total: 29200.75, emissionFree: 22000.5 },
+      ]);
+    });
+
+    test('gives 25 hours when the clock goes back, with 02:00 twice', async () => {
+      const day = '2026-10-25';
+
+      respondWith(
+        bodyWith({
+          '1': {
+            ...hoursOf(day, 0, 2, '+02:00', 21000),
+            ...hoursOf(day, 2, 23, '+01:00', 20000),
+          },
+          '2': { ...hoursOf(day, 0, 2, '+02:00', 7000), ...hoursOf(day, 2, 23, '+01:00', 5000) },
+        }),
+      );
+
+      const { points, total, emissionFree, missing, missingHours } = await getGeneration({
+        region: 'spain',
+        period: { start: day, end: day },
+        granularity: 'hour',
+      });
+
+      expect(points).toHaveLength(25);
+      expect(points.slice(1, 5).map((point) => [point.time, point.total])).toEqual([
+        ['2026-10-25T01:00:00+02:00', 28000],
+        ['2026-10-25T02:00:00+02:00', 28000],
+        ['2026-10-25T02:00:00+01:00', 25000],
+        ['2026-10-25T03:00:00+01:00', 25000],
+      ]);
+      expect({ total, emissionFree }).toEqual({ total: 634000, emissionFree: 503000 });
+      expect({ missing, missingHours }).toEqual({ missing: [], missingHours: [] });
+    });
+
+    test('gives 23 hours, and none missing, when the clock goes forward', async () => {
+      const day = '2026-03-29';
+
+      respondWith(
+        bodyWith({
+          '1': {
+            ...hoursOf(day, 0, 1, '+01:00', 21000),
+            ...hoursOf(day, 3, 23, '+02:00', 20000),
+          },
+          '2': { ...hoursOf(day, 0, 1, '+01:00', 7000), ...hoursOf(day, 3, 23, '+02:00', 5000) },
+        }),
+      );
+
+      const { points, total, missing, missingHours } = await getGeneration({
+        region: 'spain',
+        period: { start: day, end: day },
+        granularity: 'hour',
+      });
+
+      expect(points).toHaveLength(23);
+      expect(total).toBe(581000);
+      expect({ missing, missingHours }).toEqual({ missing: [], missingHours: [] });
+    });
+
+    test('adds up the split hour of each part of a period that crosses a month, and counts each hour once', async () => {
+      const bodies = {
+        'by hour from 2026-11-30 to 2026-11-30': bodyWith({
+          '1': {
+            '2026-11-30T00:00:00.000+02:00': 1000,
+            ...hoursOf('2026-11-30', 0, 23, '+01:00', 20000),
+          },
+          '2': hoursOf('2026-11-30', 0, 23, '+01:00', 5000),
+        }),
+        'by hour from 2026-12-01 to 2026-12-01': bodyWith({
+          '1': {
+            '2026-12-01T00:00:00.000+02:00': 2000,
+            ...hoursOf('2026-12-01', 0, 23, '+01:00', 21000),
+          },
+          '2': hoursOf('2026-12-01', 0, 23, '+01:00', 6000),
+        }),
+      };
+      const urls = respondByRange(bodies);
+
+      const { points, total, emissionFree, missingHours } = await getGeneration({
+        region: 'spain',
+        period: { start: '2026-11-30', end: '2026-12-01' },
+        granularity: 'hour',
+      });
+
+      expect(urls.map(rangeOf).toSorted()).toEqual(Object.keys(bodies));
+      expect(points).toHaveLength(48);
+      expect(points[0]).toMatchObject({ time: '2026-11-30T00:00:00+01:00', total: 26000 });
+      expect(points[24]).toMatchObject({ time: '2026-12-01T00:00:00+01:00', total: 29000 });
+      expect({ total, emissionFree }).toEqual({ total: 1251000, emissionFree: 987000 });
+      expect(missingHours).toEqual([]);
+    });
+
+    test('rounds the total of the hours once, and not after rounding each hour', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-12-09T00:00:00.000+01:00': 20000.0004,
+            '2026-12-09T01:00:00.000+01:00': 20000.0004,
+          },
+          '2': {
+            '2026-12-09T00:00:00.000+01:00': 5000,
+            '2026-12-09T01:00:00.000+01:00': 5000,
+          },
+        }),
+      );
+
+      const { points, total, emissionFree } = await getGeneration({
+        region: 'spain',
+        period: { start: '2026-12-09', end: '2026-12-09' },
+        granularity: 'hour',
+      });
+
+      expect(points.map((point) => point.total)).toEqual([25000, 25000]);
+      expect({ total, emissionFree }).toEqual({ total: 50000.001, emissionFree: 40000.001 });
+    });
+
+    test.each([
+      ['spain', {}],
+      ['mainland', { geo_trunc: 'electric_system', geo_limit: 'peninsular', geo_ids: '8741' }],
+    ] as const)('asks for the generation with and without emissions of %s', async (region, geo) => {
+      const requestedUrl = respondWith(
+        bodyWith({
+          '1': { '2026-12-15T00:00:00.000+01:00': 20000.5 },
+          '2': { '2026-12-15T00:00:00.000+01:00': 5000.25 },
+        }),
+      );
+
+      await getGeneration({
+        region,
+        period: { start: '2026-12-15', end: '2026-12-16' },
+        granularity: 'hour',
+      });
+
+      const { origin, pathname, searchParams } = requestedUrl();
+
+      expect(origin + pathname).toBe(
+        'https://apidatos.ree.es/es/datos/generacion/evolucion-estructura-generacion-emisiones-asociadas',
+      );
+      expect(Object.fromEntries(searchParams)).toEqual({
+        start_date: '2026-12-15T00:00',
+        end_date: '2026-12-16T23:59',
+        time_trunc: 'hour',
+        ...geo,
+      });
+    });
   });
 
   test('asks for Spain without geographic parameters', async () => {
@@ -131,7 +387,7 @@ describe('getGeneration', () => {
     },
   );
 
-  test('names the 17 technologies of Spain, and adds up the renewable ones', async () => {
+  test('names the 17 technologies of Spain, and adds up the renewable ones and those without emissions', async () => {
     respondWith(
       bodyWith({
         '10288': { [januaryStart]: 1 },
@@ -155,11 +411,12 @@ describe('getGeneration', () => {
       }),
     );
 
-    const { technologies, renewable } = await getGeneration({
-      region: 'spain',
-      period: january,
-      granularity: 'month',
-    });
+    const { technologies, renewable, emissionFree, emissionFreePercentage, points } =
+      await getGeneration({
+        region: 'spain',
+        period: january,
+        granularity: 'month',
+      });
 
     expect(technologies).toEqual({
       hydro: 1,
@@ -181,9 +438,14 @@ describe('getGeneration', () => {
       non_renewable_waste: 17,
     });
     expect(renewable).toBe(36);
+    expect({ emissionFree, emissionFreePercentage }).toEqual({
+      emissionFree: 45,
+      emissionFreePercentage: 29.4,
+    });
+    expect(points).toMatchObject([{ emissionFree: 45, emissionFreePercentage: 29.4 }]);
   });
 
-  test('names the 17 technologies of an autonomous community, and adds up the renewable ones', async () => {
+  test('names the 17 technologies of an autonomous community, and adds up the renewable ones and those without emissions', async () => {
     respondWith(
       bodyWith({
         '10330': { [januaryStart]: 1 },
@@ -207,11 +469,12 @@ describe('getGeneration', () => {
       }),
     );
 
-    const { technologies, renewable } = await getGeneration({
-      region: 'andalusia',
-      period: january,
-      granularity: 'month',
-    });
+    const { technologies, renewable, emissionFree, emissionFreePercentage, points } =
+      await getGeneration({
+        region: 'andalusia',
+        period: january,
+        granularity: 'month',
+      });
 
     expect(technologies).toEqual({
       hydro: 1,
@@ -233,6 +496,11 @@ describe('getGeneration', () => {
       non_renewable_waste: 17,
     });
     expect(renewable).toBe(36);
+    expect({ emissionFree, emissionFreePercentage }).toEqual({
+      emissionFree: 45,
+      emissionFreePercentage: 29.4,
+    });
+    expect(points).toMatchObject([{ emissionFree: 45, emissionFreePercentage: 29.4 }]);
   });
 
   test('does not count the non-renewable waste of a community that REData labels as renewable', async () => {
@@ -481,6 +749,8 @@ describe('getGeneration', () => {
         total: 244002,
         renewable: 61001.5,
         renewablePercentage: 25,
+        emissionFree: 61001.5,
+        emissionFreePercentage: 25,
         technologies: { wind: 61001.5, coal: 1500.75 },
       },
     ]);

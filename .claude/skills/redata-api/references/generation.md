@@ -70,7 +70,16 @@ Half of municipal solid waste counts as renewable and half as non-renewable.
 
 ## Hourly data
 
-`evolucion-estructura-generacion-emisiones-asociadas` is the only generation widget with `hour`. A series can hold two points for the same hour, sometimes with a different offset and out of order. **Drop the offset, add the points that share a local hour, and sort.** On the October clock-change day, keep the two 02:00 hours apart by offset. The hours added this way match the `day` value.
+`evolucion-estructura-generacion-emisiones-asociadas` is the only generation widget with `hour`, for the national scope and `peninsular`. The hours of a day add up to its `day` value.
+
+**In the national scope, an hour can come in two points**, two parts of its figure with the same local hour and different offsets. One has an offset that Madrid does not use at that time: `+02:00` in winter, `+01:00` in summer. It is often the first hour of the range, but it can be any other, and a series can have none or several. In summer the points also come out of order. To read them:
+
+1. Trust the local hour, and replace an offset that Madrid does not have at that hour with the one it has.
+2. Add the points that end up with the same `datetime`, and sort. The two 02:00 of the October clock change have valid offsets, so they stay apart.
+
+**The day in progress comes with its 24 hours**, those still to come included, and its figures change until the day is over. The next day has no data yet (502).
+
+The first hour of 12 March 2024, in two points:
 
 ```json
 {

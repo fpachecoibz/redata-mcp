@@ -34,6 +34,17 @@ export const addMadridOffset = (localTime: string) => {
 };
 
 /**
+ * Replaces the offset of an hour when Madrid does not have it at that local hour, for the data that
+ * comes with the right local hour and a wrong offset.
+ *
+ * @param time - Start of the hour, in ISO 8601 with an offset.
+ * @returns The same local hour, in ISO 8601 with the Madrid offset. The two hours that share it when
+ * the clock goes back stay apart, because Madrid has both offsets.
+ */
+export const correctOffset = (time: string) =>
+  toMadridHour(new Date(time)) === time ? time : addMadridOffset(time.slice(0, 16));
+
+/**
  * Gets the day that a moment belongs to.
  *
  * @param time - Moment, in ISO 8601 with the Madrid offset.
