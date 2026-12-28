@@ -31,6 +31,7 @@
     "inspect": "bunx @modelcontextprotocol/inspector bun src/index.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "pack:extension": "bun scripts/pack-extension.ts",
     "prepack": "bun run build",
     "prepare": "git config core.hooksPath .githooks",
     "test": "bun test --coverage",
@@ -41,6 +42,7 @@
     "zod": "~4.6.0"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "~2.1.2",
     "@commitlint/cli": "~21.3.0",
     "@commitlint/config-conventional": "~21.3.0",
     "@commitlint/types": "~21.3.0",

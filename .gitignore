@@ -6,6 +6,7 @@ node_modules
 
 # Output
 dist
+extension
 
 # OS files
 .DS_Store
