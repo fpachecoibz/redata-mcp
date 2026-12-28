@@ -4,7 +4,7 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, its forecast for the next hours and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid and its losses, prices and what they are made of, and the adjustment services that keep the grid stable.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand, its forecast for the next hours and why it changes, the consumption of industry and services, generation, storage, how the regions of Spain compare, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid and its losses, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
@@ -13,6 +13,7 @@ Ask things such as:
 - What are the cheapest hours of electricity tomorrow?
 - How much of the electricity of this year has been renewable, compared with last year?
 - Is electricity demand really growing, or is it just the heat?
+- Which autonomous community generates the most wind power?
 - Which country does Spain export the most electricity to?
 - When was the highest electricity demand ever, and how close did this winter get?
 
@@ -26,6 +27,7 @@ Ask things such as:
 | `get_business_demand`     | Whether businesses consume more or less electricity, and whether industry or services grow faster, with and without the effect of the calendar and the temperature                                          |
 | `get_generation`          | How much electricity was generated and how much of it did not emit CO2, also by hour; how much was renewable, and how much came from each technology                                                        |
 | `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                            |
+| `get_region_comparison`   | Which autonomous community consumes or generates the most electricity, which one is the most renewable, and which ones generate less than they consume                                                      |
 | `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                                   |
 | `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                           |
 | `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines                   |
@@ -140,6 +142,14 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Batteries:** data since 2023, published about two weeks late.
 - **Autonomous communities:** by month and year only, published about four months late.
 - **Balance:** the generation, exchanges and demand that go with storage. Those of the autonomous communities lack the exchanges of the last six months or so, and are marked as partial.
+
+### `get_region_comparison`
+
+- **Regions:** the 15 autonomous communities of the mainland, the Canary Islands, the Balearic Islands, Ceuta and Melilla.
+- **Detail:** whole months since 2011, up to 12 at a time, added up. It does not give the evolution over time.
+- **Delay:** the autonomous communities have their demand and generation about four months late, and their exchanges about six. The islands, Ceuta and Melilla reach today or a couple of days ago.
+- **Comparable dates:** the regions that lack part of the period are marked as partial, and the answer tells the last day that all of them reach.
+- **Generation in % of the demand:** below 100%, the region generates less than it consumes. It is left out while some month of the region lacks its exchanges, because its demand is not whole.
 
 ### `get_peaks`
 

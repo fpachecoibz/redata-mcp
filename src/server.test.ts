@@ -47,6 +47,7 @@ const argumentsByTool = {
   get_peaks: { metric: 'demand', period },
   get_price_breakdown: { period, granularity: 'year' },
   get_prices: { period, granularity: 'year' },
+  get_region_comparison: { period },
   get_storage: { period, granularity: 'year' },
   get_transmission_losses: { period, granularity: 'year' },
 };

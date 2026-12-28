@@ -4,7 +4,7 @@ import {
   lacksMonths,
   requestGridPublication,
 } from '../shared/grid-publication.ts';
-import { checkYears } from '../shared/limits.ts';
+import { checkMonthsOrYears } from '../shared/limits.ts';
 import { findMissing, getToday } from '../shared/periods.ts';
 import { noLateDataError } from '../shared/publication.ts';
 import type { Publication } from '../shared/publication.ts';
@@ -31,7 +31,10 @@ export const getGridSize = asCall(async (query: GridSizeQuery): Promise<GridSize
   const granularity = 'year';
   const name = `data on the size of the transmission grid of "${region}"`;
 
-  checkYears(period, today, { name: `The ${name}`, firstDay: '2005-01-01' });
+  checkMonthsOrYears(period, granularity, today, {
+    name: `The ${name}`,
+    firstDay: '2005-01-01',
+  });
 
   const [points, publication] = await Promise.all([
     requestLengths(query, today),

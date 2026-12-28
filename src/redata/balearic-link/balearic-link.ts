@@ -1,7 +1,7 @@
 import { asCall } from '../shared/call.ts';
 import { requestDailyPublication } from '../shared/daily-publication.ts';
 import type { Granularity } from '../shared/granularity.schema.ts';
-import { checkPeriod } from '../shared/limits.ts';
+import { checkPeriod, firstDayOfBalearicLink } from '../shared/limits.ts';
 import { sum } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { findMissing, findPointsWith, getToday } from '../shared/periods.ts';
@@ -27,8 +27,8 @@ export type BalearicLinkQuery = Readonly<{
 const linkId = '1473';
 
 const firstDays: Readonly<Record<Granularity, string>> = {
-  day: '2011-11-01',
-  month: '2011-11-01',
+  day: firstDayOfBalearicLink,
+  month: firstDayOfBalearicLink,
   year: '2011-01-01',
 };
 
