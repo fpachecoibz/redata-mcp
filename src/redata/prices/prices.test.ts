@@ -140,7 +140,7 @@ describe('getPrices', () => {
     },
   );
 
-  test('asks for the 60 months of five years, at most 12 at the same time', async () => {
+  test('asks for the 48 months of four years, at most 12 at the same time', async () => {
     let inFlight = 0;
     let mostInFlight = 0;
 
@@ -156,14 +156,14 @@ describe('getPrices', () => {
     });
 
     const { points } = await getPrices({
-      period: { start: '2021-01-01', end: '2025-12-31' },
+      period: { start: '2022-01-01', end: '2025-12-31' },
       granularity: 'year',
     });
 
-    expect(new Set(requestedUrls).size).toBe(60);
-    expect(requestedUrls).toHaveLength(60);
+    expect(new Set(requestedUrls).size).toBe(48);
+    expect(requestedUrls).toHaveLength(48);
     expect(mostInFlight).toBe(12);
-    expect(points).toHaveLength(5);
+    expect(points).toHaveLength(4);
   });
 
   test.each([

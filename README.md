@@ -92,7 +92,7 @@ The server runs on your computer and collects no data. It only connects to the R
 
 Spain has five electricity systems: the mainland, the Canary Islands, the Balearic Islands, Ceuta and Melilla.
 
-REData limits how much can be asked in a short time. After many questions in a row, or some about long periods, it can block your connection for a minute or two. The server tells the assistant how to avoid it, and to wait when it happens.
+REData blocks for a minute or two the connections that ask for too much in a short time. The server keeps the pace that it allows and remembers its answers for a while, so this should not happen unless something else on your connection asks REData too, such as another client with this server. After many questions in a row, or one about several years of prices, the assistant may have to wait up to a minute before it goes on.
 
 ### `get_demand`
 
