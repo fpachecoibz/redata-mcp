@@ -49,7 +49,7 @@ export const getEmissions = asCall(async (query: EmissionsQuery): Promise<Emissi
   checkPeriod(period, granularity, today, {
     name,
     firstDay: isDaily ? firstDayByDay : firstDayByMonthAndYear[region],
-    isDaily: period.start >= firstDayByDay,
+    firstDayByDay,
   });
 
   const firstRecentDay = findFirstRecentDay(today);

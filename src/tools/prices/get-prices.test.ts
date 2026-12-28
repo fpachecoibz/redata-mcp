@@ -1886,7 +1886,7 @@ describe('get_prices', () => {
     test.each([
       [
         'day',
-        'Prices start on 2014-01-01, and the PVPC on 2021-06-01. Use one of those dates or a later one as "start".',
+        'Prices start on 2014-01-01, and the PVPC on 2021-06-01. Use one of those dates or a later one as "start", and one month at most in each call.',
       ],
       [
         'month',
@@ -1909,17 +1909,88 @@ describe('get_prices', () => {
       },
     );
 
-    test.each([
-      ['month', '2025-03-15', '2025-03-01'],
-      ['year', '2025-03-01', '2025-01-01'],
-    ])('rejects a start in the middle of a %s', async (granularity, start, firstDay) => {
-      const result = await getPrices({ period: { start, end: '2025-12-31' }, granularity });
+    test('gives no limit by day when what is left from the first prices fits in one month', async () => {
+      const result = await getPrices({
+        period: { start: '2013-12-15', end: '2014-01-10' },
+        granularity: 'day',
+      });
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        `The period starts in the middle of a ${granularity}. With granularity "${granularity}" it must start on the first day of one: use ${firstDay} as "start", or granularity "day" for up to one month of exact days.`,
+        'Prices start on 2014-01-01, and the PVPC on 2021-06-01. Use one of those dates or a later one as "start".',
       );
     });
+
+    test.each([
+      ['hour', '2014-01-08', 'or a later one as "start", and 7 days at most in each call.'],
+      [
+        'month',
+        '2016-01-31',
+        'or the first day of a later month, as "start", and 24 months at most in each call.',
+      ],
+      [
+        'year',
+        '2019-06-30',
+        'or the first day of a later year, as "start", and 5 years at most in each call.',
+      ],
+    ])(
+      'gives the limit by %s when the period is over it even from the first prices',
+      async (granularity, end, advice) => {
+        const result = await getPrices({ period: { start: '2013-01-01', end }, granularity });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toStartWith('Prices start on 2014-01-01, and the PVPC ');
+        expect(textOf(result)).toEndWith(advice);
+      },
+    );
+
+    test.each([
+      [
+        'month, and offers the exact days of one month',
+        'month',
+        '2025-03-15',
+        '2025-04-14',
+        'use 2025-03-01 as "start", or granularity "day" for up to one month of exact days.',
+      ],
+      [
+        'month, and does not offer the days of more than one',
+        'month',
+        '2025-03-15',
+        '2025-04-15',
+        'use 2025-03-01 as "start".',
+      ],
+      [
+        'month, and gives the limit when the period touches more months',
+        'month',
+        '2023-01-15',
+        '2025-01-14',
+        'use 2023-01-01 as "start", and 24 months at most in each call.',
+      ],
+      [
+        'year, and offers the exact days of one month',
+        'year',
+        '2025-03-01',
+        '2025-03-31',
+        'use 2025-01-01 as "start", or granularity "day" for up to one month of exact days.',
+      ],
+      [
+        'year, and gives the limit when the period touches more years',
+        'year',
+        '2019-06-01',
+        '2024-05-31',
+        'use 2019-01-01 as "start", and 5 years at most in each call.',
+      ],
+    ])(
+      'rejects a start in the middle of a %s',
+      async (_behavior, granularity, start, end, advice) => {
+        const result = await getPrices({ period: { start, end }, granularity });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `The period starts in the middle of a ${granularity}. With granularity "${granularity}" it must start on the first day of one: ${advice}`,
+        );
+      },
+    );
 
     test.each([
       ['25 months', 'month', '2024-01-01', '2026-01-31', 24],
@@ -1933,20 +2004,37 @@ describe('get_prices', () => {
       );
     });
 
-    test.each(['2024-12-31', '2013-06-15'])(
-      'says when the quarters of an hour start, and offers the hours, from %s',
-      async (start) => {
-        const result = await getPrices({
-          period: { start, end: '2025-01-01' },
-          granularity: 'quarter_hour',
-        });
+    test.each([
+      [
+        'offers the hours',
+        '2024-12-31',
+        '2025-01-01',
+        ', or granularity "hour", which starts on 2014-01-01.',
+      ],
+      [
+        'gives the limit of 2 days',
+        '2024-12-28',
+        '2025-01-03',
+        ', and 2 days at most in each call, or granularity "hour", which starts on 2014-01-01.',
+      ],
+      [
+        'offers the hours with their limit for 8 days',
+        '2024-12-24',
+        '2024-12-31',
+        ', or granularity "hour" for up to 7 days.',
+      ],
+      ['does not offer the hours before 2014', '2013-12-30', '2014-01-02', '.'],
+    ])('says when the quarters of an hour start, and %s', async (_behavior, start, end, advice) => {
+      const result = await getPrices({
+        period: { start, end },
+        granularity: 'quarter_hour',
+      });
 
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toBe(
-          'The spot price by quarter of an hour starts on 2025-01-01. Use that date or a later one as "start", or granularity "hour", which starts on 2014-01-01.',
-        );
-      },
-    );
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `The spot price by quarter of an hour starts on 2025-01-01. Use that date or a later one as "start"${advice}`,
+      );
+    });
 
     test('rejects 3 days by quarter of an hour, and offers the hours', async () => {
       const result = await getPrices({
@@ -1969,6 +2057,18 @@ describe('get_prices', () => {
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
         'The period has 8 days, and the limit with granularity "hour" is 7. Use a shorter period, granularity "day", or split it into several calls.',
+      );
+    });
+
+    test('does not offer the days of more than one month to a period too long by hour', async () => {
+      const result = await getPrices({
+        period: { start: '2026-10-01', end: '2026-11-01' },
+        granularity: 'hour',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period has 32 days, and the limit with granularity "hour" is 7. Use a shorter period, or split it into several calls.',
       );
     });
 

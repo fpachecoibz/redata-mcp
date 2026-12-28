@@ -64,7 +64,6 @@ export const getPriceBreakdown = asCall(
     checkPeriod(period, granularity, today, {
       name: 'The price breakdown',
       firstDay: '2014-01-01',
-      isDaily: false,
     });
 
     const points = await requestPricesOfFinishedMonths(query, today);

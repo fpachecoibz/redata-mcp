@@ -25,6 +25,7 @@ export const checkPeriod = (period: Period, today: string) => {
   checkMonthsOrYears(period, 'month', today, {
     name: 'The comparison of regions',
     firstDay: '2011-01-01',
+    max: maxMonths,
   });
   checkLength(period);
 };

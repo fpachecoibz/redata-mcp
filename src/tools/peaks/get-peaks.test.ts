@@ -1122,6 +1122,31 @@ describe('get_peaks', () => {
         'The peaks of a period start on 2011-01-01. Use that date or a later one as "start", or leave "period" out for the all-time record.',
       ],
       [
+        'that starts before 2011 and cuts its last month',
+        { start: '2010-12-01', end: '2011-02-10' },
+        'The period cuts a month. It must cover whole months, except the current one, which can end today: use 2011-01-01 to 2011-02-28.',
+      ],
+      [
+        'that only cuts a month before 2011',
+        { start: '2010-11-15', end: '2011-02-28' },
+        'The peaks of a period start on 2011-01-01. Use that date or a later one as "start", or leave "period" out for the all-time record.',
+      ],
+      [
+        'that is all before 2011 and cuts a month',
+        { start: '2010-03-01', end: '2010-06-10' },
+        'The peaks of a period start on 2011-01-01. Use that date or a later one as "start", or leave "period" out for the all-time record.',
+      ],
+      [
+        'that starts before 2011 and has more than 24 months since then',
+        { start: '2010-12-01', end: '2013-01-31' },
+        'The peaks of a period start on 2011-01-01. Use that date or a later one as "start", and 24 months at most in each call, or leave "period" out for the all-time record.',
+      ],
+      [
+        'that cuts a month and touches 25',
+        { start: '2024-01-15', end: '2026-01-14' },
+        'The period cuts a month. It must cover whole months, except the current one, which can end today: split 2024-01-01 to 2026-01-31 into several calls of 24 months at most.',
+      ],
+      [
         'of 25 months',
         { start: '2024-01-01', end: '2026-01-31' },
         'The period has 25 months, and the limit is 24. Use a shorter period, granularity "year" for up to 5 whole years, or split it into several calls and take the highest peak.',

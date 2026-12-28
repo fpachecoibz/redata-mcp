@@ -366,9 +366,9 @@ describe('get_transmission_losses', () => {
       'cuts a year that has no data by day',
       'spain',
       'year',
-      '2010-01-01',
-      '2012-06-30',
-      'The period cuts a year. With granularity "year" it must cover whole years: use 2010-01-01 to 2012-12-31.',
+      '2013-03-01',
+      '2013-12-31',
+      'The period cuts a year. With granularity "year" it must cover whole years: use 2013-01-01 to 2013-12-31.',
     ],
     [
       'has 367 days',

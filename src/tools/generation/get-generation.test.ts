@@ -1096,6 +1096,61 @@ describe('get_generation', () => {
       );
     });
 
+    test('offers the whole years from the first data when the period cuts one before it', async () => {
+      const result = await getGeneration({
+        period: { start: '2006-06-01', end: '2008-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period cuts a year. With granularity "year" it must cover whole years: use 2007-01-01 to 2008-12-31.',
+      );
+    });
+
+    test('says when the data starts when the period cuts a year and is all before it', async () => {
+      const result = await getGeneration({
+        period: { start: '2005-06-01', end: '2006-06-30' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'Generation for "spain" with granularity "year" starts on 2007-01-01. Use that date or a later one as "start".',
+      );
+    });
+
+    test.each([
+      ['year', '2019-06-01', '2024-06-30', '2019-01-01 to 2024-12-31', '5 years'],
+      ['month', '2022-01-15', '2024-01-14', '2022-01-01 to 2024-01-31', '24 months'],
+    ])(
+      'says how to split the whole periods by %s when they are over the limit',
+      async (granularity, start, end, wholePeriod, limit) => {
+        const result = await getGeneration({ period: { start, end }, granularity });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `The period cuts a ${granularity}. With granularity "${granularity}" it must cover whole ${granularity}s: split ${wholePeriod} into several calls of ${limit} at most.`,
+        );
+      },
+    );
+
+    test.each([
+      ['year', '2006-01-01', '2012-12-31', '2007-01-01', '5 years'],
+      ['day', '2010-06-01', '2012-06-30', '2011-01-01', '366 days'],
+      ['hour', '2013-12-01', '2014-01-31', '2014-01-01', '7 days'],
+    ])(
+      'gives the limit by %s when the period is over it even from the first data',
+      async (granularity, start, end, firstDay, limit) => {
+        const result = await getGeneration({ period: { start, end }, granularity });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `Generation for "spain" with granularity "${granularity}" starts on ${firstDay}. Use that date or a later one as "start", and ${limit} at most in each call.`,
+        );
+      },
+    );
+
     test('rejects a period over the limit', async () => {
       const result = await getGeneration({
         period: { start: '2024-01-01', end: '2025-01-01' },
