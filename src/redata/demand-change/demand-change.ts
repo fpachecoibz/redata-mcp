@@ -2,14 +2,13 @@ import { asCall } from '../shared/call.ts';
 import type { DailyPublication } from '../shared/daily-publication.ts';
 import { checkPeriod } from '../shared/limits.ts';
 import {
-  addDays,
   findMissing,
+  findStartOf12Months,
   firstDayOf,
   getToday,
   lastDayOf,
-  splitByPoint,
 } from '../shared/periods.ts';
-import type { Point } from '../shared/periods.ts';
+import { listMonths } from '../shared/series.ts';
 import type { Change } from './changes.ts';
 import type { DemandChangeGranularity } from './demand-change-granularity.schema.ts';
 import type { DemandChangeQuery } from './demand-change-query.ts';
@@ -45,14 +44,6 @@ const describePoint = (
   };
 };
 
-const findStartOf12Months = (end: string) => {
-  const start = new Date(addDays(end, 1));
-
-  start.setUTCFullYear(start.getUTCFullYear() - 1);
-
-  return start.toISOString().slice(0, 10);
-};
-
 const describeLast12Months = (change: Change, publication: DailyPublication) => {
   const { isWhole, lastDay } = describeMonth(change.day, publication);
   const end = lastDay ?? lastDayOf(change.day, 'month');
@@ -63,16 +54,6 @@ const describeLast12Months = (change: Change, publication: DailyPublication) => 
     ...(!isWhole && { partial: true as const }),
   };
 };
-
-const listMonths = (
-  changes: readonly Change[],
-  granularity: DemandChangeGranularity,
-): readonly Point[] =>
-  changes
-    .flatMap(({ day }) =>
-      splitByPoint({ start: firstDayOf(day, granularity), end: lastDayOf(day, 'month') }, 'month'),
-    )
-    .map(({ start }) => ({ day: start }));
 
 /**
  * Gets why the electricity demand of a region changed over a period.

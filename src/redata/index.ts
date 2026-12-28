@@ -10,6 +10,12 @@ export { adjustmentServicesSchema } from './adjustment-services/adjustment-servi
 export type { AdjustmentServices } from './adjustment-services/adjustment-services.schema.ts';
 export { getAdjustmentServices } from './adjustment-services/adjustment-services.ts';
 export type { AdjustmentServicesQuery } from './adjustment-services/published-services.ts';
+export { businessDemandGranularitySchema } from './business-demand/business-demand-granularity.schema.ts';
+export type { BusinessDemandGranularity } from './business-demand/business-demand-granularity.schema.ts';
+export { businessDemandSchema } from './business-demand/business-demand.schema.ts';
+export type { BusinessDemand } from './business-demand/business-demand.schema.ts';
+export { getBusinessDemand } from './business-demand/business-demand.ts';
+export type { BusinessDemandQuery } from './business-demand/published-figures.ts';
 export { demandGranularitySchema } from './demand/demand-granularity.schema.ts';
 export type { DemandGranularity } from './demand/demand-granularity.schema.ts';
 export { demandSchema } from './demand/demand.schema.ts';

@@ -116,5 +116,5 @@ Monthly index of electricity use by consumers with more than 450 kW of contracte
 
 - `ire-otras*` is "other activities", although its indicators are titled `Índice servicios`.
 - Use `month` only. For the figure of a full year, read December of `-anual`.
-- `-anual` and `-movil` leave out the first month of the range when it falls in summer time (April to October). Start one month earlier and discard it.
+- **Start the range of `-anual` and `-movil` between November and March**, such as on 1 January. From a month in summer time (April to October) they leave out that month, and every % change of the range compares with 13 months earlier instead of 12.
 - Each month is published around the 23rd of the next one.
