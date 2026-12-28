@@ -1,3 +1,6 @@
+import type { Granularity } from './granularity.schema.ts';
+import { firstDayOf, lastDayOf, splitByPoint } from './periods.ts';
+import type { Point } from './periods.ts';
 import type { Indicator } from './request.ts';
 
 /**
@@ -28,3 +31,35 @@ export const listPoints = (indicators: readonly Indicator[]) =>
   [...new Map(indicators.flatMap(({ points }) => points.map(({ day, time }) => [day, time])))]
     .map(([day, time]) => ({ day, time }))
     .toSorted((a, b) => a.day.localeCompare(b.day));
+
+/**
+ * Takes the last month of each point, for the figures that accumulate from one month to the next.
+ *
+ * @param months - Months with data, in order.
+ * @param granularity - Size of the points.
+ * @returns One month for each point that has some, in order.
+ */
+export const takeLastMonthOfEachPoint = <Month extends Point>(
+  months: readonly Month[],
+  granularity: Granularity,
+): readonly Month[] =>
+  [...Map.groupBy(months, ({ day }) => firstDayOf(day, granularity)).values()].flatMap(
+    (monthsOfPoint) => monthsOfPoint.slice(-1),
+  );
+
+/**
+ * Lists the months that the figures of several points cover, from the start of each point.
+ *
+ * @param lastMonths - Last month that each point covers, in order.
+ * @param granularity - Size of the points.
+ * @returns The first day of each month, in order.
+ */
+export const listMonths = (
+  lastMonths: readonly Point[],
+  granularity: Granularity,
+): readonly Point[] =>
+  lastMonths
+    .flatMap(({ day }) =>
+      splitByPoint({ start: firstDayOf(day, granularity), end: lastDayOf(day, 'month') }, 'month'),
+    )
+    .map(({ start }) => ({ day: start }));

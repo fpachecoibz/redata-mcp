@@ -2,7 +2,7 @@ import type { GridRegion } from '../shared/grid-region.schema.ts';
 import { maxPoints } from '../shared/limits.ts';
 import { sumIfComplete } from '../shared/numbers.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { addDays, takeStartedPoints } from '../shared/periods.ts';
+import { splitByYears, takeStartedPoints } from '../shared/periods.ts';
 import { requestIndicators } from '../shared/request.ts';
 import { listPoints, takeByDay } from '../shared/series.ts';
 import type { GridSize } from './grid-size.schema.ts';
@@ -41,15 +41,6 @@ const codes: Readonly<Record<LineVoltage, string>> = {
   up_to_132_kv: '1612',
 };
 
-const splitByRequest = ({ start, end }: Period): readonly Period[] => {
-  const lastYear = Number(start.slice(0, 4)) + maxPoints.year - 1;
-  const lastDay = `${lastYear}-12-31`;
-
-  return lastDay >= end
-    ? [{ start, end }]
-    : [{ start, end: lastDay }, ...splitByRequest({ start: addDays(lastDay, 1), end })];
-};
-
 /**
  * Requests the length of the lines of the transmission grid over a period.
  *
@@ -64,7 +55,7 @@ export const requestLengths = async (
 ): Promise<readonly LengthPoint[]> => {
   const { region, period } = query;
   const startedYears = takeStartedPoints(period, 'year', today);
-  const parts = startedYears ? splitByRequest(startedYears) : [];
+  const parts = startedYears ? splitByYears(startedYears, maxPoints.year) : [];
 
   const indicatorsByPart = await Promise.all(
     parts.map(async (part) =>

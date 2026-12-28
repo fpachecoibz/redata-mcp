@@ -1,9 +1,8 @@
 import { requestDailyPublication } from '../shared/daily-publication.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { addDays, firstDayOf, splitByPoint } from '../shared/periods.ts';
+import { takeLastMonthOfEachPoint } from '../shared/series.ts';
 import { requestChanges } from './changes.ts';
-import type { Change } from './changes.ts';
-import type { DemandChangeGranularity } from './demand-change-granularity.schema.ts';
 import type { DemandChangeQuery } from './demand-change-query.ts';
 
 const takeLastTwoMonths = ({ start, end }: Period): Period => {
@@ -25,11 +24,6 @@ const requestChangesOfPoints = async ({ region, period, granularity }: DemandCha
 
   return changesByYear.flat();
 };
-
-const keepLastOfEachPoint = (changes: readonly Change[], granularity: DemandChangeGranularity) =>
-  [...Map.groupBy(changes, ({ day }) => firstDayOf(day, granularity)).values()].flatMap((months) =>
-    months.slice(-1),
-  );
 
 const noChangeError = ({ region, period }: DemandChangeQuery) =>
   new Error(
@@ -63,7 +57,7 @@ export const requestPublishedChanges = async (query: DemandChangeQuery, today: s
     requestChanges('last_12_months', region, takeLastTwoMonths(periodUntilToday)),
   ]);
 
-  const points = keepLastOfEachPoint(changesOfPoints, granularity);
+  const points = takeLastMonthOfEachPoint(changesOfPoints, granularity);
   const last12Months = changesOf12Months.at(-1);
 
   if (points.length === 0 || !last12Months) {

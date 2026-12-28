@@ -101,6 +101,20 @@ export const addDays = (day: string, days: number) => {
 };
 
 /**
+ * Finds the first of the 12 months that end on a day.
+ *
+ * @param end - Last day of the 12 months.
+ * @returns The first day, as YYYY-MM-DD.
+ */
+export const findStartOf12Months = (end: string) => {
+  const start = toUtcDate(addDays(end, 1));
+
+  start.setUTCFullYear(start.getUTCFullYear() - 1);
+
+  return toDay(start);
+};
+
+/**
  * Takes the points of a period that have started, for the data that REData does not give for a point
  * that is cut, not even for the one in progress.
  *
@@ -146,6 +160,23 @@ export const splitByPoint = (
         { start, end: endOfPoint },
         ...splitByPoint({ start: nextStart, end }, granularity, lastStart),
       ];
+};
+
+/**
+ * Splits a period into parts of several years.
+ *
+ * @param period - Range of days to split, from 1 January.
+ * @param years - Years of each part.
+ * @returns The parts, in order, each from 1 January. The last one can have fewer years.
+ */
+export const splitByYears = (period: Period, years: number): readonly Period[] => {
+  const { start, end } = period;
+  const lastYear = Number(start.slice(0, 4)) + years - 1;
+  const lastDay = `${lastYear}-12-31`;
+
+  return lastDay >= end
+    ? [{ start, end }]
+    : [{ start, end: lastDay }, ...splitByYears({ start: addDays(lastDay, 1), end }, years)];
 };
 
 /**

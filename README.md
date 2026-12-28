@@ -4,7 +4,7 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
@@ -14,6 +14,7 @@
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `get_demand`              | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
 | `get_demand_change`       | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
+| `get_business_demand`     | Whether businesses consume more or less electricity, and whether industry or services grow faster, with and without the effect of the calendar and the temperature                                  |
 | `get_generation`          | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                                  |
 | `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
 | `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
@@ -74,6 +75,16 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Delay:** about two days. The month and the year in progress are marked as partial.
 - **Underlying change:** what is left without the temperature and the calendar, such as economic activity, electrification, efficiency and self-consumption. It is a change in %, not an amount of electricity.
 - **Temperature:** compared with a year earlier, not with a normal year.
+
+### `get_business_demand`
+
+- **Regions:** the mainland.
+- **Businesses:** those with more than 450 kW of contracted power, all together and split into industry, services and other activities. It does not cover homes, small businesses or the branches of industry.
+- **Detail:** by month since 2011, up to 24 months at a time, and by year since 2012, up to 5 years. Every answer adds the last 12 months, except for periods that end in 2011.
+- **Delay:** each month is published around the 23rd of the next one. The year in progress covers the months published so far, and is marked as partial.
+- **Index:** the Red Eléctrica Index (IRE), with 2021 = 100. It has no unit and is not an amount of electricity, so it does not tell which sector consumes more.
+- **Change:** in %, on the same months a year earlier.
+- **Underlying figures:** the index and the change that Red Eléctrica publishes without the effect of the calendar and the temperature.
 
 ### `get_generation`
 

@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import instructions from '../INSTRUCTIONS.md' with { type: 'text' };
 import packageJson from '../package.json' with { type: 'json' };
 import { registerGetAdjustmentServices } from './tools/adjustment-services/get-adjustment-services.ts';
+import { registerGetBusinessDemand } from './tools/business-demand/get-business-demand.ts';
 import { registerGetDemandChange } from './tools/demand-change/get-demand-change.ts';
 import { registerGetDemand } from './tools/demand/get-demand.ts';
 import { registerGetEmissions } from './tools/emissions/get-emissions.ts';
@@ -28,6 +29,7 @@ export const createServer = () => {
 
   registerGetDemand(server);
   registerGetDemandChange(server);
+  registerGetBusinessDemand(server);
   registerGetGeneration(server);
   registerGetStorage(server);
   registerGetPeaks(server);
