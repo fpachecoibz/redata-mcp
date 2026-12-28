@@ -486,7 +486,7 @@ describe('getTransmissionLosses', () => {
     });
 
     await expect(answer).rejects.toThrow(
-      'There is no data on transmission losses for "canary_islands" from 2026-11-01 to 2026-11-30 yet. Losses are published about two weeks late, and those of the Canary Islands about two months late, and the last day with data is 2026-10-31. Use the month of that day or an earlier one.',
+      'There is no data on transmission losses for "canary_islands" from 2026-11-01 to 2026-11-30 yet. Losses are published about two weeks late, and those of the Canary Islands about two months late, and the last day with data is 2026-10-31. Use an earlier period, such as 2026-10-01 to 2026-10-31.',
     );
   });
 

@@ -857,36 +857,58 @@ describe('get_storage', () => {
     },
   );
 
-  test('explains until which day there is data when none of the period is published yet', async () => {
-    respondWith({ 'day from 2026-12-24': noData(), day: lastDays });
+  test('explains until which day there is data when none of the period is published yet, and suggests a period that has it', async () => {
+    respondWith({
+      'day from 2026-12-24': noData(),
+      'day from 2026-12-23': bodyWith({ '2026-12-23': dayWithoutBatteries }),
+      day: lastDays,
+    });
 
-    const result = await getStorage({
+    const error = await getStorage({
       period: { start: '2026-12-24', end: '2026-12-25' },
       granularity: 'day',
     });
+    const answer = await getStorage({
+      period: { start: '2026-12-23', end: '2026-12-23' },
+      granularity: 'day',
+    });
 
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe(
-      'There is no storage data for "spain" from 2026-12-24 to 2026-12-25 yet. It is published a few days late, and the last day with data is 2026-12-23. Use it or an earlier day as "end".',
+    expect(error.isError).toBe(true);
+    expect(textOf(error)).toBe(
+      'There is no storage data for "spain" from 2026-12-24 to 2026-12-25 yet. It is published a few days late, and the last day with data is 2026-12-23. Use an earlier period, such as 2026-12-23 to 2026-12-23.',
     );
+    expect(answer.structuredContent).toMatchObject({
+      points: [{ time: '2026-12-23T00:00:00+01:00' }],
+    });
   });
 
-  test('explains until which month there is data of an autonomous community', async () => {
+  test('explains until which month there is data of an autonomous community, and suggests a period that has it', async () => {
     respondWith({
       'month from 2026-09-01': noData(),
+      'month from 2026-08-01': bodyWith({
+        '2026-08-01': { '10338': 1046402.271, '1694': 38130.359, '1721': -75222.47 },
+      }),
       month: galicianMonths,
     });
 
-    const result = await getStorage({
+    const error = await getStorage({
       region: 'galicia',
       period: { start: '2026-09-01', end: '2026-09-30' },
       granularity: 'month',
     });
+    const answer = await getStorage({
+      region: 'galicia',
+      period: { start: '2026-08-01', end: '2026-08-31' },
+      granularity: 'month',
+    });
 
-    expect(result.isError).toBe(true);
-    expect(textOf(result)).toBe(
-      'There is no storage data for "galicia" from 2026-09-01 to 2026-09-30 yet. Autonomous communities are published about four months late, and the last day with data is 2026-08-31. Use the month of that day or an earlier one.',
+    expect(error.isError).toBe(true);
+    expect(textOf(error)).toBe(
+      'There is no storage data for "galicia" from 2026-09-01 to 2026-09-30 yet. Autonomous communities are published about four months late, and the last day with data is 2026-08-31. Use an earlier period, such as 2026-08-01 to 2026-08-31.',
     );
+    expect(answer.structuredContent).toMatchObject({
+      points: [{ time: '2026-08-01T00:00:00+02:00' }],
+    });
   });
 
   test.each([

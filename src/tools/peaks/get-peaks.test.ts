@@ -995,7 +995,7 @@ describe('get_peaks', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand data for "spain" from 2027-01-01 to 2027-01-01 yet. Use an earlier "start", such as 2026-12-01.',
+        'There is no demand data for "spain" from 2027-01-01 to 2027-01-01 yet. Use an earlier period, such as 2026-12-01 to 2026-12-31.',
       );
     });
 
@@ -1008,7 +1008,7 @@ describe('get_peaks', () => {
       [
         'the current month',
         { start: '2026-12-01', end: '2026-12-25' },
-        'from 2026-12-01 to 2026-12-25 yet. Use an earlier "start", such as 2026-11-01.',
+        'from 2026-12-01 to 2026-12-25 yet. Use an earlier period, such as 2026-11-01 to 2026-11-30.',
       ],
     ])(
       'says that there is no renewable data in %s with only non-renewable generation',
@@ -1026,6 +1026,81 @@ describe('get_peaks', () => {
       },
     );
 
+    test.each([
+      [
+        'the 24 months from the current one',
+        '2026-12-01',
+        { period: { start: '2026-12-01', end: '2028-11-30' } },
+        { start: '2026-11-01', end: '2026-11-30' },
+      ],
+      [
+        'the 5 years from the current one, by year',
+        '2027-01-01',
+        { period: { start: '2027-01-01', end: '2031-12-31' }, granularity: 'year' },
+        { start: '2026-01-01', end: '2026-12-31' },
+      ],
+    ])(
+      'suggests a period that it accepts and has data, for %s',
+      async (_case, today, query, suggestion) => {
+        setSystemTime(new Date(`${today}T12:00:00+01:00`));
+        respondWith({
+          'demanda/potencia-maxima-instantanea': noData(),
+          'demanda/demanda-maxima-horaria': noData(),
+          'demanda/evolucion': bodyWith({
+            '10297': eachDayOf2026(suggestion.start, suggestion.end, 700000),
+          }),
+        });
+
+        const error = await getPeaks({ metric: 'demand', ...query });
+        const answer = await getPeaks({ metric: 'demand', ...query, period: suggestion });
+
+        expect(error.isError).toBe(true);
+        expect(textOf(error)).toBe(
+          `There is no demand data for "spain" from ${query.period.start} to ${query.period.end} yet. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
+        );
+        expect(answer.structuredContent).toMatchObject({
+          period: suggestion,
+          day: { energy: 700000 },
+        });
+      },
+    );
+
+    test.each([
+      [
+        '24 months still to come',
+        { period: { start: '2027-01-01', end: '2028-12-31' } },
+        { start: '2026-11-01', end: '2026-11-30' },
+        700000,
+      ],
+      [
+        '24 months still to come, by month',
+        { period: { start: '2027-01-01', end: '2028-12-31' }, granularity: 'month' },
+        { start: '2026-11-01', end: '2026-11-30' },
+        700000,
+      ],
+      [
+        '5 years still to come, by year',
+        { period: { start: '2027-01-01', end: '2031-12-31' }, granularity: 'year' },
+        { start: '2026-01-01', end: '2026-12-31' },
+        879420.402,
+      ],
+    ])(
+      'suggests a period that it accepts and has data, for %s',
+      async (_case, query, suggestion, energy) => {
+        setSystemTime(new Date('2026-12-28T12:00:00+01:00'));
+        respondWith(demandOf2026);
+
+        const error = await getPeaks({ metric: 'demand', ...query });
+        const answer = await getPeaks({ metric: 'demand', ...query, period: suggestion });
+
+        expect(error.isError).toBe(true);
+        expect(textOf(error)).toBe(
+          `The period from ${query.period.start} to ${query.period.end} has not started yet: today is 2026-12-28. There are no forecasts of peaks. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
+        );
+        expect(answer.structuredContent).toMatchObject({ period: suggestion, day: { energy } });
+      },
+    );
+
     test('suggests a whole year by year, on 1 January', async () => {
       setSystemTime(new Date('2027-01-01T12:00:00+01:00'));
       respondWith({ 'generacion/evolucion-renovable-no-renovable': noData() });
@@ -1038,7 +1113,7 @@ describe('get_peaks', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no renewable generation data for "spain" from 2027-01-01 to 2027-12-31 yet. Use an earlier "start", such as 2026-01-01.',
+        'There is no renewable generation data for "spain" from 2027-01-01 to 2027-12-31 yet. Use an earlier period, such as 2026-01-01 to 2026-12-31.',
       );
     });
 
@@ -1154,7 +1229,7 @@ describe('get_peaks', () => {
       [
         'still to come',
         { start: '2027-01-01', end: '2027-02-28' },
-        'The period from 2027-01-01 to 2027-02-28 has not started yet: today is 2026-12-25. There are no forecasts of peaks. Use an earlier "start".',
+        'The period from 2027-01-01 to 2027-02-28 has not started yet: today is 2026-12-25. There are no forecasts of peaks. Use an earlier period, such as 2026-11-01 to 2026-11-30.',
       ],
     ])('rejects a period %s', async (_case, period, message) => {
       const fetch = respondWith({});
@@ -1232,7 +1307,7 @@ describe('get_peaks', () => {
         'still to come, by year',
         'year',
         { start: '2027-01-01', end: '2027-12-31' },
-        'The period from 2027-01-01 to 2027-12-31 has not started yet: today is 2026-12-25. There are no forecasts of peaks. Use an earlier "start".',
+        'The period from 2027-01-01 to 2027-12-31 has not started yet: today is 2026-12-25. There are no forecasts of peaks. Use an earlier period, such as 2026-01-01 to 2026-12-31.',
       ],
     ])('rejects a period %s', async (_case, granularity, period, message) => {
       const fetch = respondWith({});

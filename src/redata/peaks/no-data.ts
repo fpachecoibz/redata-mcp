@@ -1,4 +1,5 @@
-import { addDays, firstDayOf } from '../shared/periods.ts';
+import { addDays } from '../shared/periods.ts';
+import { adviseEarlierPeriod } from '../shared/publication.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeriodQuery } from './period-query.ts';
 
@@ -29,11 +30,10 @@ export const noPeaksError = (query: PeriodQuery, isPending: boolean) => {
   const { metric, region, period, granularity = 'month' } = query;
   const { start, end } = period;
   const noData = `There is no ${names[metric]} data for "${region}" from ${start} to ${end}`;
-  const earlierStart = firstDayOf(addDays(start, -1), granularity);
 
   return new Error(
     isPending
-      ? `${noData} yet. Use an earlier "start", such as ${earlierStart}.`
+      ? `${noData} yet. ${adviseEarlierPeriod(addDays(start, -1), granularity)}`
       : `${noData}. Use other dates.`,
   );
 };

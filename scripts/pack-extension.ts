@@ -64,4 +64,4 @@ await Promise.all(
   ),
 );
 await Bun.write(`${folder}/manifest.json`, JSON.stringify(manifest, undefined, 2));
-await $`mcpb pack ${folder} ${folder}/${packageJson.name}.mcpb`;
+await $`zip -q -r -D -X ${packageJson.name}.mcpb manifest.json LICENSE licenses server`.cwd(folder);

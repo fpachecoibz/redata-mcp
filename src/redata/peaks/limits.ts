@@ -7,14 +7,19 @@ import {
 } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { countPoints } from '../shared/periods.ts';
+import { adviseEarlierPeriod, findLastFinishedDay } from '../shared/publication.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksGranularity } from './peaks-granularity.schema.ts';
 import type { PeriodQuery } from './period-query.ts';
 
-const checkHasStarted = ({ start, end }: Period, today: string) => {
+const checkHasStarted = ({ period, granularity = 'month' }: PeriodQuery, today: string) => {
+  const { start, end } = period;
+
   if (start > today) {
+    const advice = adviseEarlierPeriod(findLastFinishedDay(today), granularity);
+
     throw new Error(
-      `The period from ${start} to ${end} has not started yet: today is ${today}. There are no forecasts of peaks. Use an earlier "start".`,
+      `The period from ${start} to ${end} has not started yet: today is ${today}. There are no forecasts of peaks. ${advice}`,
     );
   }
 };
@@ -81,7 +86,7 @@ export const checkRecordsHaveNoPoints = (granularity: PeaksGranularity | undefin
 export const checkPeriod = (query: PeriodQuery, today: string) => {
   const { metric, period, granularity } = query;
 
-  checkHasStarted(period, today);
+  checkHasStarted(query, today);
 
   if (granularity) {
     checkPoints(period, granularity, today, {

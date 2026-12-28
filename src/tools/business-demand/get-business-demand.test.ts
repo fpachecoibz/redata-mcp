@@ -334,20 +334,47 @@ describe('get_business_demand', () => {
   });
 
   test.each([
-    ['the month in progress alone', 'month', '2026-12-01', '2026-12-31'],
-    ['a month still to come', 'month', '2027-02-01', '2027-02-28'],
-    ['a year still to come', 'year', '2028-01-01', '2028-12-31'],
+    [
+      'the month in progress alone',
+      'month',
+      { start: '2026-12-01', end: '2026-12-31' },
+      { start: '2026-11-01', end: '2026-11-30' },
+      97.1,
+    ],
+    [
+      'a month still to come',
+      'month',
+      { start: '2027-02-01', end: '2027-02-28' },
+      { start: '2026-11-01', end: '2026-11-30' },
+      97.1,
+    ],
+    [
+      'a year still to come',
+      'year',
+      { start: '2028-01-01', end: '2028-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+      99.4,
+    ],
   ])(
-    'says when %s is published and the last day with data',
-    async (_case, granularity, start, end) => {
-      respondWith(last12MonthsUntilNovember);
+    'says when %s is published and the last day with data, and suggests a period that has it',
+    async (_case, granularity, period, suggestion, index) => {
+      respondWith({
+        ...last12MonthsUntilNovember,
+        'ire-general': { [november]: { '1596': 97.1 } },
+        'ire-general-anual': { [november]: { '1596': 99.4 } },
+      });
 
-      const result = await getBusinessDemand({ period: { start, end }, granularity });
+      const error = await getBusinessDemand({ period, granularity });
+      const answer = await getBusinessDemand({ period: suggestion, granularity });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        `There is no data on the electricity demand of businesses from ${start} to ${end} yet. Each month is published around the 23rd of the next one, and the last day with data is 2026-11-30. Use the ${granularity} of that day or an earlier one.`,
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        `There is no data on the electricity demand of businesses from ${period.start} to ${period.end} yet. Each month is published around the 23rd of the next one, and the last day with data is 2026-11-30. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
       );
+      expect(answer.structuredContent).toMatchObject({
+        period: suggestion,
+        points: [{ all: { index } }],
+      });
     },
   );
 

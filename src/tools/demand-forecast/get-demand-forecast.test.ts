@@ -609,8 +609,29 @@ describe('get_demand_forecast', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'There is no demand forecast from 2026-12-30 to 2026-12-31 yet. It only reaches some hours ahead of now: the last hour with a forecast is 2026-12-29T02:00:00+01:00. Use 2026-12-29 or an earlier day as "start".',
+        'There is no demand forecast from 2026-12-30 to 2026-12-31 yet. It only reaches some hours ahead of now: the last hour with a forecast is 2026-12-29T02:00:00+01:00. Use an earlier period, such as 2026-12-29 to 2026-12-29.',
       );
+    });
+
+    test('suggests a period that it accepts and has a forecast, for 7 days beyond it', async () => {
+      const forecast = steadyHour('2026-12-29T02', 22000);
+
+      respondByRange({
+        '2026-12-28 to 2026-12-29': { forecast },
+        '2026-12-29 to 2026-12-29': { forecast },
+      });
+
+      const error = await getDemandForecast('2026-12-30', '2027-01-05');
+      const answer = await getDemandForecast('2026-12-29', '2026-12-29');
+
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        'There is no demand forecast from 2026-12-30 to 2027-01-05 yet. It only reaches some hours ahead of now: the last hour with a forecast is 2026-12-29T02:00:00+01:00. Use an earlier period, such as 2026-12-29 to 2026-12-29.',
+      );
+      expect(answer.structuredContent).toMatchObject({
+        period: { start: '2026-12-29', end: '2026-12-29' },
+        points: [{ time: '2026-12-29T02:00:00+01:00', forecast: 22000 }],
+      });
     });
 
     test('says so when today has no forecast either', async () => {

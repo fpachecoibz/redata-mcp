@@ -391,20 +391,40 @@ describe('get_grid_performance', () => {
   });
 
   test.each([
-    ['only has the current month', 'month', '2026-12-01', '2026-12-27'],
-    ['has only months to come', 'month', '2027-01-01', '2027-03-31'],
-    ['has only years to come', 'year', '2027-01-01', '2028-12-31'],
+    [
+      'only has the current month',
+      'month',
+      { start: '2026-12-01', end: '2026-12-27' },
+      { start: '2026-11-01', end: '2026-11-30' },
+      3,
+    ],
+    [
+      'has only months to come',
+      'month',
+      { start: '2027-01-01', end: '2027-03-31' },
+      { start: '2026-11-01', end: '2026-11-30' },
+      3,
+    ],
+    [
+      'has only years to come',
+      'year',
+      { start: '2027-01-01', end: '2028-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+      29,
+    ],
   ])(
-    'says which is the last day with data when the period %s',
-    async (_case, granularity, start, end) => {
-      respondWith({ 'numero-cortes by month': outagesOf2026ByMonth });
+    'says which is the last day with data when the period %s, and suggests a period that has it',
+    async (_case, granularity, period, suggestion, outages) => {
+      respondWith(spainByYear);
 
-      const result = await getGridPerformance({ period: { start, end }, granularity });
+      const error = await getGridPerformance({ period, granularity });
+      const answer = await getGridPerformance({ period: suggestion, granularity });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        `There is no data on the performance of the transmission grid of "spain" from ${start} to ${end} yet. Each month is published during the next one, and the last day with data is 2026-11-30. Use the ${granularity} of that day or an earlier one.`,
+      expect(error.isError).toBe(true);
+      expect(textOf(error)).toBe(
+        `There is no data on the performance of the transmission grid of "spain" from ${period.start} to ${period.end} yet. Each month is published during the next one, and the last day with data is 2026-11-30. Use an earlier period, such as ${suggestion.start} to ${suggestion.end}.`,
       );
+      expect(answer.structuredContent).toMatchObject({ period: suggestion, points: [{ outages }] });
     },
   );
 
