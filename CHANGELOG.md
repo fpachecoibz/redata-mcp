@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.9.0...v0.10.0) (2026-12-28)
+
+
+### Features
+
+* add an extension for Claude Desktop ([#55](https://github.com/fpachecoibz/redata-mcp/issues/55)) ([bba7681](https://github.com/fpachecoibz/redata-mcp/commit/bba768119540203a9089f4bd9a6cf98861517a28))
+* add emission-free generation to the peaks ([#53](https://github.com/fpachecoibz/redata-mcp/issues/53)) ([bfe5fb2](https://github.com/fpachecoibz/redata-mcp/commit/bfe5fb2005de2848a36c0ed0f59ade04a4e279b3))
+* add peaks by month and year ([#54](https://github.com/fpachecoibz/redata-mcp/issues/54)) ([ffe0b99](https://github.com/fpachecoibz/redata-mcp/commit/ffe0b99fb7aa0854eda89bd8e15beba8902f255e))
+* add region comparison tool ([#51](https://github.com/fpachecoibz/redata-mcp/issues/51)) ([eaa9291](https://github.com/fpachecoibz/redata-mcp/commit/eaa9291f0afdb43682a0b3054bff35f5c7f5637d))
+* add spot prices by quarter of an hour ([#56](https://github.com/fpachecoibz/redata-mcp/issues/56)) ([7318018](https://github.com/fpachecoibz/redata-mcp/commit/7318018e7bb81768abff43eab5bddb48aaea98ed))
+* add tool titles and cancel requests with the call ([#49](https://github.com/fpachecoibz/redata-mcp/issues/49)) ([1b89d78](https://github.com/fpachecoibz/redata-mcp/commit/1b89d788739054f922ab68b0a50df917cdafa1c1))
+* count the hours with a zero or negative spot price ([#52](https://github.com/fpachecoibz/redata-mcp/issues/52)) ([3e703a5](https://github.com/fpachecoibz/redata-mcp/commit/3e703a52261a707e9cab7674091132cc0a70cb40))
+
 ## [0.9.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.8.0...v0.9.0) (2026-12-28)
 
 
