@@ -2,7 +2,7 @@ Spanish electricity data from REData, the API of Red Eléctrica: demand, its for
 
 ## Calls
 
-REData blocks who sends it more than about 50 requests in a minute. The server keeps that pace, and remembers its answers for a while. One call sends several requests: usually up to 10, about 20 to compare regions, and one per month for prices by month or year.
+REData blocks who sends it more than about 50 requests in a minute. The server keeps that pace, and remembers its answers for a while. One call sends several requests: usually up to 10, about 20 to compare regions or for several years of adjustment services, and one per month for prices by month or year.
 
 - Make few calls: one period, not the shorter ones in it, with the largest granularity that answers.
 - If an error gives the seconds to wait, wait them, or ask the user to, and make the same call again without changing it: it goes on from the data it already has. Five years of prices take two calls.

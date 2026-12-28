@@ -30,7 +30,7 @@ Done when every behavior is matched to its code and its test, and every part of 
 
 When the change sends a request, reads a response or has a REData body in a test, load the `redata-api` skill. Check every widget, code, parameter, limit, unit and response shape against it, in the code and in the test bodies. When both share the same wrong fact, the test passes.
 
-In every change, follow each published figure from the response to the answer. It has to arrive as published. Code that corrects, replaces or leaves out a figure is a finding, and so is a date that is not the first day of a series, or a branch for the data of one region or one period. A comment or a test that justifies it does not settle it.
+In every change, follow each published figure from the response to the answer, against "Published figures" in `docs/architecture.md`. What departs from it is a finding, even when a comment or a test justifies it.
 
 ### The guides
 

@@ -43,7 +43,9 @@ The gateway sends requests together and can split a period, so neither their ord
 
 Use the smallest body that reproduces the case, with the shape documented in the `redata-api` skill. Keep it in the test, or in a `.json` file next to it when it gets in the way of reading.
 
-When the result depends on today, fix the clock with `setSystemTime(date)` and restore it after the test with `setSystemTime()`.
+The gateway remembers answers and keeps its pace separately for each `fetch`, so a test that replaces it starts from zero. Within a test, a repeated request is answered from memory, and the request after 50 in a minute waits.
+
+When the result depends on today, fix the clock with `setSystemTime(date)` and restore it after the test with `setSystemTime()`. When it depends on time going by, such as a wait or a deadline, use `jest.useFakeTimers()` and restore them with `jest.useRealTimers()`.
 
 ## What to cover
 
