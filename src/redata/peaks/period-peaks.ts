@@ -32,6 +32,11 @@ type Figures = Readonly<{
    * Every day with data, in MWh and in order.
    */
   days: IndicatorInParts['points'];
+
+  /**
+   * Whether there is any data by day, even if it is only of the rest of the generation.
+   */
+  hasDailyData: boolean;
 }>;
 
 const requestPowers = async ({ metric, region, period, granularity = 'month' }: PeriodQuery) =>
@@ -58,13 +63,13 @@ const requestHours = async ({ metric, region, period, granularity = 'month' }: P
 const requestFigures = async (query: PeriodQuery, today: string): Promise<Figures> => {
   const { metric, region, period } = query;
 
-  const [powers, hours, days] = await Promise.all([
+  const [powers, hours, { days, hasDailyData }] = await Promise.all([
     requestPowers(query),
     requestHours(query),
     requestDays(metric, region, period, today),
   ]);
 
-  return { powers, hours, days };
+  return { powers, hours, days, hasDailyData };
 };
 
 const findPeaks = ({ powers, hours, days }: Figures, period: Period, today: string) => {
@@ -131,7 +136,7 @@ export const getPeaksOfPeriod = async (query: PeriodQuery, today: string): Promi
   const { power, hour, day, missing, canStillChange } = peaks;
 
   if (!hasSomePeak(peaks)) {
-    throw noPeaksError(query, canStillChange);
+    throw noPeaksError(query, canStillChange && !figures.hasDailyData);
   }
 
   return {
