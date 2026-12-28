@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: Test-driven development (TDD) - the red-green loop, one vertical slice at a time. Use when building a feature or fixing a bug test-first, or when the user mentions "red-green-refactor".
+description: Test-driven development (TDD) - the red-green loop, one vertical slice at a time. Use when building a feature or fixing a bug test-first.
 ---
 
 # Test-driven development

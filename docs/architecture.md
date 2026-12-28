@@ -91,6 +91,8 @@ These concepts have the same name and shape wherever they appear:
 | `granularity` | Size of each point, such as `hour` or `month`                                                                                        |
 | `unit`        | Unit of the values next to it                                                                                                        |
 | `points`      | Values over time, in order. `time` is the start of the point, or the moment of a peak, in ISO 8601 with the Madrid offset            |
+| `partial`     | `true` in a point or a total that lacks some of its data, and absent from the rest                                                   |
+| `missing`     | Parts of the period with no data, each with what it lacks when that is not everything. Empty when nothing is missing                 |
 
 ## Gateway
 
@@ -98,7 +100,7 @@ These concepts have the same name and shape wherever they appear:
 
 Everything that depends on how REData works stays behind that interface: widgets, codes, date limits, response shapes and error bodies.
 
-What every area needs is written once, in `shared/`: splitting a period into requests, limiting how many go out at once and sending them. An area says what data it needs, and joins the answers into the domain model.
+What every area needs is written once, in `shared/`: splitting a period into requests, sending them at the pace that REData allows, and remembering their answers for a while. An area says what data it needs, and joins the answers into the domain model.
 
 Translating a code takes its context. `wind` is `10291`, but `10333` for an autonomous community, and the same code can mean different things in different widgets.
 
@@ -106,7 +108,7 @@ Translating a code takes its context. `wind` is `10291`, but `10333` for an auto
 
 **The gateway passes on the figures that REData publishes, as they come.** It gives them names, units, a sign, a fixed number of decimals and a shape, and can add to them: totals, averages, shares, and `partial` or `missing` for what is incomplete. What it adds never changes, drops or replaces a published figure, even one that looks wrong.
 
-What the code knows about REData is its contract: widgets, codes, scopes, limits, response shapes, errors and timing. The only dates in it are the first day of a series.
+What the code knows about REData is its contract: widgets, codes, scopes, limits, response shapes, errors and timing. The only dates in it are the first day of a series, and no branch is for the data of one region or one period.
 
 ## Tools
 

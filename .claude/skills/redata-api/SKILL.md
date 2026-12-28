@@ -1,6 +1,6 @@
 ---
 name: redata-api
-description: REData API (apidatos.ree.es, Red Eléctrica / REE) reference - every widget with its parameters, indicator ids and units, plus response shapes, errors, limits and timing. Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data (demand, generation mix, CO2 emissions, cross-border exchanges, grid outages, spot price, PVPC), when planning how many requests to send and how long they take, and when a REData response is an error, empty or unexpected.
+description: Manual of the REData API (apidatos.ree.es, Red Eléctrica / REE). Use before writing, changing or testing anything that requests or parses REData, when choosing which widget holds a piece of Spanish electricity data, when planning how many requests to send and how long they take, and when a REData response is an error, empty or unexpected.
 ---
 
 # REData API
@@ -13,14 +13,14 @@ Public JSON API with Spanish electricity system data. Read-only, no key, no pagi
 2. Choose a `time_trunc` and a [scope](#geographic-scope) that the widget's row lists.
 3. Set the [dates](#dates): whole periods, from the widget's earliest date, within the range limit.
 
-| Category       | Holds                                                                                              | File                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `demanda`      | Demand by period and in real time, peaks, variation and its causes, IRE index, transmission losses | [references/demand.md](references/demand.md)             |
-| `generacion`   | Generation by technology, renewable share, CO2 emissions, renewable records                        | [references/generation.md](references/generation.md)     |
-| `balance`      | Generation, storage, exchanges and demand in one answer                                            | [references/balance.md](references/balance.md)           |
-| `intercambios` | Physical and scheduled exchanges with France, Portugal, Morocco and Andorra, and the Balearic link | [references/exchanges.md](references/exchanges.md)       |
-| `mercados`     | PVPC and spot price, final price components, adjustment services                                   | [references/markets.md](references/markets.md)           |
-| `transporte`   | Grid outages, availability and circuit length                                                      | [references/transmission.md](references/transmission.md) |
+| Category       | Holds                                                                                                                                   | File                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `demanda`      | Demand by period, in real time and forecast, peaks, variation and its causes, index of industry and services (IRE), transmission losses | [references/demand.md](references/demand.md)             |
+| `generacion`   | Generation by technology, renewable share, CO2 emissions, renewable records                                                             | [references/generation.md](references/generation.md)     |
+| `balance`      | Generation, storage, exchanges and demand in one answer                                                                                 | [references/balance.md](references/balance.md)           |
+| `intercambios` | Physical and scheduled exchanges with France, Portugal, Morocco and Andorra, and the Balearic link                                      | [references/exchanges.md](references/exchanges.md)       |
+| `mercados`     | PVPC and spot price, final price components, adjustment services                                                                        | [references/markets.md](references/markets.md)           |
+| `transporte`   | Grid outages, availability and circuit length                                                                                           | [references/transmission.md](references/transmission.md) |
 
 ```
 GET https://apidatos.ree.es/{lang}/datos/{category}/{widget}?start_date=…&end_date=…&time_trunc=…
