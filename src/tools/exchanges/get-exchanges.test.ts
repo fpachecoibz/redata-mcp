@@ -513,18 +513,19 @@ describe('get_exchanges', () => {
     ]);
   });
 
-  test('tells the days not published yet from those with no data, 60 days ago', async () => {
+  test('tells the days not published yet from those with no data, after the last published day', async () => {
     respondWith({
       'francia-frontera': borderWith(
         'Francia',
-        { '2026-10-21T00:00:00.000+02:00': -10, '2026-10-28T00:00:00.000+01:00': -30 },
-        { '2026-10-21T00:00:00.000+02:00': 20, '2026-10-28T00:00:00.000+01:00': 40 },
+        { '2026-12-07T00:00:00.000+01:00': -10 },
+        { '2026-12-07T00:00:00.000+01:00': 20 },
       ),
+      'frontera-fisicos': publishedUntil('2026-12-10'),
     });
 
     const result = await getExchanges({
       country: 'france',
-      period: { start: '2026-10-21', end: '2026-10-28' },
+      period: { start: '2026-12-07', end: '2026-12-12' },
       granularity: 'day',
     });
 
@@ -532,25 +533,18 @@ describe('get_exchanges', () => {
       {
         country: 'france',
         flow: 'both',
-        start: '2026-10-22',
-        end: '2026-10-24',
+        start: '2026-12-08',
+        end: '2026-12-10',
         reason: 'no_data',
       },
-      {
-        country: 'france',
-        flow: 'both',
-        start: '2026-10-25',
-        end: '2026-10-27',
-        reason: 'not_published_yet',
-      },
+      unpublished('france', '2026-12-11', '2026-12-12'),
     ]);
     expect(result.structuredContent).toHaveProperty('points', [
-      { time: '2026-10-21T00:00:00+02:00', imports: 20, exports: 10, netImports: 10 },
-      { time: '2026-10-28T00:00:00+01:00', imports: 40, exports: 30, netImports: 10 },
+      { time: '2026-12-07T00:00:00+01:00', imports: 20, exports: 10, netImports: 10 },
     ]);
   });
 
-  test('marks a day as partial when a country has not arrived yet', async () => {
+  test('does not mark a day as partial when only a country lacks it, and lists it as having no data', async () => {
     const ninth = '2026-12-09T00:00:00.000+01:00';
     const tenth = '2026-12-10T00:00:00.000+01:00';
     const bothDaysOf = (balanceId: string) =>
@@ -561,6 +555,7 @@ describe('get_exchanges', () => {
       'portugal-frontera': bothDaysOf('Portugal'),
       'marruecos-frontera': bothDaysOf('Marruecos'),
       'andorra-frontera': borderWith('Andorra', { [ninth]: -10 }, { [ninth]: 1 }),
+      'frontera-fisicos': publishedUntil('2026-12-10'),
     });
 
     const result = await getExchanges({
@@ -584,7 +579,15 @@ describe('get_exchanges', () => {
         exports: 30,
         netImports: -27,
         countries: { france: figures, portugal: figures, morocco: figures },
-        partial: true,
+      },
+    ]);
+    expect(result.structuredContent).toHaveProperty('missing', [
+      {
+        country: 'andorra',
+        flow: 'both',
+        start: '2026-12-10',
+        end: '2026-12-10',
+        reason: 'no_data',
       },
     ]);
   });
@@ -1316,6 +1319,38 @@ describe('get_exchanges', () => {
       });
     });
 
+    test('says that a line has no data for the days that are already published', async () => {
+      const october = '2026-10-01T00:00:00.000+02:00';
+
+      respondWith({
+        'lineas-portugal': inGroups({
+          'Conchas - Lindoso': [
+            indicatorWith('1558', { [october]: -60 }),
+            indicatorWith('1537', { [october]: 20 }),
+            indicatorWith('Conchas - Lindoso', { [october]: -40 }),
+          ],
+        }),
+        'frontera-fisicos': publishedUntil('2026-12-10'),
+      });
+
+      const result = await getExchanges({
+        line: 'conchas_lindoso',
+        period: { start: '2026-10-01', end: '2026-12-24' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toHaveProperty('missing', [
+        {
+          country: 'portugal',
+          flow: 'both',
+          start: '2026-11-01',
+          end: '2026-12-10',
+          reason: 'no_data',
+        },
+        unpublished('portugal', '2026-12-11', '2026-12-24'),
+      ]);
+    });
+
     test('adds to the exchanges with a country the total of each line, from the one that carries the most', async () => {
       const points = ['2024-01-01T00:00:00.000+01:00', '2024-02-01T00:00:00.000+01:00'];
 
@@ -1690,7 +1725,7 @@ describe('get_exchanges', () => {
               end: { description: 'Last day, included, as YYYY-MM-DD.' },
               reason: {
                 description:
-                  'Why it is missing. "not_published_yet": the days are recent or still to come. Physical exchanges are published about two weeks late, and scheduled ones reach today. "no_data": there is no figure for those days, which is not the same as a zero.',
+                  'Why it is missing. "not_published_yet": the days come after the last one published. Physical exchanges are published about two weeks late, and scheduled ones reach today. "no_data": the exchanges of those days are already published, without this figure, which is not the same as a zero.',
               },
             },
           },

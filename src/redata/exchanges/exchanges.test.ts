@@ -331,13 +331,15 @@ describe('getExchanges', () => {
   });
 
   test.each([
-    ['the current month', 'month', '2026-12-01', '2026-12-24'],
-    ['the current year', 'year', '2026-01-01', '2026-12-24'],
-    ['a month that ended less than 60 days ago', 'month', '2026-10-01', '2026-10-31'],
+    ['recent days', 'day', '2026-12-01', '2026-12-24', '+01:00'],
+    ['the day of 60 days ago', 'day', '2026-10-25', '2026-10-25', '+02:00'],
+    ['the current month', 'month', '2026-12-01', '2026-12-24', '+01:00'],
+    ['the current year', 'year', '2026-01-01', '2026-12-24', '+01:00'],
+    ['a month that ended less than 60 days ago', 'month', '2026-10-01', '2026-10-31', '+02:00'],
   ] as const)(
     'asks for the last 60 days, to know how far they are published, with %s',
-    async (_case, granularity, start, end) => {
-      const fetch = respondWith(-5, 8, `${start}T00:00:00.000+01:00`);
+    async (_case, granularity, start, end, offset) => {
+      const fetch = respondWith(-5, 8, `${start}T00:00:00.000${offset}`);
 
       await getExchanges({ country: 'france', period: { start, end }, granularity });
 
@@ -353,12 +355,12 @@ describe('getExchanges', () => {
   );
 
   test.each([
-    ['recent days', 'day', '2026-12-01', '2026-12-24'],
+    ['the day of 61 days ago', 'day', '2026-10-24', '2026-10-24'],
     ['a month that ended more than 60 days ago', 'month', '2026-09-01', '2026-09-30'],
   ] as const)(
     'does not ask how far they are published with %s',
     async (_case, granularity, start, end) => {
-      const fetch = respondWith(-5, 8, `${start}T00:00:00.000+01:00`);
+      const fetch = respondWith(-5, 8, `${start}T00:00:00.000+02:00`);
 
       await getExchanges({ country: 'france', period: { start, end }, granularity });
 
@@ -368,6 +370,7 @@ describe('getExchanges', () => {
 
   test.each([
     ['of all the borders', { country: 'all' }, 'there is none since 2026-10-25'],
+    ['of a border by day', { country: 'france', granularity: 'day' }, 'since 2026-10-25'],
     ['of a border and its lines', { country: 'france', line: 'all' }, 'since 2026-10-25'],
     ['of one line', { country: 'france', line: 'vic_baixas' }, 'since 2026-10-25'],
     ['of the scheduled exchanges', { country: 'all', kind: 'scheduled' }, 'Use other dates'],
@@ -388,9 +391,9 @@ describe('getExchanges', () => {
       );
 
       const answer = getExchanges({
+        granularity: 'month',
         ...asked,
         period: { start: '2026-12-01', end: '2026-12-24' },
-        granularity: 'month',
       });
       const requestsBeforeAnyAnswer = fetch.mock.calls.length;
 

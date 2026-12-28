@@ -1,5 +1,4 @@
 import { findPendingDays } from '../shared/daily-publication.ts';
-import type { Granularity } from '../shared/granularity.schema.ts';
 import type { Period } from '../shared/period.schema.ts';
 import {
   findFirstRecentDay,
@@ -37,22 +36,32 @@ type ExchangesPublication = Readonly<{
  * Requests how far the physical exchanges are published, with their lines, because all of them are
  * published at the same time.
  *
+ * @param period - Range of days asked for.
  * @param today - Current day.
- * @returns The point that the publication has reached.
+ * @returns What is known of the publication.
  * @throws {Error} If REData fails.
  */
-export const requestPhysicalPublication = async (today: string): Promise<Publication> => {
+const requestPhysicalPublication = async (
+  period: Period,
+  today: string,
+): Promise<ExchangesPublication> => {
   const firstRecentDay = findFirstRecentDay(today);
+
+  if (period.end < firstRecentDay) {
+    return { firstRecentDay, reached: undefined, pendingDays: [] };
+  }
 
   const indicators = await requestIndicators('intercambios/frontera-fisicos', {
     period: { start: firstRecentDay, end: today },
     granularity: 'day',
   });
 
-  return findPublication(
+  const reached = findPublication(
     indicators.flatMap(({ points }) => points),
     firstRecentDay,
   );
+
+  return { firstRecentDay: reached.firstPendingDay, reached, pendingDays: [] };
 };
 
 const requestLastScheduledDays = async (today: string) => {
@@ -92,12 +101,11 @@ const requestScheduledPublication = async (
 };
 
 /**
- * Requests what the points do not say of their publication: how far the physical exchanges are
- * published, by month and year, and which days of the scheduled ones are not whole yet.
+ * Requests what the points do not say of their publication: how far the exchanges are published, and
+ * which days of the scheduled ones are not whole yet.
  *
  * @param kind - What the figures measure.
  * @param period - Range of days asked for.
- * @param granularity - Size of each point.
  * @param today - Current day.
  * @returns What is known of the publication, with no request for a period that is old enough to be
  * published whole.
@@ -106,19 +114,8 @@ const requestScheduledPublication = async (
 export const requestPublication = async (
   kind: ExchangeKind,
   period: Period,
-  granularity: Granularity,
   today: string,
-): Promise<ExchangesPublication> => {
-  if (kind === 'scheduled') {
-    return requestScheduledPublication(period, today);
-  }
-
-  const firstRecentDay = findFirstRecentDay(today);
-  const mayHideDaysNotPublished = period.end >= firstRecentDay && granularity !== 'day';
-
-  return {
-    firstRecentDay,
-    reached: mayHideDaysNotPublished ? await requestPhysicalPublication(today) : undefined,
-    pendingDays: [],
-  };
-};
+): Promise<ExchangesPublication> =>
+  kind === 'scheduled'
+    ? requestScheduledPublication(period, today)
+    : requestPhysicalPublication(period, today);
