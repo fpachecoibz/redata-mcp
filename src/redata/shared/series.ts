@@ -12,7 +12,7 @@ import type { Indicator } from './request.ts';
  * when the indicator has no data.
  */
 export const takeByDay = (
-  indicators: readonly Indicator[],
+  indicators: ReadonlyArray<Pick<Indicator, 'id' | 'points'>>,
   code: string,
 ): ReadonlyMap<string, number> =>
   new Map(

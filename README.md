@@ -4,7 +4,7 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid and its losses, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
@@ -22,6 +22,7 @@
 | `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines           |
 | `get_balearic_link`       | How much electricity the mainland sends to the Balearic Islands, and how it has changed                                                                                                             |
 | `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
+| `get_transmission_losses` | How much electricity is lost in the transmission grid, what percentage of the demand it is, how it has changed, and in which month or on which day most was lost                                    |
 | `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
 | `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
 | `get_price_breakdown`     | What the final price of electricity is made of, and why it goes up or down: the market, the adjustment services and their cost in euros, the capacity payments and the gas price cap                |
@@ -148,6 +149,15 @@ REData limits how much can be asked in a short time. After many questions in a r
 - **Average interruption time:** in minutes. That of a year is not the sum of its months, so ask for it by year.
 - **Unavailability:** the percentage of the grid that was out of service, for planned work too. It does not mean that anyone lost supply.
 - **Causes:** force majeure and third parties have their own figure, which is not part of the total.
+
+### `get_transmission_losses`
+
+- **Regions:** all of Spain, the mainland, the Canary Islands and the Balearic Islands.
+- **Detail:** by day since 2014, and by month or year since 2006. By day it covers up to 366 days at a time, by month up to 24 months, and by year up to 5 years.
+- **Islands:** by month and year, since June 2006. The Balearic Islands have no data from January 2011 to July 2014. The figures of Spain do not include the islands on the dates when they have no data, and are marked as partial.
+- **Delay:** about two weeks, and about two months for the Canary Islands. The points that are not complete yet are marked as partial.
+- **Losses:** those of the high-voltage transmission grid, not those of the local distribution networks that reach homes.
+- **Percentage:** the losses divided by the demand. When some losses are not published, it compares only the days and the regions that have both figures.
 
 ### `get_grid_size`
 
