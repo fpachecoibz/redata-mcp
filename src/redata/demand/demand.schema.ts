@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { missingHoursSchema } from '../shared/missing-hours.schema.ts';
 import { missingSchema } from '../shared/missing.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { regionSchema } from '../shared/region.schema.ts';
@@ -147,24 +148,7 @@ export const demandSchema = z.object({
   /**
    * Hours with no data in the days that have some, absent when the points are not hours.
    */
-  missingHours: z
-    .array(
-      z.object({
-        /**
-         * Start of the first hour with no data.
-         */
-        firstHour: timeSchema.describe(
-          'Start of the first hour with no data, in ISO 8601 with the Madrid offset.',
-        ),
-
-        /**
-         * Start of the last hour with no data.
-         */
-        lastHour: timeSchema.describe(
-          'Start of the last hour with no data, included, in ISO 8601 with the Madrid offset.',
-        ),
-      }),
-    )
+  missingHours: missingHoursSchema
     .optional()
     .describe(
       'Runs of hours with no data, including those of today still to come. The days with no data at all are in "missing" instead. Only with granularity "hour", and empty when nothing is missing.',

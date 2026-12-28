@@ -34,6 +34,8 @@ export { demandChangeSchema } from './demand-change/demand-change.schema.ts';
 export type { DemandChange } from './demand-change/demand-change.schema.ts';
 export { getDemandChange } from './demand-change/demand-change.ts';
 export type { DemandChangeQuery } from './demand-change/demand-change-query.ts';
+export { generationGranularitySchema } from './generation/generation-granularity.schema.ts';
+export type { GenerationGranularity } from './generation/generation-granularity.schema.ts';
 export { generationSchema } from './generation/generation.schema.ts';
 export type { Generation } from './generation/generation.schema.ts';
 export { getGeneration } from './generation/generation.ts';

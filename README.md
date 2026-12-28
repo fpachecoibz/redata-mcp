@@ -15,7 +15,7 @@
 | `get_demand`              | How much electricity is being consumed right now, and how much was consumed by hour, day, month or year                                                                                             |
 | `get_demand_change`       | Why electricity demand goes up or down, and whether it is really growing: how much of the change comes from the temperature, how much from the working calendar, and how much is underlying         |
 | `get_business_demand`     | Whether businesses consume more or less electricity, and whether industry or services grow faster, with and without the effect of the calendar and the temperature                                  |
-| `get_generation`          | How much electricity was generated, how much was renewable, and how much came from each technology                                                                                                  |
+| `get_generation`          | How much electricity was generated and how much of it did not emit CO2, also by hour; how much was renewable, and how much came from each technology                                                |
 | `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
 | `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
 | `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
@@ -90,8 +90,11 @@ REData limits how much can be asked in a short time. After many questions in a r
 ### `get_generation`
 
 - **Regions:** all of Spain, its electricity systems and the autonomous communities.
-- **Detail:** by day, month or year.
+- **Detail:** by hour, day, month or year. By hour, up to 7 days at a time.
+- **By hour:** all of Spain and the mainland, since 2014. It has the total and the emission-free generation, but not the renewable part or the technologies.
+- **Emission-free generation:** what is generated without emitting CO2, which is the renewable generation and the nuclear.
 - **Delay:** the figures of Spain and its electricity systems reach today or a couple of days ago. The points that are not complete yet are marked as partial.
+- **Today by hour:** it already has the hours still to come. All of them can change, and are marked as partial.
 - **Autonomous communities:** by month and year only, published about four months late.
 
 ### `get_storage`

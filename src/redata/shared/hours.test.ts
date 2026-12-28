@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { addMadridOffset, findRuns, getCurrentHour, listHours } from './hours.ts';
+import { addMadridOffset, correctOffset, findRuns, getCurrentHour, listHours } from './hours.ts';
 
 describe('addMadridOffset', () => {
   test.each([
@@ -12,6 +12,44 @@ describe('addMadridOffset', () => {
     ['in the hour that happens twice', '2025-10-26T02:00', '2025-10-26T02:00:00+01:00'],
   ])('adds the offset %s', (_case, localTime, time) => {
     expect(addMadridOffset(localTime)).toBe(time);
+  });
+});
+
+describe('correctOffset', () => {
+  test.each([
+    ['the summer one in winter', '2026-12-16T00:00:00+02:00', '2026-12-16T00:00:00+01:00'],
+    ['the winter one in summer', '2026-07-15T11:00:00+01:00', '2026-07-15T11:00:00+02:00'],
+    [
+      'the winter one just before the clock goes back',
+      '2026-10-25T01:00:00+01:00',
+      '2026-10-25T01:00:00+02:00',
+    ],
+    [
+      'the summer one just after the clock goes back',
+      '2026-10-25T03:00:00+02:00',
+      '2026-10-25T03:00:00+01:00',
+    ],
+    [
+      'the summer one just before the clock goes forward',
+      '2026-03-29T01:00:00+02:00',
+      '2026-03-29T01:00:00+01:00',
+    ],
+    [
+      'the winter one just after the clock goes forward',
+      '2026-03-29T03:00:00+01:00',
+      '2026-03-29T03:00:00+02:00',
+    ],
+  ])('replaces %s', (_case, time, corrected) => {
+    expect(correctOffset(time)).toBe(corrected);
+  });
+
+  test.each([
+    ['in winter', '2026-12-16T00:00:00+01:00'],
+    ['in summer', '2026-07-15T11:00:00+02:00'],
+    ['of the first 02:00 of October', '2026-10-25T02:00:00+02:00'],
+    ['of the second 02:00 of October', '2026-10-25T02:00:00+01:00'],
+  ])('keeps the offset that Madrid has %s', (_case, time) => {
+    expect(correctOffset(time)).toBe(time);
   });
 });
 

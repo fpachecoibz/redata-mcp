@@ -43,6 +43,14 @@ const eachWinterDay = (firstDay: string, lastDay: string, value: number) => {
   );
 };
 
+const eachHour = (day: string, offset: string, value: number, first = 0, last = 23) =>
+  Object.fromEntries(
+    Array.from({ length: last - first + 1 }, (_, index) => [
+      `${day}T${String(first + index).padStart(2, '0')}:00:00.000${offset}`,
+      value,
+    ]),
+  );
+
 const respondWith = (...bodies: readonly unknown[]) => {
   const fetch = spyOn(globalThis, 'fetch');
 
@@ -106,7 +114,7 @@ describe('get_generation', () => {
     setSystemTime();
   });
 
-  test('returns the generation of Spain by month, with its technologies and its renewable part', async () => {
+  test('returns the generation of Spain by month, with its technologies and its renewable and emission-free parts', async () => {
     respondWith(
       bodyWith({
         '10288': {
@@ -141,6 +149,8 @@ describe('get_generation', () => {
       total: 23935373.825,
       renewable: 14678221.912,
       renewablePercentage: 61.3,
+      emissionFree: 23935373.825,
+      emissionFreePercentage: 100,
       technologies: { hydro: 3895505.694, wind: 10782716.218, nuclear: 9257151.913 },
       points: [
         {
@@ -148,6 +158,8 @@ describe('get_generation', () => {
           total: 10667699.194,
           renewable: 5667698.694,
           renewablePercentage: 53.1,
+          emissionFree: 10667699.194,
+          emissionFreePercentage: 100,
           technologies: { hydro: 1657216.412, wind: 4010482.282, nuclear: 5000000.5 },
         },
         {
@@ -155,6 +167,8 @@ describe('get_generation', () => {
           total: 13267674.631,
           renewable: 9010523.218,
           renewablePercentage: 67.9,
+          emissionFree: 13267674.631,
+          emissionFreePercentage: 100,
           technologies: { hydro: 2238289.282, wind: 6772233.936, nuclear: 4257151.413 },
         },
       ],
@@ -183,6 +197,8 @@ describe('get_generation', () => {
       total: 13267674.631,
       renewable: 6772233.936,
       renewablePercentage: 51,
+      emissionFree: 6772233.936,
+      emissionFreePercentage: 51,
       technologies: { wind: 6772233.936 },
       points: [
         {
@@ -190,6 +206,8 @@ describe('get_generation', () => {
           total: 13267674.631,
           renewable: 6772233.936,
           renewablePercentage: 51,
+          emissionFree: 6772233.936,
+          emissionFreePercentage: 51,
           technologies: { wind: 6772233.936 },
         },
       ],
@@ -197,26 +215,312 @@ describe('get_generation', () => {
     });
   });
 
+  describe('by hour', () => {
+    test('returns the total and the emission-free part of each hour, without technologies or the renewable part', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2024-03-12T00:00:00.000+01:00': 15000.123,
+            '2024-03-12T01:00:00.000+01:00': 14000.25,
+          },
+          '2': {
+            '2024-03-12T00:00:00.000+01:00': 5889.165,
+            '2024-03-12T01:00:00.000+01:00': 5666.053,
+          },
+        }),
+      );
+
+      const result = await getGeneration({
+        period: { start: '2024-03-12', end: '2024-03-12' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toEqual({
+        region: 'spain',
+        period: { start: '2024-03-12', end: '2024-03-12' },
+        granularity: 'hour',
+        unit: 'MWh',
+        total: 40555.591,
+        emissionFree: 29000.373,
+        emissionFreePercentage: 71.5,
+        points: [
+          {
+            time: '2024-03-12T00:00:00+01:00',
+            total: 20889.288,
+            emissionFree: 15000.123,
+            emissionFreePercentage: 71.8,
+          },
+          {
+            time: '2024-03-12T01:00:00+01:00',
+            total: 19666.303,
+            emissionFree: 14000.25,
+            emissionFreePercentage: 71.2,
+          },
+        ],
+        missing: [],
+        missingHours: [
+          { firstHour: '2024-03-12T02:00:00+01:00', lastHour: '2024-03-12T23:00:00+01:00' },
+        ],
+      });
+    });
+
+    test('gives the 24 hours of today, also those still to come, all of them partial', async () => {
+      respondWith(
+        bodyWith(
+          {
+            '1': {
+              ...eachHour('2026-12-22', '+01:00', 20000),
+              ...eachHour('2026-12-23', '+01:00', 21000),
+            },
+            '2': {
+              ...eachHour('2026-12-22', '+01:00', 5000),
+              ...eachHour('2026-12-23', '+01:00', 6000),
+            },
+          },
+          '2026-12-23T11:38:05.000+01:00',
+        ),
+      );
+
+      const result = await getGeneration({
+        period: { start: '2026-12-22', end: '2026-12-23' },
+        granularity: 'hour',
+      });
+
+      const { total, points, missing, missingHours } = generationSchema.parse(
+        result.structuredContent,
+      );
+
+      expect(points.filter(({ partial }) => partial).map(({ time }) => time)).toEqual(
+        Object.keys(eachHour('2026-12-23', '+01:00', 21000)).map((time) =>
+          time.replace('.000', ''),
+        ),
+      );
+      expect(points).toHaveLength(48);
+      expect(total).toBe(1248000);
+      expect({ missing, missingHours }).toEqual({ missing: [], missingHours: [] });
+    });
+
+    test('lists a whole day with no data as missing, apart from the hours of the days around it', async () => {
+      const values = {
+        ...eachHour('2026-12-20', '+01:00', 20000, 0, 21),
+        ...eachHour('2026-12-22', '+01:00', 20000, 1, 23),
+      };
+
+      respondWith(bodyWith({ '1': values, '2': values }));
+
+      const result = await getGeneration({
+        period: { start: '2026-12-20', end: '2026-12-24' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        missing: [
+          { start: '2026-12-21', end: '2026-12-21' },
+          { start: '2026-12-23', end: '2026-12-24' },
+        ],
+        missingHours: [
+          { firstHour: '2026-12-20T22:00:00+01:00', lastHour: '2026-12-20T23:00:00+01:00' },
+          { firstHour: '2026-12-22T00:00:00+01:00', lastHour: '2026-12-22T00:00:00+01:00' },
+        ],
+      });
+    });
+
+    test('marks an hour with only one of its two parts as partial, and gives what there is', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-12-09T00:00:00.000+01:00': 20000.5,
+            '2026-12-09T01:00:00.000+01:00': 21000.5,
+          },
+          '2': {
+            '2026-12-09T00:00:00.000+01:00': 5000.25,
+            '2026-12-09T02:00:00.000+01:00': 6000.25,
+          },
+        }),
+      );
+
+      const result = await getGeneration({
+        period: { start: '2026-12-09', end: '2026-12-09' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toHaveProperty('points', [
+        {
+          time: '2026-12-09T00:00:00+01:00',
+          total: 25000.75,
+          emissionFree: 20000.5,
+          emissionFreePercentage: 80,
+        },
+        {
+          time: '2026-12-09T01:00:00+01:00',
+          total: 21000.5,
+          emissionFree: 21000.5,
+          emissionFreePercentage: 100,
+          partial: true,
+        },
+        {
+          time: '2026-12-09T02:00:00+01:00',
+          total: 6000.25,
+          emissionFree: 0,
+          emissionFreePercentage: 0,
+          partial: true,
+        },
+      ]);
+    });
+
+    test('gives a figure far from those around it as it is published', async () => {
+      respondWith(
+        bodyWith({
+          '1': {
+            '2026-07-15T01:00:00.000+02:00': 13500.5,
+            '2026-07-15T02:00:00.000+02:00': 39640,
+            '2026-07-15T03:00:00.000+02:00': 13400.25,
+          },
+          '2': eachHour('2026-07-15', '+02:00', 9000, 1, 3),
+        }),
+      );
+
+      const result = await getGeneration({
+        period: { start: '2026-07-15', end: '2026-07-15' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        total: 93540.75,
+        emissionFree: 66540.75,
+        points: [
+          { emissionFree: 13500.5 },
+          { time: '2026-07-15T02:00:00+02:00', total: 48640, emissionFree: 39640 },
+          { emissionFree: 13400.25 },
+        ],
+      });
+      expect(result.structuredContent).not.toHaveProperty('points[1].partial');
+    });
+
+    test('accepts 7 days, from the first one with data', async () => {
+      respondWith(
+        bodyWith({
+          '1': { '2014-01-01T00:00:00.000+01:00': 20000.5 },
+          '2': { '2014-01-01T00:00:00.000+01:00': 5000.25 },
+        }),
+      );
+
+      const result = await getGeneration({
+        region: 'mainland',
+        period: { start: '2014-01-01', end: '2014-01-07' },
+        granularity: 'hour',
+      });
+
+      expect(result.structuredContent).toMatchObject({ region: 'mainland', total: 25000.75 });
+    });
+
+    test('says that there is no data when REData has none for the day', async () => {
+      const fetch = spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorWith(502, noData));
+
+      const result = await getGeneration({
+        period: { start: '2026-12-22', end: '2026-12-22' },
+        granularity: 'hour',
+      });
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no generation data for "spain" from 2026-12-22 to 2026-12-22. Use earlier dates.',
+      );
+    });
+
+    describe('without calling REData', () => {
+      test('says that there is no data for a day still to come', async () => {
+        const fetch = spyOn(globalThis, 'fetch');
+
+        const result = await getGeneration({
+          period: { start: '2026-12-24', end: '2026-12-24' },
+          granularity: 'hour',
+        });
+
+        expect(fetch).not.toHaveBeenCalled();
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no generation data for "spain" from 2026-12-24 to 2026-12-24. Use earlier dates.',
+        );
+      });
+
+      test.each(['canary_islands', 'balearic_islands', 'ceuta', 'melilla'])(
+        'rejects %s, and says which regions have hourly data',
+        async (region) => {
+          const result = await getGeneration({
+            region,
+            period: { start: '2026-12-22', end: '2026-12-22' },
+            granularity: 'hour',
+          });
+
+          expect(result.isError).toBe(true);
+          expect(textOf(result)).toBe(
+            `There is no hourly generation for "${region}". Use granularity "day", "month" or "year", or one of these regions: spain, mainland.`,
+          );
+        },
+      );
+
+      test('rejects a community, and says which regions have hourly data', async () => {
+        const result = await getGeneration({
+          region: 'madrid',
+          period: { start: '2026-12-22', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'There is no hourly generation for autonomous communities such as "madrid". Use granularity "month" or "year", or one of these regions: spain, mainland.',
+        );
+      });
+
+      test.each(['spain', 'mainland'])('rejects %s before its first data', async (region) => {
+        const result = await getGeneration({
+          region,
+          period: { start: '2013-12-31', end: '2014-01-01' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `Generation for "${region}" with granularity "hour" starts on 2014-01-01. Use that date or a later one as "start".`,
+        );
+      });
+
+      test('rejects 8 days', async () => {
+        const result = await getGeneration({
+          period: { start: '2026-12-15', end: '2026-12-22' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The period has 8 days, and the limit with granularity "hour" is 7. Use a shorter period, granularity "day", or split it into several calls.',
+        );
+      });
+    });
+  });
+
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by day, month or year. Use it for questions about electricity generation or production, the generation mix or the share of renewables, including the current month or year so far. The figures of Spain and its electricity systems reach today or a couple of days ago, and "partial" marks the points that are not complete yet. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. "hydro" leaves out pumped storage. For pumped storage and batteries, which are not new generation, or for why generation does not match demand, use get_storage. For the electricity imported from or exported to other countries, use get_exchanges. For the CO2 emitted by generating it, use get_emissions. For the day with the most renewable generation, or its all-time record, use get_peaks. It does not cover hourly generation, records by technology or installed capacity.',
+        'How much electricity was generated in Spain, or in one part of it, over a period: the total, how much of it was renewable, how much was generated without emitting CO2, and how much came from each technology, such as wind, solar or nuclear. It also gives the evolution by hour, day, month or year. Use it for questions about electricity generation or production, the generation mix, or the share of renewables or of emission-free generation, which is the renewable one and nuclear, including the current month or year so far. By hour, it has the total and the emission-free part, but not the renewable part or the technologies, and only for "spain" and "mainland", since 2014 and up to 7 days per call. The hours of today still to come already have a figure, which will change. The figures of Spain and its electricity systems reach today or a couple of days ago, and "partial" marks the points that are not complete yet. Each point has its own technologies when there are 31 points or fewer; for longer periods by day, use granularity "month" or shorter periods to get them. To compare regions, call it once for each. For the electricity consumed, use get_demand: a region can generate more or less than it consumes. "hydro" leaves out pumped storage. For pumped storage and batteries, which are not new generation, or for why generation does not match demand, use get_storage. For the electricity imported from or exported to other countries, use get_exchanges. For the CO2 emitted by generating it, use get_emissions. For the day with the most renewable generation, or its all-time record, use get_peaks. It does not cover technologies or renewables by hour, records by technology or installed capacity.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
           region: {
             default: 'spain',
             description:
-              'Part of Spain. "spain", the default, is the whole country. "mainland", "canary_islands", "balearic_islands", "ceuta" and "melilla" have data by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
+              'Part of Spain. "spain", the default, is the whole country. "spain" and "mainland" have data by hour, day, month and year. "canary_islands", "balearic_islands", "ceuta" and "melilla" have it by day, month and year. The rest are autonomous communities: data by month and year only, published a few months late.',
           },
           period: {
             description:
-              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years.',
+              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. The first day by hour is 2014-01-01. Limits: 7 days with granularity "hour", 366 days, 24 months or 5 years.',
             required: ['start', 'end'],
           },
           granularity: {
-            enum: ['day', 'month', 'year'],
-            description: 'Size of each point: "day", "month" or "year".',
+            enum: ['hour', 'day', 'month', 'year'],
+            description: 'Size of each point: "hour", "day", "month" or "year".',
           },
         },
       },
@@ -237,21 +541,29 @@ describe('get_generation', () => {
         region: { description: 'Part of Spain.' },
         period: { description: 'Range of days, in Madrid time.' },
         granularity: { description: 'Size of each point.' },
-        unit: { description: 'Unit of "total", "renewable" and "technologies".' },
+        unit: { description: 'Unit of "total", "renewable", "emissionFree" and "technologies".' },
         total: {
           description:
-            'Electricity generated in all the points together. It does not include what is in "missing".',
+            'Electricity generated in all the points together. It does not include what is in "missing" or "missingHours".',
         },
         renewable: {
           description:
-            'Part of "total" that is renewable: hydro, wind, solar_photovoltaic, solar_thermal, hydro_wind, biofuels, other_renewables and renewable_waste.',
+            'Part of "total" that is renewable: hydro, wind, solar_photovoltaic, solar_thermal, hydro_wind, biofuels, other_renewables and renewable_waste. Not available with granularity "hour".',
         },
         renewablePercentage: {
-          description: 'Share of "total" that is renewable, from 0 to 100.',
+          description:
+            'Share of "total" that is renewable, from 0 to 100. Not available with granularity "hour".',
+        },
+        emissionFree: {
+          description:
+            'Part of "total" generated without emitting CO2: the renewable one and nuclear. The rest of "total" emits it.',
+        },
+        emissionFreePercentage: {
+          description: 'Share of "total" generated without emitting CO2, from 0 to 100.',
         },
         technologies: {
           description:
-            'Electricity generated by each technology in all the points together. "hydro" leaves out pumped storage, "hydro_wind" is the plant on El Hierro and "biofuels" are biogas and biomass. A technology that is not listed generated nothing, or its data has not arrived yet: the smallest ones can take a few weeks.',
+            'Electricity generated by each technology in all the points together. "hydro" leaves out pumped storage, "hydro_wind" is the plant on El Hierro and "biofuels" are biogas and biomass. A technology that is not listed generated nothing, or its data has not arrived yet: the smallest ones can take a few weeks. Not available with granularity "hour".',
         },
         points: {
           description: 'Generation over time, in order.',
@@ -259,17 +571,28 @@ describe('get_generation', () => {
             properties: {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
               total: { description: 'Electricity generated in the point.' },
-              renewable: { description: 'Part of the total of the point that is renewable.' },
+              renewable: {
+                description:
+                  'Part of the total of the point that is renewable. Not available with granularity "hour".',
+              },
               renewablePercentage: {
-                description: 'Share of the total of the point that is renewable, from 0 to 100.',
+                description:
+                  'Share of the total of the point that is renewable, from 0 to 100. Not available with granularity "hour".',
+              },
+              emissionFree: {
+                description: 'Part of the total of the point generated without emitting CO2.',
+              },
+              emissionFreePercentage: {
+                description:
+                  'Share of the total of the point generated without emitting CO2, from 0 to 100.',
               },
               technologies: {
                 description:
-                  'Electricity generated by each technology in the point. Present when the period has 31 points or fewer.',
+                  'Electricity generated by each technology in the point. Present when the period has 31 points or fewer. Not available with granularity "hour".',
               },
               partial: {
                 description:
-                  'Present when the point does not have all its data yet, such as the current month: it has days still to come, not published yet or not over at the last update. Its figures, and those of the whole period, will change.',
+                  'Present when the point does not have all its data yet, such as the current month: it has days still to come, not published yet or not over at the last update. By hour, it marks every hour of a day that was not over at the last update, even those still to come, which already have a figure, and an hour that has only the part that emits CO2 or only the one that does not. Its figures, and those of the whole period, will change.',
               },
             },
           },
@@ -277,6 +600,22 @@ describe('get_generation', () => {
         missing: {
           description:
             'Parts of the period with no data, such as future dates or months not published yet. Empty when nothing is missing.',
+        },
+        missingHours: {
+          description:
+            'Runs of hours with no data. The days with no data at all are in "missing" instead. Only with granularity "hour", and empty when nothing is missing.',
+          items: {
+            properties: {
+              firstHour: {
+                description:
+                  'Start of the first hour with no data, in ISO 8601 with the Madrid offset.',
+              },
+              lastHour: {
+                description:
+                  'Start of the last hour with no data, included, in ISO 8601 with the Madrid offset.',
+              },
+            },
+          },
         },
       },
     });
@@ -417,6 +756,8 @@ describe('get_generation', () => {
         total: 700000.5,
         renewable: 200000.5,
         renewablePercentage: 28.6,
+        emissionFree: 200000.5,
+        emissionFreePercentage: 28.6,
       },
     ]);
   });

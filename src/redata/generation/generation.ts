@@ -9,13 +9,21 @@ import { requestGeneration } from '../shared/technology-generation.ts';
 import { sumByTechnology } from '../shared/technology-points.ts';
 import type { TechnologyPoint } from '../shared/technology-points.ts';
 import type { Technology } from '../shared/technology.schema.ts';
+import type { GenerationGranularity } from './generation-granularity.schema.ts';
 import type { Generation } from './generation.schema.ts';
+import { getHourlyGeneration } from './hourly-generation.ts';
 import { requestPendingGeneration } from './publication.ts';
 
 /**
  * Region, period and granularity of the generation to get.
  */
-export type GenerationQuery = Query;
+export type GenerationQuery = Omit<Query, 'granularity'> &
+  Readonly<{
+    /**
+     * Size of each point.
+     */
+    granularity: GenerationGranularity;
+  }>;
 
 const dataSeries = {
   name: 'Generation',
@@ -42,32 +50,38 @@ const isRenewable: Readonly<Record<Technology, boolean>> = {
   non_renewable_waste: false,
 };
 
-const addUp = (points: readonly TechnologyPoint[]) => {
-  const total = sum(points.map((point) => point.total));
+const isEmissionFree: Readonly<Record<Technology, boolean>> = {
+  ...isRenewable,
+  nuclear: true,
+};
 
-  const renewable = sum(
+const sumOf = (
+  points: readonly TechnologyPoint[],
+  isIncluded: Readonly<Record<Technology, boolean>>,
+) =>
+  sum(
     points
       .flatMap(({ parts }) => parts)
-      .filter(({ technology }) => isRenewable[technology])
+      .filter(({ technology }) => isIncluded[technology])
       .map(({ value }) => value),
   );
+
+const addUp = (points: readonly TechnologyPoint[]) => {
+  const total = sum(points.map((point) => point.total));
+  const renewable = sumOf(points, isRenewable);
+  const emissionFree = sumOf(points, isEmissionFree);
 
   return {
     total,
     renewable,
     renewablePercentage: toPercentage(renewable, total),
+    emissionFree,
+    emissionFreePercentage: toPercentage(emissionFree, total),
     technologies: Object.fromEntries(sumByTechnology(points)),
   };
 };
 
-/**
- * Gets the electricity generated in a region over a period, by technology.
- *
- * @param query - Region, period and granularity.
- * @returns The generation, in MWh.
- * @throws {Error} If the query is not supported, there is no data, or REData fails.
- */
-export const getGeneration = asCall(async (query: GenerationQuery): Promise<Generation> => {
+const getGenerationByDayOrLonger = async (query: Query): Promise<Generation> => {
   const { period, granularity } = query;
   const dayOfRequest = getToday();
 
@@ -101,4 +115,19 @@ export const getGeneration = asCall(async (query: GenerationQuery): Promise<Gene
     }),
     missing: findMissing(period, granularity, points),
   };
+};
+
+/**
+ * Gets the electricity generated in a region over a period, by technology except by hour.
+ *
+ * @param query - Region, period and granularity.
+ * @returns The generation, in MWh.
+ * @throws {Error} If the query is not supported, there is no data, or REData fails.
+ */
+export const getGeneration = asCall(async (query: GenerationQuery): Promise<Generation> => {
+  const { region, period, granularity } = query;
+
+  return granularity === 'hour'
+    ? getHourlyGeneration(region, period)
+    : getGenerationByDayOrLonger({ region, period, granularity });
 });
