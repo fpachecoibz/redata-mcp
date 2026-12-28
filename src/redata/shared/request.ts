@@ -1,14 +1,15 @@
 import { bodySchema } from './body.schema.ts';
 import type { Body } from './body.schema.ts';
-import { getCallSignal } from './call.ts';
 import { errorSchema } from './error.schema.ts';
 import type { Granularity } from './granularity.schema.ts';
 import { addMadridOffset } from './hours.ts';
+import { findLifetime, recall, remember } from './memory.ts';
 import type { Period } from './period.schema.ts';
 import { firstDayOf } from './periods.ts';
 import type { Region } from './region.schema.ts';
 import { scopesDecidedByUncheckedGeoIds } from './scopes.ts';
-import { sendInTurn } from './turns.ts';
+import { notAvailable, sendWithinCall } from './send.ts';
+import type { Answer } from './send.ts';
 import type { Values } from './values.schema.ts';
 
 const noDataCause = 'No hay datos';
@@ -19,40 +20,8 @@ const isNoData = (body: unknown) => {
   return data?.errors.some(({ description }) => description.startsWith(noDataCause)) ?? false;
 };
 
-const notAvailable =
-  'The data source (REData) is not available right now, or is blocking the requests because it got too many. The request is valid: wait two minutes before trying again.';
-
-const tookTooLong =
-  'The data source (REData) took too long to answer. The request is valid: try again, or use a shorter period.';
-
-const cancelled =
-  'The call was cancelled before the data source (REData) answered. The request is valid: make it again if the data is still needed.';
-
 const unexpected =
   'The data source (REData) gave an unexpected answer. The problem is not in the request, and changing it will not help.';
-
-const isTimeout = (reason: unknown) =>
-  reason instanceof DOMException && reason.name === 'TimeoutError';
-
-const explainFailure = ({ aborted, reason }: AbortSignal) => {
-  if (!aborted) {
-    return notAvailable;
-  }
-
-  return isTimeout(reason) ? tookTooLong : cancelled;
-};
-
-const send = async (url: URL, signal: AbortSignal) => {
-  try {
-    return await sendInTurn(signal, async () => {
-      const response = await fetch(url, { signal });
-
-      return { status: response.status, text: await response.text() };
-    });
-  } catch (error) {
-    throw new Error(explainFailure(signal), { cause: error });
-  }
-};
 
 const parseIfJson = (text: string): unknown => {
   try {
@@ -151,35 +120,7 @@ const leaveOutDaysNotAskedFor = (
   return points.filter(({ day }) => day >= firstPossibleDay && day <= end);
 };
 
-/**
- * Requests a widget whose points can be of days before the period, such as the record in force at the
- * end of it, with a single request.
- *
- * @param widget - Path of the widget: its category and its name.
- * @param query - Region, period and granularity to ask for.
- * @returns The indicators of the widget that have data, if any, with every point that REData gives.
- * @throws {Error} If REData fails, or does not answer before the deadline of the call.
- */
-export const requestIndicatorsOfAnyDay = async (
-  widget: string,
-  query: WidgetQuery,
-): Promise<readonly Indicator[]> => {
-  const { region, period, granularity } = query;
-  const scope = region && scopesDecidedByUncheckedGeoIds[region];
-
-  const url = new URL(`https://apidatos.ree.es/es/datos/${widget}`);
-
-  url.searchParams.set('start_date', `${period.start}T00:00`);
-  url.searchParams.set('end_date', `${period.end}T23:59`);
-  url.searchParams.set('time_trunc', granularity);
-
-  if (scope) {
-    url.searchParams.set('geo_trunc', 'electric_system');
-    url.searchParams.set('geo_limit', scope.geoLimit);
-    url.searchParams.set('geo_ids', scope.geoIds);
-  }
-
-  const { status, text } = await send(url, getCallSignal());
+const readIndicators = (url: URL, { status, text }: Answer): readonly Indicator[] => {
   const body = parseIfJson(text);
 
   if (status === 502 && isNoData(body)) {
@@ -212,12 +153,59 @@ export const requestIndicatorsOfAnyDay = async (
 };
 
 /**
- * Requests a widget to REData, with a single request.
+ * Requests a widget whose points can be of days before the period, such as the record in force at the
+ * end of it, with a single request, or none if its answer is still remembered.
+ *
+ * @param widget - Path of the widget: its category and its name.
+ * @param query - Region, period and granularity to ask for.
+ * @returns The indicators of the widget that have data, if any, with every point that REData gives.
+ * @throws {Error} If REData fails, or cannot take the request and answer it before the deadline of
+ * the call.
+ */
+export const requestIndicatorsOfAnyDay = async (
+  widget: string,
+  query: WidgetQuery,
+): Promise<readonly Indicator[]> => {
+  const { region, period, granularity } = query;
+  const scope = region && scopesDecidedByUncheckedGeoIds[region];
+
+  const url = new URL(`https://apidatos.ree.es/es/datos/${widget}`);
+
+  url.searchParams.set('start_date', `${period.start}T00:00`);
+  url.searchParams.set('end_date', `${period.end}T23:59`);
+  url.searchParams.set('time_trunc', granularity);
+
+  if (scope) {
+    url.searchParams.set('geo_trunc', 'electric_system');
+    url.searchParams.set('geo_limit', scope.geoLimit);
+    url.searchParams.set('geo_ids', scope.geoIds);
+  }
+
+  const remembered = recall(url.href);
+
+  if (remembered) {
+    return readIndicators(url, remembered);
+  }
+
+  const lifetime = findLifetime(period.end);
+
+  return sendWithinCall(url, (answer) => {
+    const indicators = readIndicators(url, answer);
+
+    remember(url.href, answer, lifetime);
+
+    return indicators;
+  });
+};
+
+/**
+ * Requests a widget to REData, with a single request, or none if its answer is still remembered.
  *
  * @param widget - Path of the widget: its category and its name.
  * @param query - Region, period and granularity of the data.
  * @returns The indicators of the widget that have data, if any, with the points of the period.
- * @throws {Error} If REData fails, or does not answer before the deadline of the call.
+ * @throws {Error} If REData fails, or cannot take the request and answer it before the deadline of
+ * the call.
  */
 export const requestIndicators = async (
   widget: string,

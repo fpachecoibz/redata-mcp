@@ -3,6 +3,7 @@ import {
   beforeEach,
   describe,
   expect,
+  jest,
   mock,
   setSystemTime,
   spyOn,
@@ -155,6 +156,7 @@ describe('get_prices', () => {
   });
 
   afterEach(async () => {
+    jest.useRealTimers();
     await client.close();
     mock.restore();
     setSystemTime();
@@ -1663,13 +1665,33 @@ describe('get_prices', () => {
 
   test.each([
     ['24 months', 'month', '2024-01-01', '2025-12-31', 24],
-    ['5 years', 'year', '2021-01-01', '2025-12-31', 5],
+    ['4 years', 'year', '2022-01-01', '2025-12-31', 4],
   ])('accepts %s', async (_case, granularity, start, end, count) => {
     respondToEachRequest({ spot: wholeDays(start, end, 80) });
 
     const { structuredContent } = await getPrices({ period: { start, end }, granularity });
 
     expect(structuredContent).toHaveProperty('points.length', count);
+  });
+
+  test('answers 5 years in two calls, and the first one says how long to wait', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-24T17:30:00+01:00') });
+
+    const query = { period: { start: '2021-01-01', end: '2025-12-31' }, granularity: 'year' };
+    const fetch = respondToEachRequest({ spot: wholeDays('2021-01-01', '2025-12-31', 80) });
+
+    const first = await getPrices(query);
+
+    jest.advanceTimersByTime(60_000);
+
+    const second = await getPrices(query);
+
+    expect(first.isError).toBe(true);
+    expect(textOf(first)).toBe(
+      'This call needs more requests than the data source (REData) can take right now. The request is valid: wait 60 seconds and make the same call again. It will go on from the data it already has.',
+    );
+    expect(second.structuredContent).toHaveProperty('points.length', 5);
+    expect(fetch).toHaveBeenCalledTimes(60);
   });
 
   test.each([
@@ -1752,7 +1774,7 @@ describe('get_prices', () => {
     );
 
     const result = await getPrices({
-      period: { start: '2021-01-01', end: '2025-12-31' },
+      period: { start: '2022-01-01', end: '2025-12-31' },
       granularity: 'year',
     });
 
