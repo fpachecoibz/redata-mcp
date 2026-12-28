@@ -4,6 +4,7 @@ import { requestIndicators, requestIndicatorsOfAnyDay } from '../shared/request.
 import { findHighest } from './highest.ts';
 import type { Figure } from './highest.ts';
 import { noRecordsError } from './no-data.ts';
+import type { PeaksGranularity } from './peaks-granularity.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 
 /**
@@ -46,11 +47,11 @@ const widgets: Readonly<Record<PublishedPeak, Widget>> = {
   },
 };
 
-const requestPeaks = async (
+const requestIndicatorsOfPeaks = async (
   peak: PublishedPeak,
   region: PeaksRegion,
   period: Period,
-  granularity: 'month' | 'year',
+  granularity: PeaksGranularity,
 ) => {
   const { path, ids, defaultRegion } = widgets[peak];
   const scope = region === defaultRegion ? {} : { region };
@@ -70,22 +71,25 @@ export const findRegionWithPeaks = (region: PeaksRegion) =>
   region === 'spain' ? 'mainland' : region;
 
 /**
- * Requests the highest of the peaks that REData publishes for the months of a period.
+ * Requests the peaks that REData publishes for the months or the years of a period.
  *
  * @param peak - Kind of peak.
  * @param region - Part of Spain.
  * @param period - Range of days.
- * @returns The highest one, absent when there is none.
+ * @param granularity - Whether to ask for those of each month or of each year.
+ * @returns The peaks, in any order. A month or a year can have several, such as those of its winter
+ * and its summer, or none.
  * @throws {Error} If REData fails.
  */
-export const requestHighestPeak = async (
+export const requestPeaks = async (
   peak: PublishedPeak,
   region: PeaksRegion,
   period: Period,
-) => {
-  const indicators = await requestPeaks(peak, region, period, 'month');
+  granularity: PeaksGranularity,
+): Promise<readonly Figure[]> => {
+  const indicators = await requestIndicatorsOfPeaks(peak, region, period, granularity);
 
-  return findHighest(indicators.flatMap(({ points }) => points));
+  return indicators.flatMap(({ points }) => points);
 };
 
 /**
@@ -124,7 +128,7 @@ export const requestRecords = async (
   today: string,
 ): Promise<PublishedRecords> => {
   const lastTwoYears = { start: getLastYear(today).start, end: today };
-  const indicators = await requestPeaks(peak, region, lastTwoYears, 'year');
+  const indicators = await requestIndicatorsOfPeaks(peak, region, lastTwoYears, 'year');
 
   const recordsOfWinter = indicators.flatMap(({ records }) => records.winter);
   const recordsOfSummer = indicators.flatMap(({ records }) => records.summer);

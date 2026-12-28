@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-import { peakMetricSchema, peaksRegionSchema, periodSchema } from '../../redata/index.ts';
+import {
+  peakMetricSchema,
+  peaksGranularitySchema,
+  peaksRegionSchema,
+  periodSchema,
+} from '../../redata/index.ts';
 
 /**
  * Input of the tool that answers about peaks and records.
@@ -28,6 +33,15 @@ export const peaksQuerySchema = z.object({
   period: periodSchema
     .optional()
     .describe(
-      'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, or on 2014-01-01 for "emission_free_generation", and have 24 months at most.',
+      'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, or whole years with granularity "year", and the current one can end today. It can start on 2011-01-01 at the earliest, or on 2014-01-01 for "emission_free_generation". Limits: 24 months, or 5 years with granularity "year".',
+    ),
+
+  /**
+   * Size of the points to give the peaks of too, absent for only those of the whole period.
+   */
+  granularity: peaksGranularitySchema
+    .optional()
+    .describe(
+      'Size of each point, to also get the peaks of each month ("month") or each year ("year") of the period. It needs a "period". Leave it out for only the peaks of the whole period.',
     ),
 });

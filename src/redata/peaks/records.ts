@@ -1,4 +1,4 @@
-import { toEnergy } from './highest.ts';
+import { toEnergy, toPower } from './highest.ts';
 import type { Figure } from './highest.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
@@ -14,8 +14,6 @@ const describeRecords = <Peak extends object>(
   { highest, winter, summer }: PublishedRecords,
   toPeak: (figure: Figure) => Peak,
 ) => ({ ...toPeak(highest), winter: toPeak(winter), summer: toPeak(summer) });
-
-const toPower = ({ time, value }: Figure) => ({ time, power: value });
 
 const getDemandRecords = async (region: PeaksRegion, today: string): Promise<Peaks> => {
   const regionWithPeaks = findRegionWithPeaks(region);
