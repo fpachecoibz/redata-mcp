@@ -1,6 +1,7 @@
 import { checkWholePeriod, firstDayByDay } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { countPoints } from '../shared/periods.ts';
+import type { PeakMetric } from './peak-metric.schema.ts';
 
 const checkHasStarted = ({ start, end }: Period, today: string) => {
   if (start > today) {
@@ -10,10 +11,18 @@ const checkHasStarted = ({ start, end }: Period, today: string) => {
   }
 };
 
-const checkStart = ({ start }: Period) => {
-  if (start < firstDayByDay) {
+const firstDayOfMetric: Readonly<Record<PeakMetric, string>> = {
+  demand: firstDayByDay,
+  renewable_generation: firstDayByDay,
+  emission_free_generation: '2014-01-01',
+};
+
+const checkStart = (metric: PeakMetric, { start }: Period) => {
+  const firstDay = firstDayOfMetric[metric];
+
+  if (start < firstDay) {
     throw new Error(
-      `The peaks of a period start on ${firstDayByDay}. Use that date or a later one as "start", or leave "period" out for the all-time record.`,
+      `The peaks of a period start on ${firstDay}. Use that date or a later one as "start", or leave "period" out for the all-time record.`,
     );
   }
 };
@@ -33,13 +42,14 @@ const checkLength = (period: Period) => {
 /**
  * Checks that REData can answer about the peaks of a period.
  *
+ * @param metric - What the peaks are the highest values of.
  * @param period - Range of days to check.
  * @param today - Current day.
  * @throws {Error} If the period has not started, starts before the data, cuts a month or is too long.
  */
-export const checkPeriod = (period: Period, today: string) => {
+export const checkPeriod = (metric: PeakMetric, period: Period, today: string) => {
   checkHasStarted(period, today);
-  checkStart(period);
+  checkStart(metric, period);
   checkWholePeriod(period, 'month', today);
   checkLength(period);
 };

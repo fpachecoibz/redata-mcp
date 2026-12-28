@@ -8,7 +8,7 @@ import { noPeaksError } from './no-data.ts';
 import type { PeakMetric } from './peak-metric.schema.ts';
 import type { PeaksRegion } from './peaks-region.schema.ts';
 import type { Peaks } from './peaks.schema.ts';
-import { findRegionWithDemandPeaks, requestHighestPeak } from './published-peaks.ts';
+import { findRegionWithPeaks, requestHighestPeak } from './published-peaks.ts';
 
 const getHighestPower = async (region: PeaksRegion, period: Period): Promise<Peaks['power']> => {
   if (region !== 'mainland') {
@@ -41,11 +41,11 @@ const getPeaksWithinADay = async (
   region: PeaksRegion,
   period: Period,
 ): Promise<Pick<Peaks, 'basis' | 'power' | 'hour'>> => {
-  if (metric === 'renewable_generation') {
+  if (metric !== 'demand') {
     return {};
   }
 
-  const regionWithPeaks = findRegionWithDemandPeaks(region);
+  const regionWithPeaks = findRegionWithPeaks(region);
 
   const [power, hour] = await Promise.all([
     getHighestPower(regionWithPeaks, period),
@@ -56,7 +56,8 @@ const getPeaksWithinADay = async (
 };
 
 /**
- * Gets when the demand or the renewable generation of a region was at its highest in a period.
+ * Gets when the demand, the renewable generation or the emission-free generation of a region was at
+ * its highest in a period.
  *
  * @param metric - What the peaks are the highest values of.
  * @param region - Part of Spain.
@@ -71,7 +72,7 @@ export const getPeaksOfPeriod = async (
   period: Period,
   today: string,
 ): Promise<Peaks> => {
-  checkPeriod(period, today);
+  checkPeriod(metric, period, today);
 
   const [peaksWithinADay, days] = await Promise.all([
     getPeaksWithinADay(metric, region, period),

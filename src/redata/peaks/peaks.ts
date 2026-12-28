@@ -28,7 +28,8 @@ export type PeaksQuery = Readonly<{
 }>;
 
 /**
- * Gets when the demand or the renewable generation of a region was at its highest.
+ * Gets when the demand, the renewable generation or the emission-free generation of a region was at
+ * its highest.
  *
  * @param query - Metric, region and period.
  * @returns The peaks: the power in MW, and the hour and the day in MWh.
