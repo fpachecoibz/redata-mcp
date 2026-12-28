@@ -1008,7 +1008,7 @@ describe('get_peaks', () => {
       [
         'the current month',
         { start: '2026-12-01', end: '2026-12-25' },
-        'from 2026-12-01 to 2026-12-25 yet. Use an earlier period, such as 2026-11-01 to 2026-11-30.',
+        'from 2026-12-01 to 2026-12-25. Use other dates.',
       ],
     ])(
       'says that there is no renewable data in %s with only non-renewable generation',
@@ -1117,24 +1117,38 @@ describe('get_peaks', () => {
       );
     });
 
-    test('says that there is no emission-free data in a period with only generation that emits CO2', async () => {
-      respondWith({
-        'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith({
-          '2': eachDayOf2026('2026-03-01', '2026-03-31', 620.5),
-        }),
-      });
+    test.each([
+      [
+        'an old period',
+        { start: '2026-03-01', end: '2026-03-31' },
+        'from 2026-03-01 to 2026-03-31. Use other dates.',
+      ],
+      [
+        'the current month',
+        { start: '2026-12-01', end: '2026-12-25' },
+        'from 2026-12-01 to 2026-12-25. Use other dates.',
+      ],
+    ])(
+      'says that there is no emission-free data in %s with only generation that emits CO2',
+      async (_case, period, advice) => {
+        respondWith({
+          'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith({
+            '2': eachDayOf2026(period.start, period.end, 620.5),
+          }),
+        });
 
-      const result = await getPeaks({
-        metric: 'emission_free_generation',
-        region: 'ceuta',
-        period: { start: '2026-03-01', end: '2026-03-31' },
-      });
+        const result = await getPeaks({
+          metric: 'emission_free_generation',
+          region: 'ceuta',
+          period,
+        });
 
-      expect(result.isError).toBe(true);
-      expect(textOf(result)).toBe(
-        'There is no emission-free generation data for "ceuta" from 2026-03-01 to 2026-03-31. Use other dates.',
-      );
-    });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          `There is no emission-free generation data for "ceuta" ${advice}`,
+        );
+      },
+    );
 
     test('says so for an old period without inventing a reason', async () => {
       respondWith({

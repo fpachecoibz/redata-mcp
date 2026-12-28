@@ -37,8 +37,9 @@ const seriesOf: Readonly<Record<PeakMetric, Series>> = {
  * @param region - Part of Spain.
  * @param period - Range of days, which has started.
  * @param today - Current day.
- * @returns The days that have data, in MWh and in order, and whether each one was not over at the
- * last update of REData.
+ * @returns The days that have data, in MWh and in order, with whether each one was not over at the
+ * last update of REData, and whether the widget has any data of the period, even if it is only of the
+ * rest of the generation.
  * @throws {Error} If REData fails.
  */
 export const requestDays = async (
@@ -55,5 +56,8 @@ export const requestDays = async (
     granularity: 'day',
   });
 
-  return indicators.find(({ id }) => id === indicatorId)?.points ?? [];
+  return {
+    days: indicators.find(({ id }) => id === indicatorId)?.points ?? [],
+    hasDailyData: indicators.some(({ points }) => points.length > 0),
+  };
 };
