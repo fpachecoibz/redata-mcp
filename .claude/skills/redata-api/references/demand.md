@@ -101,7 +101,19 @@ First id for the national scope, second for the others. `day` and `year` return 
 
 ## perdidas-transporte
 
-Losses (1579) and demand (10297). `percentage` is the share over losses plus demand; for losses over demand, divide the values.
+Losses (1579) and demand (10297). `percentage` is the share over losses plus demand; for losses over demand, divide the values of the days that have both.
+
+Losses have data on fewer dates than the ones each scope accepts. On the others, the answer is a 200 with demand only:
+
+| Scope                  | `month`, `year`                         | `day`           |
+| ---------------------- | --------------------------------------- | --------------- |
+| national, `peninsular` | from January 2006                       | from 2014-01-01 |
+| `canarias`             | from June 2006                          | from 2014-01-01 |
+| `baleares`             | June 2006 to 2010, and from August 2014 | from 2014-08-01 |
+
+- **Losses arrive later than demand**: about two weeks late, and about two months in `canarias`.
+- **The national figure adds up the systems that have data**, with nothing to mark the others. To know which ones it covers, request each system.
+- **A month or a year adds up the days that have data**, each indicator its own. To know which days the losses cover, request the last months by `day`.
 
 ## IRE
 

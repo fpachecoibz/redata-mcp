@@ -92,3 +92,7 @@ export { storageSchema } from './storage/storage.schema.ts';
 export type { Storage } from './storage/storage.schema.ts';
 export { getStorage } from './storage/storage.ts';
 export type { StorageQuery } from './storage/storage.ts';
+export { transmissionLossesSchema } from './transmission-losses/transmission-losses.schema.ts';
+export type { TransmissionLosses } from './transmission-losses/transmission-losses.schema.ts';
+export { getTransmissionLosses } from './transmission-losses/transmission-losses.ts';
+export type { TransmissionLossesQuery } from './transmission-losses/requests.ts';

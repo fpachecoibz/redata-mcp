@@ -1,7 +1,7 @@
 {
   "name": "redata-mcp",
   "version": "0.7.0",
-  "description": "Unofficial MCP server for Red Eléctrica's REData API: Spanish electricity demand and why it changes, consumption of industry and services, generation, storage, peaks, CO2 emissions, exchanges with other countries and the Balearic Islands, transmission grid, prices and adjustment services. No API key.",
+  "description": "Unofficial MCP server for Red Eléctrica's REData API: Spanish electricity demand and why it changes, consumption of industry and services, generation, storage, peaks, CO2 emissions, exchanges with other countries and the Balearic Islands, transmission grid and its losses, prices and adjustment services. No API key.",
   "keywords": [
     "electricity",
     "energy",
