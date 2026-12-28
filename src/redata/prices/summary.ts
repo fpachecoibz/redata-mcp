@@ -12,11 +12,17 @@ import { countZeroAndNegativeHours } from './zero-and-negative-hours.ts';
 type PriceSummary = NonNullable<Prices['summary']['pvpc']>;
 
 /**
- * Price of an hour, a day or a month, rounded to cents.
+ * Price of a quarter as published, or of an hour, a day or a month, rounded to cents.
  */
 type TimedPrice = NonNullable<PriceSummary['min']>;
 
-const findExtremes = (prices: readonly TimedPrice[]) => {
+/**
+ * Finds the cheapest and the most expensive of several prices.
+ *
+ * @param prices - Prices to compare, in order.
+ * @returns The first of each in a tie, absent when there are no prices.
+ */
+export const findExtremes = (prices: readonly TimedPrice[]) => {
   const [first] = prices;
 
   if (!first) {
