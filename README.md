@@ -259,4 +259,9 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started
 
 ## License
 
-[MIT](LICENSE)
+The code is under the [MIT](LICENSE) license, which does not cover the data. The data comes from Red Eléctrica, and its terms are the ones that apply:
+
+- **REData API:** [its page](https://www.ree.es/en/datos/apidata) offers the data to third parties for their own purposes, without naming a license.
+- **Website of Red Eléctrica:** its [legal notice](https://www.ree.es/es/aviso-legal) (in Spanish) allows its contents to be published for information and not for commercial purposes, citing Red Eléctrica as the source, with the date of the last update and without altering their meaning. It does not say whether it applies to the API.
+
+If you publish the data, cite Red Eléctrica as the source. Before any commercial use, ask Red Eléctrica.
