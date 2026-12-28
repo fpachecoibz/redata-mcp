@@ -53,7 +53,7 @@ export const getBalearicLink = asCall(async (query: BalearicLinkQuery): Promise<
   checkPeriod(period, granularity, today, {
     name: 'Data on the link with the Balearic Islands',
     firstDay: firstDays[granularity],
-    isDaily: period.start >= firstDays.day,
+    firstDayByDay: firstDays.day,
   });
 
   const [points, { daysWithData, pendingDays }] = await Promise.all([

@@ -70,7 +70,6 @@ export const getBusinessDemand = asCall(
     checkPeriod(period, granularity, today, {
       name: `The ${name}`,
       firstDay: firstDays[granularity],
-      isDaily: false,
     });
 
     const [points, monthsWithLast12] = await Promise.all([

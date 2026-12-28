@@ -68,7 +68,6 @@ export const getGridPerformance = asCall(
     checkPeriod(period, granularity, today, {
       name: `The ${name}`,
       firstDay: firstDays[region],
-      isDaily: false,
     });
 
     const [points, publication] = await Promise.all([

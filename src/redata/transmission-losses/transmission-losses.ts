@@ -59,7 +59,7 @@ export const getTransmissionLosses = asCall(
     checkPeriod(period, granularity, today, {
       name: `The ${name}`,
       firstDay: firstDays[granularity],
-      isDaily: period.start >= firstDays.day,
+      firstDayByDay: firstDays.day,
     });
 
     const pieces = await requestPieces(query, today);

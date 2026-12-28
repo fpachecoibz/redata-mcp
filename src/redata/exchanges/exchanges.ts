@@ -147,7 +147,7 @@ export const getExchanges = asCall(async (query: ExchangesQuery): Promise<Exchan
   checkPeriod(period, granularity, today, {
     name: title,
     firstDay: firstDays[granularity],
-    isDaily: period.start >= firstDays.day,
+    firstDayByDay: firstDays.day,
   });
 
   const oneLine = line === 'all' ? undefined : line;

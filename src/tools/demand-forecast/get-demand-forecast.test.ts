@@ -564,6 +564,15 @@ describe('get_demand_forecast', () => {
       );
     });
 
+    test('gives the limit too when the period has more than 7 days from the first data', async () => {
+      const result = await getDemandForecast('2018-12-01', '2019-01-04');
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The demand forecast starts on 2018-12-28. Use that date or a later one as "start", and 7 days at most in each call.',
+      );
+    });
+
     test('rejects a period of more than 7 days', async () => {
       const result = await getDemandForecast('2026-12-22', '2026-12-29');
 

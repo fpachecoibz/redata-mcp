@@ -703,6 +703,18 @@ describe('get_demand', () => {
         );
       });
 
+      test('does not offer the days of a period over the limit by day either', async () => {
+        const result = await getDemand({
+          period: { start: '2024-01-01', end: '2025-01-01' },
+          granularity: 'hour',
+        });
+
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          'The period has 367 days, and the limit with granularity "hour" is 7. Use a shorter period, or split it into several calls.',
+        );
+      });
+
       test.each([
         ['spain', '2018-12-31', '2019-01-01'],
         ['mainland', '2010-12-31', '2011-01-01'],
@@ -1387,7 +1399,42 @@ describe('get_demand', () => {
 
       expect(result.isError).toBe(true);
       expect(textOf(result)).toBe(
-        'The period cuts a year. With granularity "year" it must cover whole years: use 2022-01-01 to 2024-12-31, or granularity "day" for the exact days.',
+        'The period cuts a year. With granularity "year" it must cover whole years: use 2022-01-01 to 2024-12-31.',
+      );
+    });
+
+    test.each([
+      [
+        'offers the exact days of a cut period of 366',
+        '2024-06-30',
+        'use 2023-01-01 to 2024-12-31, or granularity "day" for the exact days.',
+      ],
+      [
+        'does not offer the exact days of a cut period of 367, over the limit by day',
+        '2024-07-01',
+        'use 2023-01-01 to 2024-12-31.',
+      ],
+    ])('%s', async (_behavior, end, advice) => {
+      const result = await getDemand({
+        period: { start: '2023-07-01', end },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `The period cuts a year. With granularity "year" it must cover whole years: ${advice}`,
+      );
+    });
+
+    test('does not offer the exact days of a cut period before the first data by day', async () => {
+      const result = await getDemand({
+        period: { start: '2010-06-01', end: '2010-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The period cuts a year. With granularity "year" it must cover whole years: use 2010-01-01 to 2010-12-31.',
       );
     });
 

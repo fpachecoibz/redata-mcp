@@ -299,6 +299,12 @@ describe('get_grid_size', () => {
       'The period cuts a year. It must cover whole years, except the current one, which can end today: use 2026-01-01 to 2026-12-31.',
     ],
     [
+      'starts in the middle of a year before the first one, however long it is',
+      '2003-06-01',
+      '2025-12-31',
+      'The period cuts a year. It must cover whole years, except the current one, which can end today: use 2005-01-01 to 2025-12-31.',
+    ],
+    [
       'starts before the first year',
       '2004-01-01',
       '2025-12-31',

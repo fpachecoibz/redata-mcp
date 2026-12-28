@@ -1,4 +1,4 @@
-import { maxDaysByHour } from '../shared/limits.ts';
+import { adviseStart, maxDaysByHour } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
 import { countPoints } from '../shared/periods.ts';
 
@@ -12,9 +12,9 @@ const firstDay = '2018-12-28';
  */
 export const checkPeriod = (period: Period) => {
   if (period.start < firstDay) {
-    throw new Error(
-      `The demand forecast starts on ${firstDay}. Use that date or a later one as "start".`,
-    );
+    const advice = adviseStart(period, firstDay, { max: maxDaysByHour, size: 'day' });
+
+    throw new Error(`The demand forecast starts on ${firstDay}. ${advice}.`);
   }
 
   const days = countPoints(period, 'day');

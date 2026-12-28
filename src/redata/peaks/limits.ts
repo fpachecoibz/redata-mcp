@@ -1,4 +1,5 @@
 import {
+  adviseStart,
   checkPeriod as checkPoints,
   checkWholePeriod,
   firstDayByDay,
@@ -24,17 +25,26 @@ const firstDayOfMetric: Readonly<Record<PeakMetric, string>> = {
   emission_free_generation: '2014-01-01',
 };
 
-const checkStart = (metric: PeakMetric, { start }: Period) => {
+const maxMonths = 24;
+
+const checkWholeMonths = (metric: PeakMetric, { start, end }: Period, today: string) => {
+  const firstDay = firstDayOfMetric[metric];
+  const periodWithData = { start: start < firstDay ? firstDay : start, end };
+
+  checkWholePeriod(periodWithData, 'month', today, { firstDay, max: maxMonths });
+};
+
+const checkStart = (metric: PeakMetric, period: Period) => {
   const firstDay = firstDayOfMetric[metric];
 
-  if (start < firstDay) {
+  if (period.start < firstDay) {
+    const advice = adviseStart(period, firstDay, { max: maxMonths, size: 'month' });
+
     throw new Error(
-      `The peaks of a period start on ${firstDay}. Use that date or a later one as "start", or leave "period" out for the all-time record.`,
+      `The peaks of a period start on ${firstDay}. ${advice}, or leave "period" out for the all-time record.`,
     );
   }
 };
-
-const maxMonths = 24;
 
 const checkLength = (period: Period) => {
   const months = countPoints(period, 'month');
@@ -77,11 +87,10 @@ export const checkPeriod = (query: PeriodQuery, today: string) => {
     checkPoints(period, granularity, today, {
       name: 'The data on peaks',
       firstDay: firstDayOfMetric[metric],
-      isDaily: false,
     });
   } else {
+    checkWholeMonths(metric, period, today);
     checkStart(metric, period);
-    checkWholePeriod(period, 'month', today);
     checkLength(period);
   }
 };

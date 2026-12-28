@@ -43,7 +43,6 @@ export const getAdjustmentServices = asCall(
     checkPeriod(period, granularity, today, {
       name: 'The data on the adjustment services',
       firstDay: '2014-01-01',
-      isDaily: false,
       maxYears: 3,
     });
 

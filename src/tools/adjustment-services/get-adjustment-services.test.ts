@@ -351,6 +351,20 @@ describe('get_adjustment_services', () => {
       'The period cuts a month. With granularity "month" it must cover whole months: use 2026-09-01 to 2026-10-31.',
     ],
     [
+      'cuts a year and touches 4',
+      'year',
+      '2022-06-01',
+      '2025-05-31',
+      'The period cuts a year. With granularity "year" it must cover whole years: split 2022-01-01 to 2025-12-31 into several calls of 3 years at most.',
+    ],
+    [
+      'has 4 years even from the first data',
+      'year',
+      '2013-01-01',
+      '2017-12-31',
+      'The data on the adjustment services with granularity "year" starts on 2014-01-01. Use that date or a later one as "start", and 3 years at most in each call.',
+    ],
+    [
       'has 25 months',
       'month',
       '2024-01-01',
