@@ -211,7 +211,7 @@ export const exchangesSchema = z.object({
         reason: z
           .enum(['not_published_yet', 'no_data'])
           .describe(
-            'Why it is missing. "not_published_yet": the days are recent or still to come. Physical exchanges are published about two weeks late, and scheduled ones reach today. "no_data": there is no figure for those days, which is not the same as a zero.',
+            'Why it is missing. "not_published_yet": the days come after the last one published. Physical exchanges are published about two weeks late, and scheduled ones reach today. "no_data": the exchanges of those days are already published, without this figure, which is not the same as a zero.',
           ),
       }),
     )

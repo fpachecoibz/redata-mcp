@@ -16,7 +16,7 @@ import { findGaps, isPartial } from './gaps.ts';
 import type { LineOrAll } from './line-or-all.schema.ts';
 import { addUpByLine } from './line-totals.ts';
 import { borderLines, requestFlowsByLine, requestFlowsOfLine } from './lines.ts';
-import { requestPhysicalPublication, requestPublication } from './publication.ts';
+import { requestPublication } from './publication.ts';
 
 /**
  * Country, kind, power line, period and granularity of the exchanges to get.
@@ -162,19 +162,14 @@ export const getExchanges = asCall(async (query: ExchangesQuery): Promise<Exchan
           : countries.map((asked) => requestFlows(kind, asked, period, granularity)),
       ),
       line === 'all' && !isAll ? requestFlowsByLine(country, period, granularity) : undefined,
-      requestPublication(kind, period, granularity, today),
+      requestPublication(kind, period, today),
     ],
   );
 
   const flows = flowsByRequest.flat();
 
   if (flows.length === 0) {
-    throw noLateDataError(
-      { name: `${name} for "${oneLine ?? country}"`, delay },
-      query,
-      reached ??
-        (period.end >= firstRecentDay ? await requestPhysicalPublication(today) : undefined),
-    );
+    throw noLateDataError({ name: `${name} for "${oneLine ?? country}"`, delay }, query, reached);
   }
 
   const expected = {
