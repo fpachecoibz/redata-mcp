@@ -8,6 +8,14 @@
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
+Ask things such as:
+
+- What are the cheapest hours of electricity tomorrow?
+- How much of the electricity of this year has been renewable, compared with last year?
+- Is electricity demand really growing, or is it just the heat?
+- Which country does Spain export the most electricity to?
+- When was the highest electricity demand ever, and how close did this winter get?
+
 ## Tools
 
 | Tool                      | Answers                                                                                                                                                                                                     |
@@ -41,7 +49,18 @@ You need [Node.js](https://nodejs.org) 24 or later. There is no API key to set u
 claude mcp add redata -- npx -y redata-mcp
 ```
 
-**Claude Desktop, Cursor and other clients**
+**Codex**
+
+```sh
+codex mcp add redata -- npx -y redata-mcp
+```
+
+**Cursor and VS Code**
+
+[![Install in Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=redata&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsInJlZGF0YS1tY3AiXX0%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_server-0098FF)](https://insiders.vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522redata%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522redata-mcp%2522%255D%257D)
+
+**Claude Desktop and other clients**
 
 Add the server to the client's MCP configuration file:
 
@@ -55,6 +74,10 @@ Add the server to the client's MCP configuration file:
   }
 }
 ```
+
+## Privacy
+
+The server runs on your computer and collects no data. It only connects to the REData API, and all it sends is which data you ask for: the kind, the dates and the part of Spain.
 
 ## Notes
 
