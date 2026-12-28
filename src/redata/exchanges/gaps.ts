@@ -11,9 +11,9 @@ import type { Flow } from './flows.ts';
 type Gap = Exchanges['missing'][number];
 
 /**
- * Days that the data of a country should cover, and what is known of their publication.
+ * Days that the data of a country or a line should cover, and what is known of their publication.
  */
-type ExpectedDays = Readonly<{
+export type ExpectedDays = Readonly<{
   /**
    * Range of days to cover.
    */
@@ -36,10 +36,10 @@ type ExpectedDays = Readonly<{
 }>;
 
 /**
- * Finds the parts of a period with no data of a country.
+ * Finds the parts of a period with no data of a country, or of one of its lines.
  *
  * @param country - Country to look at.
- * @param flows - Flows of that country in the period.
+ * @param flows - Flows of that country, or of the line, in the period.
  * @param expected - Days that the flows should cover.
  * @returns The gaps, in order, with the days in a row joined while the flow and the reason are the
  * same.
@@ -57,7 +57,10 @@ export const findGaps = (
   const imports = pointsOf('imports');
   const exports = pointsOf('exports');
 
-  const isPending = (day: string) => firstPendingDay !== undefined && day >= firstPendingDay;
+  const mayHideDaysNotPublished = granularity !== 'day';
+
+  const isPending = (day: string) =>
+    mayHideDaysNotPublished && firstPendingDay !== undefined && day >= firstPendingDay;
 
   const findMissingFlow = (day: string) => {
     const point = firstDayOf(day, granularity);
@@ -97,7 +100,14 @@ export const findGaps = (
  * @param day - First day of the point.
  * @param granularity - Size of the point.
  * @param gaps - Gaps of the period.
- * @returns Whether some of its days are not published yet.
+ * @param pendingDays - Days that are not whole yet, as YYYY-MM-DD.
+ * @returns Whether some of its days are not published yet, or are not whole.
  */
-export const isPartial = (day: string, granularity: Granularity, gaps: readonly Gap[]) =>
+export const isPartial = (
+  day: string,
+  granularity: Granularity,
+  gaps: readonly Gap[],
+  pendingDays: readonly string[],
+) =>
+  pendingDays.some((pendingDay) => firstDayOf(pendingDay, granularity) === day) ||
   gaps.some((gap) => gap.reason === 'not_published_yet' && overlapsPoint(gap, day, granularity));

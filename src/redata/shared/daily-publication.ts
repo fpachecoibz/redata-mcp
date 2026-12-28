@@ -7,7 +7,7 @@ import { requestIndicatorsInParts } from './request-in-parts.ts';
 /**
  * Data that is published every day.
  */
-type DailyData = 'demand' | 'generation';
+type DailyData = 'demand' | 'generation' | 'balearic_link';
 
 /**
  * Where REData publishes some daily data.
@@ -27,7 +27,23 @@ type Series = Readonly<{
 const seriesOf: Readonly<Record<DailyData, Series>> = {
   demand: { widget: 'demanda/evolucion', indicatorId: '10297' },
   generation: { widget: 'generacion/estructura-generacion', indicatorId: '10296' },
+  balearic_link: { widget: 'intercambios/enlace-baleares', indicatorId: '1473' },
 };
+
+/**
+ * What the daily data is asked for.
+ */
+type DailyQuery = Readonly<{
+  /**
+   * Spain or an electricity system, absent for the data that has only one region.
+   */
+  region?: Query['region'];
+
+  /**
+   * Range of days asked for.
+   */
+  period: Query['period'];
+}>;
 
 /**
  * Day with data.
@@ -77,7 +93,7 @@ export type DailyPublication = Readonly<{
  * Requests which of the last days have their data published.
  *
  * @param data - Data asked for.
- * @param query - Spain or an electricity system, and range of days asked for.
+ * @param query - Region, if the data has several, and range of days asked for.
  * @param today - Current day.
  * @returns The days with data and the pending ones, both empty for a period that is old enough to be
  * published whole.
@@ -85,19 +101,18 @@ export type DailyPublication = Readonly<{
  */
 export const requestDailyPublication = async (
   data: DailyData,
-  query: Pick<Query, 'region' | 'period'>,
+  query: DailyQuery,
   today: string,
 ): Promise<DailyPublication> => {
-  const { region, period } = query;
   const { widget, indicatorId } = seriesOf[data];
   const lastDays = { start: findFirstUnfinishedDay(today), end: today };
 
-  if (period.end < lastDays.start) {
+  if (query.period.end < lastDays.start) {
     return { daysWithData: [], pendingDays: [] };
   }
 
   const indicators = await requestIndicatorsInParts(widget, {
-    region,
+    ...query,
     period: lastDays,
     granularity: 'day',
   });

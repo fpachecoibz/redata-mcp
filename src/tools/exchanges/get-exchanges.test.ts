@@ -27,6 +27,14 @@ const addUpEachPoint = (exports: Values, imports: Values): Values =>
     ]),
   );
 
+const indicatorWith = (id: string, values: Values, lastUpdate?: string | number) => ({
+  id,
+  attributes: {
+    'last-update': lastUpdate,
+    values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
+  },
+});
+
 const borderWith = (
   balanceId: string,
   exports: Values,
@@ -34,16 +42,43 @@ const borderWith = (
   balance = addUpEachPoint(exports, imports),
 ) => ({
   included: [
-    { id: '10310', values: exports },
-    { id: '10309', values: imports },
-    { id: balanceId, values: balance },
-  ].map(({ id, values }) => ({
+    indicatorWith('10310', exports),
+    indicatorWith('10309', imports),
+    indicatorWith(balanceId, balance),
+  ],
+});
+
+const repeat = (value: number, points: readonly string[]): Values =>
+  Object.fromEntries(points.map((point) => [point, value]));
+
+const scheduledWithFrance = (points: readonly string[]) => ({
+  included: [
+    indicatorWith('102', repeat(-10, points)),
+    indicatorWith('98', repeat(40, points)),
+    indicatorWith('Francia', repeat(30, points)),
+  ],
+});
+
+/**
+ * Indicators of a group, as REData gives them.
+ */
+type Indicators = ReadonlyArray<ReturnType<typeof indicatorWith>>;
+
+const inGroups = (groups: Readonly<Record<string, Indicators>>) => ({
+  included: Object.entries(groups).map(([id, content]) => ({
     id,
-    attributes: {
-      values: Object.entries(values).map(([datetime, value]) => ({ value, datetime })),
-    },
+    attributes: { title: id, content },
   })),
 });
+
+const lastScheduledDays = (days: readonly string[], lastUpdate: string) =>
+  inGroups({
+    Francia: [
+      indicatorWith('102', repeat(-10, days), lastUpdate),
+      indicatorWith('98', repeat(40, days), lastUpdate),
+      indicatorWith('Francia', repeat(30, days), lastUpdate),
+    ],
+  });
 
 const publishedUntil = (day: string) =>
   borderWith(
@@ -783,6 +818,663 @@ describe('get_exchanges', () => {
     });
   });
 
+  describe('with scheduled exchanges', () => {
+    const yesterday = '2026-12-23T00:00:00.000+01:00';
+    const today = '2026-12-24T00:00:00.000+01:00';
+
+    test('returns those with one country, and says that they are scheduled', async () => {
+      respondWith({
+        'francia-frontera-programado': {
+          included: [
+            indicatorWith('102', {
+              '2024-01-01T00:00:00.000+01:00': -300000.5,
+              '2024-02-01T00:00:00.000+01:00': -100000,
+            }),
+            indicatorWith('98', {
+              '2024-01-01T00:00:00.000+01:00': 700000.25,
+              '2024-02-01T00:00:00.000+01:00': 50000,
+            }),
+            indicatorWith('Francia', {
+              '2024-01-01T00:00:00.000+01:00': 399999.75,
+              '2024-02-01T00:00:00.000+01:00': -50000,
+            }),
+          ],
+        },
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2024-01-01', end: '2024-02-29' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toEqual({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2024-01-01', end: '2024-02-29' },
+        granularity: 'month',
+        unit: 'MWh',
+        total: { imports: 750000.25, exports: 400000.5, netImports: 349999.75 },
+        points: [
+          {
+            time: '2024-01-01T00:00:00+01:00',
+            imports: 700000.25,
+            exports: 300000.5,
+            netImports: 399999.75,
+          },
+          {
+            time: '2024-02-01T00:00:00+01:00',
+            imports: 50000,
+            exports: 100000,
+            netImports: -50000,
+          },
+        ],
+        missing: [],
+      });
+    });
+
+    test('marks today as partial by day, and not the days before it', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([yesterday, today]),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday, today],
+          '2026-12-24T09:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-24' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toHaveProperty('points', [
+        { time: '2026-12-23T00:00:00+01:00', imports: 40, exports: 10, netImports: 30 },
+        {
+          time: '2026-12-24T00:00:00+01:00',
+          imports: 40,
+          exports: 10,
+          netImports: 30,
+          partial: true,
+        },
+      ]);
+      expect(result.structuredContent).toHaveProperty('missing', []);
+    });
+
+    test('marks the current month as partial until today is over, and not the ones before', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([
+          '2026-11-01T00:00:00.000+01:00',
+          '2026-12-01T00:00:00.000+01:00',
+        ]),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday, today],
+          '2026-12-24T09:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-11-01', end: '2026-12-24' },
+        granularity: 'month',
+      });
+
+      const figures = { imports: 40, exports: 10, netImports: 30 };
+
+      expect(result.structuredContent).toHaveProperty('points', [
+        { time: '2026-11-01T00:00:00+01:00', ...figures },
+        { time: '2026-12-01T00:00:00+01:00', ...figures, partial: true },
+      ]);
+      expect(result.structuredContent).toHaveProperty('missing', []);
+    });
+
+    test('lists as not published yet the days after the last one with data', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance(['2026-12-01T00:00:00.000+01:00']),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday],
+          '2026-12-24T00:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-01', end: '2026-12-31' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toMatchObject({ points: [{ imports: 40, partial: true }] });
+      expect(result.structuredContent).toHaveProperty('missing', [
+        unpublished('france', '2026-12-24', '2026-12-31'),
+      ]);
+    });
+
+    test('marks a day as partial when the last update came before it was over', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([yesterday]),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday],
+          '2026-12-23T23:55:32.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-24' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        points: [{ time: '2026-12-23T00:00:00+01:00', partial: true }],
+        missing: [unpublished('france', '2026-12-24', '2026-12-24')],
+      });
+    });
+
+    test('goes by the latest update of all the series, because one with no new data keeps its own', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([yesterday]),
+        'todas-fronteras-programados': inGroups({
+          Marruecos: [
+            indicatorWith('100', repeat(12.475, [yesterday]), '2026-12-23T23:55:32.000+01:00'),
+          ],
+          Andorra: [
+            indicatorWith(
+              '105',
+              repeat(-1352, [yesterday, today]),
+              '2026-12-24T02:56:34.000+01:00',
+            ),
+          ],
+        }),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-23' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toHaveProperty('points', [
+        { time: '2026-12-23T00:00:00+01:00', imports: 40, exports: 10, netImports: 30 },
+      ]);
+    });
+
+    test('does not go by a balance whose last update is not a date', async () => {
+      respondWith({
+        'andorra-frontera-programado': {
+          included: [indicatorWith('105', repeat(-1352, [yesterday]))],
+        },
+        'todas-fronteras-programados': inGroups({
+          Andorra: [
+            indicatorWith('105', repeat(-1352, [yesterday]), '2026-12-23T23:55:32.000+01:00'),
+            indicatorWith('Andorra', repeat(-1352, [yesterday]), 1),
+          ],
+        }),
+      });
+
+      const result = await getExchanges({
+        country: 'andorra',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-23' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        points: [{ exports: 1352, partial: true }],
+      });
+    });
+
+    test('does not list as missing by day a figure that arrived after the last published day', async () => {
+      respondWith({
+        'francia-frontera-programado': scheduledWithFrance([yesterday, today]),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday],
+          '2026-12-24T00:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-24' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        points: [
+          { time: '2026-12-23T00:00:00+01:00' },
+          { time: '2026-12-24T00:00:00+01:00', imports: 40, partial: true },
+        ],
+        missing: [],
+      });
+    });
+
+    test('lists a direction with no figure as missing, also in the last days', async () => {
+      respondWith({
+        'andorra-frontera-programado': {
+          included: [
+            indicatorWith('105', repeat(-1352, [yesterday, today])),
+            indicatorWith('Andorra', repeat(-1352, [yesterday, today])),
+          ],
+        },
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday, today],
+          '2026-12-24T09:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'andorra',
+        kind: 'scheduled',
+        period: { start: '2026-12-23', end: '2026-12-24' },
+        granularity: 'day',
+      });
+
+      expect(result.structuredContent).toHaveProperty('missing', [
+        {
+          country: 'andorra',
+          flow: 'imports',
+          start: '2026-12-23',
+          end: '2026-12-24',
+          reason: 'no_data',
+        },
+      ]);
+    });
+
+    test('gives the total of Spain and each country when no country is given', async () => {
+      const start = '2024-01-01T00:00:00.000+01:00';
+
+      respondWith({
+        'francia-frontera-programado': {
+          included: [
+            indicatorWith('102', { [start]: -100 }),
+            indicatorWith('98', { [start]: 300.5 }),
+            indicatorWith('Francia', { [start]: 200.5 }),
+          ],
+        },
+        'portugal-frontera-programado': {
+          included: [
+            indicatorWith('103', { [start]: -900 }),
+            indicatorWith('99', { [start]: 50 }),
+            indicatorWith('Portugal', { [start]: -850 }),
+          ],
+        },
+        'marruecos-frontera-programado': {
+          included: [
+            indicatorWith('104', { [start]: -400 }),
+            indicatorWith('100', { [start]: 10 }),
+            indicatorWith('Marruecos', { [start]: -390 }),
+          ],
+        },
+        'andorra-frontera-programado': {
+          included: [
+            indicatorWith('105', { [start]: -20 }),
+            indicatorWith('Andorra', { [start]: -20 }),
+          ],
+        },
+      });
+
+      const result = await getExchanges({
+        kind: 'scheduled',
+        period: { start: '2024-01-01', end: '2024-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        country: 'all',
+        kind: 'scheduled',
+        total: { imports: 360.5, exports: 1420, netImports: -1059.5 },
+        countries: {
+          france: { imports: 300.5, exports: 100, netImports: 200.5 },
+          portugal: { imports: 50, exports: 900, netImports: -850 },
+          morocco: { imports: 10, exports: 400, netImports: -390 },
+          andorra: { exports: 20, netImports: -20 },
+        },
+      });
+    });
+
+    test('says which is the last day with data for dates still to come', async () => {
+      respondWith({
+        'francia-frontera-programado': noData(),
+        'todas-fronteras-programados': lastScheduledDays(
+          [yesterday, today],
+          '2026-12-24T09:12:40.000+01:00',
+        ),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        kind: 'scheduled',
+        period: { start: '2026-12-25', end: '2026-12-31' },
+        granularity: 'day',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no scheduled exchange data for "france" from 2026-12-25 to 2026-12-31 yet. Scheduled exchanges are published up to today, and the last day with data is 2026-12-24. Use it or an earlier day as "end".',
+      );
+    });
+
+    test('asks for other dates when a period in the past has no data', async () => {
+      respondWith({ 'marruecos-frontera-programado': noData() });
+
+      const result = await getExchanges({
+        country: 'morocco',
+        kind: 'scheduled',
+        period: { start: '2024-03-01', end: '2024-03-01' },
+        granularity: 'day',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no scheduled exchange data for "morocco" from 2024-03-01 to 2024-03-01. Use other dates.',
+      );
+    });
+
+    test.each([
+      ['day', { start: '2013-12-31', end: '2014-01-31' }],
+      ['month', { start: '2013-12-01', end: '2014-01-31' }],
+      ['year', { start: '2013-01-01', end: '2014-12-31' }],
+    ])('rejects a period by %s before 2014', async (granularity, period) => {
+      const fetch = respondWith({});
+
+      const result = await getExchanges({ kind: 'scheduled', period, granularity });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        `Scheduled exchange data with granularity "${granularity}" starts on 2014-01-01. Use that date or a later one as "start".`,
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with power lines', () => {
+    const year2024 = '2024-01-01T00:00:00.000+01:00';
+    const year2025 = '2025-01-01T00:00:00.000+01:00';
+    const twoYears = { start: '2024-01-01', end: '2025-12-31' };
+
+    test('answers about one line, with its name and its country, which can be left out', async () => {
+      respondWith({
+        'lineas-francia': inGroups({
+          'Santa Llogaia - Baixas': [
+            indicatorWith('1555', { [year2024]: -2000.5, [year2025]: -1000 }),
+            indicatorWith('1534', { [year2024]: 3000, [year2025]: 500 }),
+            indicatorWith('Santa Llogaia - Baixas', { [year2024]: 999.5, [year2025]: -500 }),
+          ],
+          'Vic-Baixas': [
+            indicatorWith('1556', { [year2024]: -7 }),
+            indicatorWith('1535', { [year2024]: 9 }),
+            indicatorWith('Vic-Baixas', { [year2024]: 2 }),
+          ],
+        }),
+      });
+
+      const result = await getExchanges({
+        line: 'santa_llogaia_baixas',
+        period: twoYears,
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toEqual({
+        country: 'france',
+        line: 'santa_llogaia_baixas',
+        name: 'Santa Llogaia - Baixas',
+        period: twoYears,
+        granularity: 'year',
+        unit: 'MWh',
+        total: { imports: 3500, exports: 3000.5, netImports: 499.5 },
+        points: [
+          { time: '2024-01-01T00:00:00+01:00', imports: 3000, exports: 2000.5, netImports: 999.5 },
+          { time: '2025-01-01T00:00:00+01:00', imports: 500, exports: 1000, netImports: -500 },
+        ],
+        missing: [],
+      });
+    });
+
+    test('lists the parts of the period with no figure for the line', async () => {
+      respondWith({
+        'lineas-francia': inGroups({
+          'Santa Llogaia - Baixas': [
+            indicatorWith('1534', { [year2025]: 500 }),
+            indicatorWith('Santa Llogaia - Baixas', { [year2025]: 500 }),
+          ],
+          'Vic-Baixas': [
+            indicatorWith('1556', repeat(-7, [year2024, year2025])),
+            indicatorWith('1535', repeat(9, [year2024, year2025])),
+          ],
+        }),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        line: 'santa_llogaia_baixas',
+        period: twoYears,
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toHaveProperty('missing', [
+        {
+          country: 'france',
+          flow: 'both',
+          start: '2024-01-01',
+          end: '2024-12-31',
+          reason: 'no_data',
+        },
+        {
+          country: 'france',
+          flow: 'exports',
+          start: '2025-01-01',
+          end: '2025-12-31',
+          reason: 'no_data',
+        },
+      ]);
+    });
+
+    test('says up to which day a line goes in the current month', async () => {
+      const december = '2026-12-01T00:00:00.000+01:00';
+
+      respondWith({
+        'lineas-andorra': inGroups({
+          'Adrall - Margineda': [
+            indicatorWith('1549', { [december]: -8000 }),
+            indicatorWith('1528', { [december]: 0 }),
+            indicatorWith('Adrall - Margineda', { [december]: -8000 }),
+          ],
+        }),
+        'frontera-fisicos': publishedUntil('2026-12-10'),
+      });
+
+      const result = await getExchanges({
+        line: 'adrall_margineda',
+        period: { start: '2026-12-01', end: '2026-12-24' },
+        granularity: 'month',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        country: 'andorra',
+        points: [{ exports: 8000, partial: true }],
+        missing: [unpublished('andorra', '2026-12-11', '2026-12-24')],
+      });
+    });
+
+    test('adds to the exchanges with a country the total of each line, from the one that carries the most', async () => {
+      const points = ['2024-01-01T00:00:00.000+01:00', '2024-02-01T00:00:00.000+01:00'];
+
+      respondWith({
+        'francia-frontera': borderWith('Francia', repeat(-300, points), repeat(500.5, points)),
+        'lineas-francia': inGroups({
+          'Arkale - Argia': [
+            indicatorWith('1551', repeat(0, points)),
+            indicatorWith('1530', repeat(110, points)),
+            indicatorWith('Arkale - Argia', repeat(110, points)),
+          ],
+          'Hernani - Argia': [
+            indicatorWith('1552', repeat(-200, points)),
+            indicatorWith('1531', repeat(90.5, points)),
+            indicatorWith('Hernani - Argia', repeat(-109.5, points)),
+          ],
+          'Vic-Baixas': [
+            indicatorWith('1556', repeat(-100, points)),
+            indicatorWith('1535', repeat(300, points)),
+            indicatorWith('Vic-Baixas', repeat(200, points)),
+          ],
+          'Santa Llogaia - Baixas': [],
+        }),
+      });
+
+      const result = await getExchanges({
+        country: 'france',
+        line: 'all',
+        period: { start: '2024-01-01', end: '2024-02-29' },
+        granularity: 'month',
+      });
+
+      const figures = { imports: 500.5, exports: 300, netImports: 200.5 };
+
+      expect(result.structuredContent).toEqual({
+        country: 'france',
+        line: 'all',
+        period: { start: '2024-01-01', end: '2024-02-29' },
+        granularity: 'month',
+        unit: 'MWh',
+        total: { imports: 1001, exports: 600, netImports: 401 },
+        lines: [
+          { line: 'vic_baixas', name: 'Vic-Baixas', imports: 600, exports: 200, netImports: 400 },
+          {
+            line: 'hernani_argia',
+            name: 'Hernani - Argia',
+            imports: 181,
+            exports: 400,
+            netImports: -219,
+          },
+          {
+            line: 'arkale_argia',
+            name: 'Arkale - Argia',
+            imports: 220,
+            exports: 0,
+            netImports: 220,
+          },
+        ],
+        points: [
+          { time: '2024-01-01T00:00:00+01:00', ...figures },
+          { time: '2024-02-01T00:00:00+01:00', ...figures },
+        ],
+        missing: [],
+      });
+    });
+
+    test('marks the lines that lack a figure for some day of the period, and only those', async () => {
+      const points = [year2024, year2025];
+
+      respondWith({
+        'portugal-frontera': borderWith('Portugal', repeat(-30, points), repeat(20, points)),
+        'lineas-portugal': inGroups({
+          'Cartelle - Lindoso': [
+            indicatorWith('1557', repeat(-15, points)),
+            indicatorWith('1536', repeat(10, points)),
+          ],
+          'Rosal - Ficalho': [
+            indicatorWith('1568', repeat(-5, points)),
+            indicatorWith('1547', { [year2024]: 4 }),
+          ],
+        }),
+      });
+
+      const result = await getExchanges({
+        country: 'portugal',
+        line: 'all',
+        period: twoYears,
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toHaveProperty('lines', [
+        { line: 'cartelle_lindoso', name: 'Cartelle - Lindoso', imports: 20, exports: 30 },
+        { line: 'rosal_ficalho', name: 'Rosal - Ficalho', imports: 4, exports: 10, partial: true },
+      ]);
+      expect(result.structuredContent).toHaveProperty('missing', []);
+    });
+
+    test('marks every line as partial while the last days are not published', async () => {
+      const start = '2026-01-01T00:00:00.000+01:00';
+
+      respondWith({
+        'marruecos-frontera': borderWith('Marruecos', { [start]: -3000 }, { [start]: 10 }),
+        'lineas-marruecos': inGroups({
+          'P. de la Cruz - Melloussa': [
+            indicatorWith('1569', { [start]: -3000 }),
+            indicatorWith('1548', { [start]: 10 }),
+            indicatorWith('P. de la Cruz - Melloussa', { [start]: -2990 }),
+          ],
+        }),
+        'frontera-fisicos': publishedUntil('2026-12-10'),
+      });
+
+      const result = await getExchanges({
+        country: 'morocco',
+        line: 'all',
+        period: { start: '2026-01-01', end: '2026-12-24' },
+        granularity: 'year',
+      });
+
+      expect(result.structuredContent).toMatchObject({
+        lines: [{ line: 'puerto_de_la_cruz_melloussa', exports: 3000, partial: true }],
+        points: [{ partial: true }],
+        missing: [unpublished('morocco', '2026-12-11', '2026-12-24')],
+      });
+    });
+
+    test('says that a line has no data in the period', async () => {
+      respondWith({
+        'lineas-francia': inGroups({
+          'Santa Llogaia - Baixas': [],
+          'Vic-Baixas': [indicatorWith('1556', { '2010-01-01T00:00:00.000+01:00': -807680 })],
+        }),
+      });
+
+      const result = await getExchanges({
+        line: 'santa_llogaia_baixas',
+        period: { start: '2010-01-01', end: '2010-12-31' },
+        granularity: 'year',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no exchange data for "santa_llogaia_baixas" from 2010-01-01 to 2010-12-31. Use other dates.',
+      );
+    });
+
+    test.each([
+      [
+        'scheduled exchanges by line',
+        { country: 'france', kind: 'scheduled', line: 'all' },
+        'There are no scheduled exchanges by line. Use kind "physical", or leave "line" out.',
+      ],
+      [
+        'all the lines without a country',
+        { line: 'all' },
+        'With "all" as "line", "country" must be one country: "france", "portugal", "morocco" or "andorra".',
+      ],
+      [
+        'a line with another country',
+        { country: 'france', line: 'rosal_ficalho' },
+        'The line "rosal_ficalho" is with "portugal", not with "france". Use "portugal" as "country", or leave it out.',
+      ],
+    ])('rejects %s, and says what to change', async (_case, args, message) => {
+      const fetch = respondWith({});
+
+      const result = await getExchanges({ ...args, period: twoYears, granularity: 'year' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(message);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
   test('gives the same answer as text, without the fields that are absent', async () => {
     respondWith({
       'marruecos-frontera': borderWith(
@@ -820,7 +1512,7 @@ describe('get_exchanges', () => {
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
       description:
-        'How much electricity Spain imports from and exports to France, Portugal, Morocco and Andorra over a period, and the net balance: the total, each country, and the evolution by day, month or year. Use it for questions about electricity imports, exports, cross-border exchanges, or how much Spain buys from or sells to another country. To compare countries, leave "country" out: one call gives them all. Each point has its own countries when there are 31 points or fewer; for a longer series of one country, ask for that country. The figures are physical flows, the electricity that crossed the border, not commercial contracts. They are published about two weeks late: "missing" says which days are not there yet. It does not cover scheduled exchanges, each power line, the link with the Balearic Islands, hourly data or the value in euros.',
+        'How much electricity Spain imports from and exports to France, Portugal, Morocco and Andorra over a period, and the net balance: the total, each country, each power line across the border, and the evolution by day, month or year. Use it for questions about electricity imports, exports, cross-border exchanges or interconnections, or how much Spain buys from or sells to another country. There are two kinds of figures. "physical", the default, is the electricity that crossed the border. It is published about two weeks late: "missing" says which days are not there yet. "scheduled" is the electricity that was agreed to be exchanged, mostly by buying and selling in the markets. It reaches today, whose figures can still change. They differ because electricity does not follow contracts: it spreads over all the lines, so what is bought from one country can cross another border. To compare both, make a call for each with the same days, up to the last one with physical figures. To compare countries, leave "country" out: one call gives them all. Each point has its own countries when there are 31 points or fewer; for a longer series of one country, ask for that country. To know which line carries the most, ask for a country with "line": "all"; for the evolution of a line, ask for that line. For the link between the mainland and the Balearic Islands, use get_balearic_link. It does not cover hourly data, the capacity of the interconnections or the value in euros.',
       inputSchema: {
         required: ['period', 'granularity'],
         properties: {
@@ -830,9 +1522,43 @@ describe('get_exchanges', () => {
             description:
               'Country on the other side of the border. "all", the default, gives the total of Spain and each country, so one call is enough to compare them.',
           },
+          kind: {
+            default: 'physical',
+            enum: ['physical', 'scheduled'],
+            description:
+              'What the figures measure. "physical", the default: electricity that crossed the border, for how much really flowed. "scheduled": electricity that was agreed to be exchanged, for what was bought, sold or planned. Scheduled data starts in 2014 and reaches today.',
+          },
+          line: {
+            enum: [
+              'all',
+              'irun_errondenia',
+              'arkale_argia',
+              'hernani_argia',
+              'biescas_pragneres',
+              'benos_lac_d_oo',
+              'santa_llogaia_baixas',
+              'vic_baixas',
+              'cartelle_lindoso',
+              'conchas_lindoso',
+              'aldeadavila_lagoaca',
+              'aldeadavila_pocinho_1',
+              'aldeadavila_pocinho_2',
+              'saucelle_pocinho',
+              'cedillo_falagueira',
+              'badajoz_alcacovas',
+              'brovales_alqueva',
+              'encinasola_barrancos',
+              'puebla_de_guzman_tavira',
+              'rosal_ficalho',
+              'puerto_de_la_cruz_melloussa',
+              'adrall_margineda',
+            ],
+            description:
+              'Power line across the border, named after the places at its ends, the one in Spain first. "all" adds the total of each line of the country in "country", which is required then. With one line, the whole answer is about it, and "country" can be left out. Only for "physical". Leave it out when the question is not about lines.',
+          },
           period: {
             description:
-              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years. Data starts in 2011 by day, and in 1990 by month and year.',
+              'Range of days, in Madrid time. With granularity "month" or "year" it must cover whole months or years, and the current one can end today. Limits: 366 days, 24 months or 5 years. Data starts in 2011 by day, and in 1990 by month and year. Scheduled exchanges start in 2014.',
             required: ['start', 'end'],
             properties: {
               start: { description: 'First day, as YYYY-MM-DD.' },
@@ -860,15 +1586,15 @@ describe('get_exchanges', () => {
     const figures = {
       imports: {
         description:
-          'Electricity that entered Spain, as a positive number. Absent when it is missing.',
+          'Electricity that entered Spain, or that was agreed to enter it when "kind" is "scheduled", as a positive number. Absent when it is missing.',
       },
       exports: {
         description:
-          'Electricity that left Spain, as a positive number. Absent when it is missing.',
+          'Electricity that left Spain, or that was agreed to leave it when "kind" is "scheduled", as a positive number. Absent when it is missing.',
       },
       netImports: {
         description:
-          'Published net balance, or the sum of several. Positive: Spain imported more than it exported. Negative: it exported more. It can be there when "imports" or "exports" is not. Absent when none is published.',
+          'Published net balance, or the sum of several. Positive: more imports than exports. Negative: more exports than imports. It can be there when "imports" or "exports" is not. Absent when none is published.',
       },
     };
 
@@ -877,13 +1603,43 @@ describe('get_exchanges', () => {
         country: {
           description: 'Country that Spain exchanges electricity with, or "all" of them.',
         },
+        kind: {
+          description:
+            'Present when all the figures are electricity that was agreed to be exchanged. Absent when they are electricity that crossed the border.',
+        },
+        line: {
+          description:
+            'Power line that the whole answer is about, or "all" when "lines" has those of the country. Absent when no line was asked for.',
+        },
+        name: {
+          description:
+            'Name of the line, as Red Eléctrica publishes it. Present when the whole answer is about one line.',
+        },
         period: { description: 'Range of days, in Madrid time.' },
         granularity: { description: 'Size of each point.' },
         unit: { description: 'Unit of all the figures.' },
         total: {
           description:
-            'Exchanges of all the points together. "imports" and "exports" do not include what is in "missing".',
+            'Exchanges of all the points together: those of the line when "line" is one, and those of the whole border otherwise. "imports" and "exports" do not include what is in "missing".',
           properties: figures,
+        },
+        lines: {
+          description:
+            'Exchanges through each line of the country in all the points together, from the line that carried the most, imports plus exports, to the one that carried the least. Present when "line" is "all". A line with no data at all is left out.',
+          items: {
+            properties: {
+              line: {
+                description:
+                  'Power line across the border, named after the places at its ends, the one in Spain first.',
+              },
+              name: { description: 'Name of the line, as Red Eléctrica publishes it.' },
+              ...figures,
+              partial: {
+                description:
+                  'Present when the line has no figure for imports, exports or both on some day of the period. To know which days, ask for that line.',
+              },
+            },
+          },
         },
         countries: {
           description:
@@ -891,7 +1647,8 @@ describe('get_exchanges', () => {
           additionalProperties: { properties: figures },
         },
         points: {
-          description: 'Exchanges over time, in order. A point with no data at all is left out.',
+          description:
+            'Exchanges over time, in order: those of the line when "line" is one, and those of the whole border otherwise. A point with no data at all is left out.',
           items: {
             properties: {
               time: { description: 'Start of the point, in ISO 8601 with the Madrid offset.' },
@@ -903,14 +1660,14 @@ describe('get_exchanges', () => {
               },
               partial: {
                 description:
-                  'Present when the point does not have all its data yet, such as the current month: "missing" says which days are not there. Its figures, and those of the whole period, will change.',
+                  'Present when the point does not have all its data yet, such as the current month: some of its days are not published, which "missing" lists, or were not over at the last update. Its figures, and those of the whole period, will change.',
               },
             },
           },
         },
         missing: {
           description:
-            'Parts of the period with no figure for imports, exports or both, for each country asked for. The balance can be there all the same. Empty when nothing is missing.',
+            'Parts of the period with no figure for imports, exports or both, for each country asked for, or for the line when "line" is one. The balance can be there all the same. Empty when nothing is missing.',
           items: {
             properties: {
               country: { description: 'Country whose data is missing.' },
@@ -919,7 +1676,7 @@ describe('get_exchanges', () => {
               end: { description: 'Last day, included, as YYYY-MM-DD.' },
               reason: {
                 description:
-                  'Why it is missing. "not_published_yet": the days are recent or still to come, and exchanges are published about two weeks late. "no_data": there is no figure for those days, which is not the same as a zero.',
+                  'Why it is missing. "not_published_yet": the days are recent or still to come. Physical exchanges are published about two weeks late, and scheduled ones reach today. "no_data": there is no figure for those days, which is not the same as a zero.',
               },
             },
           },

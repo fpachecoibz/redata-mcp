@@ -4,7 +4,7 @@
 [![CI](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/fpachecoibz/redata-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, cross-border exchanges, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
+[MCP](https://modelcontextprotocol.io) server for the [REData API](https://www.ree.es/en/datos/apidata) of Red Eléctrica, the operator of the Spanish electricity system. Ask your AI assistant about electricity demand and why it changes, the consumption of industry and services, generation, storage, peaks and records, CO2 emissions, exchanges with other countries and with the Balearic Islands, the transmission grid, prices and what they are made of, and the adjustment services that keep the grid stable.
 
 > This is an unofficial project, not affiliated with or endorsed by Red Eléctrica.
 
@@ -19,7 +19,8 @@
 | `get_storage`             | How much electricity pumped hydro and batteries gave back to the grid and took from it, and how generation, storage, exchanges and demand add up                                                    |
 | `get_peaks`               | When electricity demand and renewable generation were at their highest: the all-time records, and the peak of a month, a winter or a year                                                           |
 | `get_emissions`           | How much CO2 is emitted by generating electricity, how much comes from each technology, and the emissions per MWh                                                                                   |
-| `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance                                                                                 |
+| `get_exchanges`           | How much electricity Spain imported from and exported to France, Portugal, Morocco and Andorra, and the net balance: what was scheduled, what crossed the border, and through which lines           |
+| `get_balearic_link`       | How much electricity the mainland sends to the Balearic Islands, and how it has changed                                                                                                             |
 | `get_grid_performance`    | How reliable the transmission grid is: how many outages there were, how much electricity was not supplied, how long the average interruption was, and what part of the grid was unavailable and why |
 | `get_grid_size`           | How many kilometers of lines the transmission grid has, by voltage, and how much it has grown                                                                                                       |
 | `get_prices`              | How much electricity costs: the regulated tariff (PVPC) and the spot market price, now, tomorrow, on past days, and on average by month or year                                                     |
@@ -121,10 +122,18 @@ REData limits how much can be asked in a short time. After many questions in a r
 
 ### `get_exchanges`
 
-- **Regions:** the whole country.
-- **Detail:** by day since 2011, and by month or year since 1990.
-- **Delay:** published about two weeks late.
-- **Physical exchanges:** the figures are the electricity that crossed the border.
+- **Regions:** the whole country, with each country on the other side of the border.
+- **Detail:** by day, month or year.
+- **Physical exchanges:** the electricity that crossed the border, by day since 2011, and by month or year since 1990. Published about two weeks late.
+- **Scheduled exchanges:** the electricity that was agreed to be exchanged, mostly by buying and selling in the markets, since 2014. They reach today, whose figures can still change and are marked as partial.
+- **Lines:** the physical exchanges of each of the 21 lines that cross the border, with the same dates and delay. It gives the total of every line with a country, or the evolution of one line.
+
+### `get_balearic_link`
+
+- **Regions:** the link between the mainland and the Balearic Islands.
+- **Detail:** by day, month or year since November 2011.
+- **Delay:** the figures reach today, which can still change and is marked as partial.
+- **Net figure:** what the mainland sends minus what it receives, in MWh. It does not tell what went in each direction.
 
 ### `get_grid_performance`
 
