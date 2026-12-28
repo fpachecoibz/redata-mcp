@@ -152,14 +152,15 @@ const leaveOutDaysNotAskedFor = (
 };
 
 /**
- * Requests a widget to REData, with a single request.
+ * Requests a widget whose points can be of days before the period, such as the record in force at the
+ * end of it, with a single request.
  *
  * @param widget - Path of the widget: its category and its name.
- * @param query - Region, period and granularity of the data.
- * @returns The indicators of the widget that have data, if any.
+ * @param query - Region, period and granularity to ask for.
+ * @returns The indicators of the widget that have data, if any, with every point that REData gives.
  * @throws {Error} If REData fails, or does not answer before the deadline of the call.
  */
-export const requestIndicators = async (
+export const requestIndicatorsOfAnyDay = async (
   widget: string,
   query: WidgetQuery,
 ): Promise<readonly Indicator[]> => {
@@ -202,10 +203,32 @@ export const requestIndicators = async (
   return takeOutOfGroups(data).map(({ id, attributes }) => ({
     id,
     lastUpdate: attributes['last-update'],
-    points: leaveOutDaysNotAskedFor(toPoints(attributes.values), query),
+    points: toPoints(attributes.values),
     records: {
       winter: toPoints(attributes.maxValueWinter ?? []),
       summer: toPoints(attributes.maxValueSummer ?? []),
     },
+  }));
+};
+
+/**
+ * Requests a widget to REData, with a single request.
+ *
+ * @param widget - Path of the widget: its category and its name.
+ * @param query - Region, period and granularity of the data.
+ * @returns The indicators of the widget that have data, if any, with the points of the period.
+ * @throws {Error} If REData fails, or does not answer before the deadline of the call.
+ */
+export const requestIndicators = async (
+  widget: string,
+  query: WidgetQuery,
+): Promise<readonly Indicator[]> => {
+  const indicators = await requestIndicatorsOfAnyDay(widget, query);
+
+  return indicators.map(({ id, lastUpdate, points, records }) => ({
+    id,
+    lastUpdate,
+    points: leaveOutDaysNotAskedFor(points, query),
+    records,
   }));
 };

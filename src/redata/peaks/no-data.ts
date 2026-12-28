@@ -16,6 +16,7 @@ export const noRecordsError = () =>
 const names: Readonly<Record<PeakMetric, string>> = {
   demand: 'demand',
   renewable_generation: 'renewable generation',
+  emission_free_generation: 'emission-free generation',
 };
 
 /**

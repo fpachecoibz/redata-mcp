@@ -10,7 +10,7 @@ export const peaksQuerySchema = z.object({
    * What the peaks are the highest values of.
    */
   metric: peakMetricSchema.describe(
-    'What to look for the highest value of: "demand", the electricity consumed, or "renewable_generation", the electricity generated from renewable sources.',
+    'What to look for the highest value of: "demand", the electricity consumed; "renewable_generation", the electricity generated from renewable sources; or "emission_free_generation", the electricity generated without emitting CO2, which is the renewable one and nuclear.',
   ),
 
   /**
@@ -28,6 +28,6 @@ export const peaksQuerySchema = z.object({
   period: periodSchema
     .optional()
     .describe(
-      'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, and have 24 months at most.',
+      'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, or on 2014-01-01 for "emission_free_generation", and have 24 months at most.',
     ),
 });

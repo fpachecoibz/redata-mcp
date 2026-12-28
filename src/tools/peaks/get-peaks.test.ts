@@ -396,6 +396,32 @@ describe('get_peaks', () => {
     });
   });
 
+  test('returns the day with the most emission-free generation, without power, basis or the generation that emits CO2', async () => {
+    respondWith({
+      'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith({
+        '1': {
+          ...eachDayOf2026('2026-01-01', '2026-02-28', 500000),
+          '2026-01-09T00:00:00.000+01:00': 782345.6785,
+          '2026-02-03T00:00:00.000+01:00': 760000.5,
+        },
+        '2': eachDayOf2026('2026-01-01', '2026-02-28', 900000),
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'emission_free_generation',
+      period: { start: '2026-01-01', end: '2026-02-28' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'emission_free_generation',
+      region: 'spain',
+      period: { start: '2026-01-01', end: '2026-02-28' },
+      day: { region: 'spain', time: '2026-01-09T00:00:00+01:00', energy: 782345.679, unit: 'MWh' },
+      missing: [],
+    });
+  });
+
   test('rounds the energy to three decimals only after finding the highest day', async () => {
     respondWith({
       'generacion/evolucion-renovable-no-renovable': bodyWith({
@@ -460,6 +486,32 @@ describe('get_peaks', () => {
     });
 
     expect(result.structuredContent).toMatchObject({
+      partial: true,
+      missing: [{ start: '2026-11-30', end: '2026-11-30' }],
+    });
+  });
+
+  test('gives the emission-free peak so far of a month, with the days that only have generation that emits CO2 as missing', async () => {
+    respondWith({
+      'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith({
+        '1': {
+          ...eachDayOf2026('2026-11-01', '2026-11-29', 400000),
+          '2026-11-12T00:00:00.000+01:00': 640000.5,
+        },
+        '2': eachDayOf2026('2026-11-01', '2026-11-30', 300000),
+      }),
+    });
+
+    const result = await getPeaks({
+      metric: 'emission_free_generation',
+      period: { start: '2026-11-01', end: '2026-11-30' },
+    });
+
+    expect(result.structuredContent).toEqual({
+      metric: 'emission_free_generation',
+      region: 'spain',
+      period: { start: '2026-11-01', end: '2026-11-30' },
+      day: { region: 'spain', time: '2026-11-12T00:00:00+01:00', energy: 640000.5, unit: 'MWh' },
       partial: true,
       missing: [{ start: '2026-11-30', end: '2026-11-30' }],
     });
@@ -618,7 +670,40 @@ describe('get_peaks', () => {
       );
     });
 
+    test('returns the all-time record of emission-free generation, of the mainland for Spain', async () => {
+      respondWith({
+        'generacion/maxima-sin-emisiones-historico': bodyWith({
+          '1738': { '2026-01-09T00:00:00.000+01:00': 774695.139 },
+        }),
+      });
+
+      const result = await getPeaks({ metric: 'emission_free_generation' });
+
+      expect(result.structuredContent).toEqual({
+        metric: 'emission_free_generation',
+        region: 'spain',
+        day: {
+          region: 'mainland',
+          time: '2026-01-09T00:00:00+01:00',
+          energy: 774695.139,
+          unit: 'MWh',
+        },
+      });
+    });
+
+    test('fails when REData does not give the record of emission-free generation', async () => {
+      respondWith({ 'generacion/maxima-sin-emisiones-historico': noData() });
+
+      const result = await getPeaks({ metric: 'emission_free_generation' });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The data source (REData) did not give the all-time records. The request is valid: try again in a few minutes, or ask for the peaks of a "period".',
+      );
+    });
+
     test.each([
+      ['emission_free_generation', 'generacion/maxima-sin-emisiones-historico'],
       ['demand', 'demanda/potencia-maxima-instantanea'],
       ['demand', 'demanda/demanda-maxima-horaria'],
       ['demand', 'demanda/demanda-maxima-diaria'],
@@ -707,6 +792,25 @@ describe('get_peaks', () => {
       },
     );
 
+    test('says that there is no emission-free data in a period with only generation that emits CO2', async () => {
+      respondWith({
+        'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith({
+          '2': eachDayOf2026('2026-03-01', '2026-03-31', 620.5),
+        }),
+      });
+
+      const result = await getPeaks({
+        metric: 'emission_free_generation',
+        region: 'ceuta',
+        period: { start: '2026-03-01', end: '2026-03-31' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'There is no emission-free generation data for "ceuta" from 2026-03-01 to 2026-03-31. Use other dates.',
+      );
+    });
+
     test('says so for an old period without inventing a reason', async () => {
       respondWith({
         'demanda/demanda-maxima-horaria': noData(),
@@ -786,19 +890,58 @@ describe('get_peaks', () => {
       expect(textOf(result)).toBe(message);
       expect(fetch).not.toHaveBeenCalled();
     });
+
+    test('rejects a period of emission-free generation that starts before 2014', async () => {
+      const fetch = respondWith({});
+
+      const result = await getPeaks({
+        metric: 'emission_free_generation',
+        period: { start: '2013-12-01', end: '2014-02-28' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe(
+        'The peaks of a period start on 2014-01-01. Use that date or a later one as "start", or leave "period" out for the all-time record.',
+      );
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  test.each([
+    ['renewable_generation', 'generacion/evolucion-renovable-no-renovable', '10299', '2011'],
+    [
+      'emission_free_generation',
+      'generacion/evolucion-estructura-generacion-emisiones-asociadas',
+      '1',
+      '2014',
+    ],
+  ])('accepts a period of %s that starts on its first day', async (metric, widget, id, year) => {
+    respondWith({
+      [widget]: bodyWith({ [id]: { [`${year}-01-01T00:00:00.000+01:00`]: 498902.676 } }),
+    });
+
+    const result = await getPeaks({
+      metric,
+      period: { start: `${year}-01-01`, end: `${year}-01-31` },
+    });
+
+    expect(result.structuredContent).toMatchObject({
+      day: { time: `${year}-01-01T00:00:00+01:00`, energy: 498902.676 },
+    });
   });
 
   test('tells the LLM when to use it and how to fill it in', async () => {
     expect(await findTool()).toMatchObject({
+      title: 'Peaks of demand, renewable generation and emission-free generation',
       description:
-        'When electricity demand or renewable generation was at its highest in Spain, or in one part of it, and how high it was: the all-time record, or the peak of a period such as a year or a winter. Use it for questions about records, peaks, or the day with the highest consumption or the most renewable generation. Leave "period" out for the all-time record. For a winter, ask for 1 December to the end of February, across two years; for a summer, 1 June to 30 September. Demand has up to three peaks, which measure different things: "power" is the highest instant, in MW; "hour" and "day" are the hour and the day with the most electricity consumed, in MWh. Renewable generation only has the day. Each peak has its own "region": the highest power only exists for the mainland, and for "spain" the highest power, the highest hour and the all-time records of demand are those of the mainland. The figures reach today or a couple of days ago, so the last days may have no data yet. For the highest and lowest hours of a given day, use get_demand; for the highest demand expected in the next hours, get_demand_forecast; for prices, get_prices; for the total and the emission-free generation by hour, get_generation. It does not cover minimums, other forecasts or records by technology.',
+        'When electricity demand, renewable generation or emission-free generation was at its highest in Spain, or in one part of it, and how high it was: the all-time record, or the peak of a period such as a year or a winter. Use it for questions about records, peaks, or the day with the highest consumption or the most renewable or emission-free generation. Emission-free generation is the one that does not emit CO2: the renewable one and nuclear. Leave "period" out for the all-time record. For a winter, ask for 1 December to the end of February, across two years; for a summer, 1 June to 30 September. Demand has up to three peaks, which measure different things: "power" is the highest instant, in MW; "hour" and "day" are the hour and the day with the most electricity consumed, in MWh. Renewable and emission-free generation only have the day. Each peak has its own "region": the highest power only exists for the mainland, and for "spain" the highest power, the highest hour and the all-time records of demand and of emission-free generation are those of the mainland. The figures reach today or a couple of days ago, so the last days may have no data yet. For the highest and lowest hours of a given day, use get_demand; for the highest demand expected in the next hours, get_demand_forecast; for prices, get_prices; for the total and the emission-free generation by hour, get_generation. It does not cover minimums, other forecasts or records by technology.',
       inputSchema: {
         required: ['metric'],
         properties: {
           metric: {
-            enum: ['demand', 'renewable_generation'],
+            enum: ['demand', 'renewable_generation', 'emission_free_generation'],
             description:
-              'What to look for the highest value of: "demand", the electricity consumed, or "renewable_generation", the electricity generated from renewable sources.',
+              'What to look for the highest value of: "demand", the electricity consumed; "renewable_generation", the electricity generated from renewable sources; or "emission_free_generation", the electricity generated without emitting CO2, which is the renewable one and nuclear.',
           },
           region: {
             enum: ['spain', 'mainland', 'canary_islands', 'balearic_islands', 'ceuta', 'melilla'],
@@ -808,7 +951,7 @@ describe('get_peaks', () => {
           },
           period: {
             description:
-              'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, and have 24 months at most.',
+              'Range of days to look for the peak in, in Madrid time. Leave it out for the all-time record. It must cover whole months, and the current one can end today. It can start on 2011-01-01 at the earliest, or on 2014-01-01 for "emission_free_generation", and have 24 months at most.',
             required: ['start', 'end'],
             properties: {
               start: { description: 'First day, as YYYY-MM-DD.' },
@@ -847,7 +990,7 @@ describe('get_peaks', () => {
       time: { description: 'Start of the day, in ISO 8601 with the Madrid offset.' },
       energy: {
         description:
-          'Electricity consumed in that day, or generated from renewable sources in it, according to "metric".',
+          'Electricity consumed in that day, or generated in it from renewable sources or without emitting CO2, according to "metric".',
       },
     };
 
@@ -891,15 +1034,24 @@ describe('get_peaks', () => {
         },
         day: {
           description:
-            'Day with the highest demand or renewable generation. The first one if several tie.',
+            'Day with the highest demand, renewable generation or emission-free generation. The first one if several tie.',
           properties: {
             region: {
               description:
-                'Part of Spain that consumed or generated it. The all-time record of demand of "spain" is that of "mainland".',
+                'Part of Spain that consumed or generated it. The all-time records of demand and of emission-free generation of "spain" are those of "mainland".',
             },
             ...dayFields,
             unit: { description: 'Unit of "energy".' },
-            ...seasonsWith(dayFields),
+            winter: {
+              description:
+                'All-time record of the months from October to May. Only without a period, and not for emission-free generation, which has none.',
+              properties: dayFields,
+            },
+            summer: {
+              description:
+                'All-time record of the months from June to September. Only without a period, and not for emission-free generation, which has none.',
+              properties: dayFields,
+            },
           },
         },
         partial: {

@@ -1,6 +1,6 @@
 import type { Period } from '../shared/period.schema.ts';
 import { getLastYear } from '../shared/periods.ts';
-import { requestIndicators } from '../shared/request.ts';
+import { requestIndicators, requestIndicatorsOfAnyDay } from '../shared/request.ts';
 import { findHighest } from './highest.ts';
 import type { Figure } from './highest.ts';
 import { noRecordsError } from './no-data.ts';
@@ -60,12 +60,13 @@ const requestPeaks = async (
 };
 
 /**
- * Finds the region whose demand peaks REData publishes, which has none of all of Spain.
+ * Finds the region whose peaks REData publishes, for the demand and the emission-free generation,
+ * which have none of all of Spain.
  *
  * @param region - Part of Spain asked for.
  * @returns The mainland for Spain, or the same region.
  */
-export const findRegionWithDemandPeaks = (region: PeaksRegion) =>
+export const findRegionWithPeaks = (region: PeaksRegion) =>
   region === 'spain' ? 'mainland' : region;
 
 /**
@@ -137,4 +138,36 @@ export const requestRecords = async (
   }
 
   return { highest, winter, summer };
+};
+
+const emissionFreeRecordId = '1738';
+
+/**
+ * Requests the all-time record of emission-free generation, which REData publishes without those of
+ * winter and summer.
+ *
+ * @param region - Part of Spain, except all of it, which has no record.
+ * @param today - Current day.
+ * @returns The day of the record and its figure.
+ * @throws {Error} If REData fails or does not give it.
+ */
+export const requestEmissionFreeRecord = async (
+  region: Exclude<PeaksRegion, 'spain'>,
+  today: string,
+): Promise<Figure> => {
+  const scope = region === 'mainland' ? {} : { region };
+
+  const indicators = await requestIndicatorsOfAnyDay('generacion/maxima-sin-emisiones-historico', {
+    ...scope,
+    period: { start: getLastYear(today).start, end: today },
+    granularity: 'year',
+  });
+
+  const record = indicators.find(({ id }) => id === emissionFreeRecordId)?.points.at(0);
+
+  if (!record) {
+    throw noRecordsError();
+  }
+
+  return record;
 };

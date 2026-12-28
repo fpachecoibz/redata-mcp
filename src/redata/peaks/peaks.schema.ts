@@ -12,6 +12,12 @@ const winterDescription =
 const summerDescription =
   'All-time record of the months from June to September. Only without a period.';
 
+const winterDayDescription =
+  'All-time record of the months from October to May. Only without a period, and not for emission-free generation, which has none.';
+
+const summerDayDescription =
+  'All-time record of the months from June to September. Only without a period, and not for emission-free generation, which has none.';
+
 /**
  * Moment with the highest power.
  */
@@ -56,17 +62,18 @@ const highestDaySchema = z.object({
   time: timeSchema.describe('Start of the day, in ISO 8601 with the Madrid offset.'),
 
   /**
-   * Electricity consumed in that day, or generated from renewable sources.
+   * Electricity consumed in that day, or generated from renewable sources or without emitting CO2.
    */
   energy: z
     .number()
     .describe(
-      'Electricity consumed in that day, or generated from renewable sources in it, according to "metric".',
+      'Electricity consumed in that day, or generated in it from renewable sources or without emitting CO2, according to "metric".',
     ),
 });
 
 /**
- * When the demand or the renewable generation of a region was at its highest.
+ * When the demand, the renewable generation or the emission-free generation of a region was at its
+ * highest.
  */
 export const peaksSchema = z.object({
   /**
@@ -91,7 +98,7 @@ export const peaksSchema = z.object({
     ),
 
   /**
-   * What the figures of demand measure, absent for the renewable generation.
+   * What the figures of demand measure, absent for the other metrics.
    */
   basis: z
     .literal('metered')
@@ -165,7 +172,8 @@ export const peaksSchema = z.object({
     ),
 
   /**
-   * Day with the highest demand or renewable generation, absent when no day has data yet.
+   * Day with the highest demand, renewable generation or emission-free generation, absent when no day
+   * has data yet.
    */
   day: highestDaySchema
     .extend({
@@ -173,7 +181,7 @@ export const peaksSchema = z.object({
        * Part of Spain that consumed or generated it.
        */
       region: peaksRegionSchema.describe(
-        'Part of Spain that consumed or generated it. The all-time record of demand of "spain" is that of "mainland".',
+        'Part of Spain that consumed or generated it. The all-time records of demand and of emission-free generation of "spain" are those of "mainland".',
       ),
 
       /**
@@ -182,17 +190,21 @@ export const peaksSchema = z.object({
       unit: z.literal('MWh').describe('Unit of "energy".'),
 
       /**
-       * All-time record of winter, absent when a period is asked for.
+       * All-time record of winter, absent for the emission-free generation or when a period is asked
+       * for.
        */
-      winter: highestDaySchema.optional().describe(winterDescription),
+      winter: highestDaySchema.optional().describe(winterDayDescription),
 
       /**
-       * All-time record of summer, absent when a period is asked for.
+       * All-time record of summer, absent for the emission-free generation or when a period is asked
+       * for.
        */
-      summer: highestDaySchema.optional().describe(summerDescription),
+      summer: highestDaySchema.optional().describe(summerDayDescription),
     })
     .optional()
-    .describe('Day with the highest demand or renewable generation. The first one if several tie.'),
+    .describe(
+      'Day with the highest demand, renewable generation or emission-free generation. The first one if several tie.',
+    ),
 
   /**
    * Present when the peaks can still change, because some days are not there yet or are not whole.
@@ -215,6 +227,7 @@ export const peaksSchema = z.object({
 });
 
 /**
- * When the demand or the renewable generation of a region was at its highest.
+ * When the demand, the renewable generation or the emission-free generation of a region was at its
+ * highest.
  */
 export type Peaks = Readonly<z.infer<typeof peaksSchema>>;

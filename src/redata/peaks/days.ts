@@ -24,6 +24,10 @@ const seriesOf: Readonly<Record<PeakMetric, Series>> = {
     widget: 'generacion/evolucion-renovable-no-renovable',
     indicatorId: '10299',
   },
+  emission_free_generation: {
+    widget: 'generacion/evolucion-estructura-generacion-emisiones-asociadas',
+    indicatorId: '1',
+  },
 };
 
 /**

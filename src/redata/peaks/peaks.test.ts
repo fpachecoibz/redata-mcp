@@ -326,6 +326,40 @@ describe('getPeaks', () => {
       expect(day).toMatchObject({ time: '2026-07-01T00:00:00+02:00', energy: 598113.684 });
     });
 
+    test.each([
+      ['spain', ''],
+      ['mainland', '&geo_trunc=electric_system&geo_limit=peninsular&geo_ids=8741'],
+      ['canary_islands', canaryIslands],
+    ] as const)(
+      'finds the emission-free peak of %s among its own days, and asks for nothing else',
+      async (region, scope) => {
+        const requestedUrls = respondWith({
+          'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith('1', {
+            '2026-03-04T00:00:00.000+01:00': 700000.5,
+            '2026-03-05T00:00:00.000+01:00': 650000.25,
+          }),
+        });
+
+        const period = { start: '2026-03-01', end: '2026-03-31' };
+        const { day } = await getPeaks({ metric: 'emission_free_generation', region, period });
+
+        expect(requestedUrls).toEqual([
+          urlOf(
+            'generacion/evolucion-estructura-generacion-emisiones-asociadas',
+            period,
+            'day',
+            scope,
+          ),
+        ]);
+        expect(day).toEqual({
+          region,
+          time: '2026-03-04T00:00:00+01:00',
+          energy: 700000.5,
+          unit: 'MWh',
+        });
+      },
+    );
+
     test('returns a power already reached today, and marks the period as partial', async () => {
       respondWith({
         'demanda/potencia-maxima-instantanea': bodyWith('1606', {
@@ -392,6 +426,20 @@ describe('getPeaks', () => {
           '2027-01-01T08:12:20.000+01:00',
           undefined,
         ],
+        [
+          'emission_free_generation',
+          'marks it as partial',
+          'was not over',
+          '2026-12-31T18:29:30.000+01:00',
+          true,
+        ],
+        [
+          'emission_free_generation',
+          'does not mark it',
+          'was over',
+          '2027-01-01T08:12:20.000+01:00',
+          undefined,
+        ],
       ] as const)(
         'for %s, %s when that day %s at the last update of REData',
         async (metric, _mark, _state, lastUpdate, expected) => {
@@ -402,6 +450,11 @@ describe('getPeaks', () => {
             'demanda/evolucion': bodyWith('10297', daysOfDecember, lastUpdate),
             'generacion/evolucion-renovable-no-renovable': bodyWith(
               '10299',
+              daysOfDecember,
+              lastUpdate,
+            ),
+            'generacion/evolucion-estructura-generacion-emisiones-asociadas': bodyWith(
+              '1',
               daysOfDecember,
               lastUpdate,
             ),
@@ -549,6 +602,43 @@ describe('getPeaks', () => {
         },
       });
     });
+
+    test.each([
+      ['spain', 'mainland', ''],
+      ['mainland', 'mainland', ''],
+      ['canary_islands', 'canary_islands', canaryIslands],
+      ['ceuta', 'ceuta', '&geo_trunc=electric_system&geo_limit=ceuta&geo_ids=8744'],
+    ] as const)(
+      'returns the emission-free record in force today for %s, that of %s, however old it is and without winter or summer',
+      async (region, regionOfRecord, scope) => {
+        const requestedUrls = respondWith({
+          'generacion/maxima-sin-emisiones-historico': bodyWith('1738', {
+            '2019-12-12T00:00:00.000+01:00': 3194.5224,
+          }),
+        });
+
+        const answer = await getPeaks({ metric: 'emission_free_generation', region });
+
+        expect(requestedUrls).toEqual([
+          urlOf(
+            'generacion/maxima-sin-emisiones-historico',
+            { start: '2025-01-01', end: '2026-12-25' },
+            'year',
+            scope,
+          ),
+        ]);
+        expect(answer).toEqual({
+          metric: 'emission_free_generation',
+          region,
+          day: {
+            region: regionOfRecord,
+            time: '2019-12-12T00:00:00+01:00',
+            energy: 3194.522,
+            unit: 'MWh',
+          },
+        });
+      },
+    );
 
     test.each([
       ['spain', '1823', ''],
