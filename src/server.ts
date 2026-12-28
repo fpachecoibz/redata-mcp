@@ -17,6 +17,7 @@ import { registerGetGridSize } from './tools/grid-size/get-grid-size.ts';
 import { registerGetPeaks } from './tools/peaks/get-peaks.ts';
 import { registerGetPriceBreakdown } from './tools/price-breakdown/get-price-breakdown.ts';
 import { registerGetPrices } from './tools/prices/get-prices.ts';
+import { registerGetRegionComparison } from './tools/region-comparison/get-region-comparison.ts';
 import { registerGetStorage } from './tools/storage/get-storage.ts';
 import { registerGetTransmissionLosses } from './tools/transmission-losses/get-transmission-losses.ts';
 
@@ -42,6 +43,7 @@ export const createServer = () => {
   registerGetBusinessDemand(server);
   registerGetGeneration(server);
   registerGetStorage(server);
+  registerGetRegionComparison(server);
   registerGetPeaks(server);
   registerGetEmissions(server);
   registerGetExchanges(server);

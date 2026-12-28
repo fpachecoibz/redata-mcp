@@ -1,6 +1,6 @@
-import { firstDayByDay } from '../shared/limits.ts';
+import { checkWholePeriod, firstDayByDay } from '../shared/limits.ts';
 import type { Period } from '../shared/period.schema.ts';
-import { countPoints, firstDayOf, lastDayOf } from '../shared/periods.ts';
+import { countPoints } from '../shared/periods.ts';
 
 const checkHasStarted = ({ start, end }: Period, today: string) => {
   if (start > today) {
@@ -14,18 +14,6 @@ const checkStart = ({ start }: Period) => {
   if (start < firstDayByDay) {
     throw new Error(
       `The peaks of a period start on ${firstDayByDay}. Use that date or a later one as "start", or leave "period" out for the all-time record.`,
-    );
-  }
-};
-
-const checkWholeMonthsToAvoidLosingPeaks = (period: Period, today: string) => {
-  const start = firstDayOf(period.start, 'month');
-  const end = lastDayOf(period.end, 'month');
-  const endLeavesDataOut = period.end !== end && period.end < today;
-
-  if (period.start !== start || endLeavesDataOut) {
-    throw new Error(
-      `The period cuts a month. It must cover whole months, except the current one, which can end today: use ${start} to ${end}.`,
     );
   }
 };
@@ -52,6 +40,6 @@ const checkLength = (period: Period) => {
 export const checkPeriod = (period: Period, today: string) => {
   checkHasStarted(period, today);
   checkStart(period);
-  checkWholeMonthsToAvoidLosingPeaks(period, today);
+  checkWholePeriod(period, 'month', today);
   checkLength(period);
 };

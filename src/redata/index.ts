@@ -92,6 +92,10 @@ export { priceBreakdownSchema } from './price-breakdown/price-breakdown.schema.t
 export type { PriceBreakdown } from './price-breakdown/price-breakdown.schema.ts';
 export { getPriceBreakdown } from './price-breakdown/price-breakdown.ts';
 export type { PriceBreakdownQuery } from './price-breakdown/published-prices.ts';
+export { regionComparisonSchema } from './region-comparison/region-comparison.schema.ts';
+export type { RegionComparison } from './region-comparison/region-comparison.schema.ts';
+export { getRegionComparison } from './region-comparison/region-comparison.ts';
+export type { RegionComparisonQuery } from './region-comparison/region-comparison.ts';
 export { storageSchema } from './storage/storage.schema.ts';
 export type { Storage } from './storage/storage.schema.ts';
 export { getStorage } from './storage/storage.ts';

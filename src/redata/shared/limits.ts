@@ -85,27 +85,43 @@ export const checkStartToAvoidFalseOutage = (
 };
 
 /**
- * Checks that REData can answer about the years of a period, for the data that is asked for without a
- * granularity because it only exists by year.
+ * Checks that a period covers whole months or years, for the data that is asked for without a
+ * granularity.
  *
  * @param period - Range of days to check.
+ * @param size - What the period cannot cut.
+ * @param today - Current day.
+ * @throws {Error} If the period cuts a month or a year that is not the current one.
+ */
+export const checkWholePeriod = (period: Period, size: 'month' | 'year', today: string) => {
+  const wholePeriod = findWholePeriodIfCut(period, size, today);
+
+  if (wholePeriod) {
+    throw new Error(
+      `The period cuts a ${size}. It must cover whole ${size}s, except the current one, which can end today: use ${wholePeriod.start} to ${wholePeriod.end}.`,
+    );
+  }
+};
+
+/**
+ * Checks that REData can answer about the months or years of a period, for the data that is asked for
+ * without a granularity.
+ *
+ * @param period - Range of days to check.
+ * @param size - What the period cannot cut.
  * @param today - Current day.
  * @param data - Data asked for.
- * @throws {Error} If the period cuts a year or starts before the data.
+ * @throws {Error} If the period cuts a month or a year, or starts before the data.
  */
-export const checkYears = (
+export const checkMonthsOrYears = (
   period: Period,
+  size: 'month' | 'year',
   today: string,
   data: Pick<PeriodData, 'name' | 'firstDay'>,
 ) => {
   const { name, firstDay } = data;
-  const wholePeriod = findWholePeriodIfCut(period, 'year', today);
 
-  if (wholePeriod) {
-    throw new Error(
-      `The period cuts a year. It must cover whole years, except the current one, which can end today: use ${wholePeriod.start} to ${wholePeriod.end}.`,
-    );
-  }
+  checkWholePeriod(period, size, today);
 
   if (period.start < firstDay) {
     throw new Error(`${name} starts on ${firstDay}. Use that date or a later one as "start".`);
@@ -220,6 +236,11 @@ export const firstDayByMonthAndYear: Readonly<Record<Exclude<Region, Community>,
  * First day with data by day of every region that has it.
  */
 export const firstDayByDay = '2011-01-01';
+
+/**
+ * First day with data of the link between the mainland and the Balearic Islands.
+ */
+export const firstDayOfBalearicLink = '2011-11-01';
 
 const findFirstDay = ({ region, granularity }: Query, { communityStart }: Series) => {
   if (granularity === 'day') {
