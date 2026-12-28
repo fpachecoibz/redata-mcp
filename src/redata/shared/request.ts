@@ -25,8 +25,22 @@ const notAvailable =
 const tookTooLong =
   'The data source (REData) took too long to answer. The request is valid: try again, or use a shorter period.';
 
+const cancelled =
+  'The call was cancelled before the data source (REData) answered. The request is valid: make it again if the data is still needed.';
+
 const unexpected =
   'The data source (REData) gave an unexpected answer. The problem is not in the request, and changing it will not help.';
+
+const isTimeout = (reason: unknown) =>
+  reason instanceof DOMException && reason.name === 'TimeoutError';
+
+const explainFailure = ({ aborted, reason }: AbortSignal) => {
+  if (!aborted) {
+    return notAvailable;
+  }
+
+  return isTimeout(reason) ? tookTooLong : cancelled;
+};
 
 const send = async (url: URL, signal: AbortSignal) => {
   try {
@@ -36,7 +50,7 @@ const send = async (url: URL, signal: AbortSignal) => {
       return { status: response.status, text: await response.text() };
     });
   } catch (error) {
-    throw new Error(signal.aborted ? tookTooLong : notAvailable, { cause: error });
+    throw new Error(explainFailure(signal), { cause: error });
   }
 };
 
