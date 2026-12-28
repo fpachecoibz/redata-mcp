@@ -9,7 +9,7 @@ import { isMonthOrYear } from './month-or-year.ts';
 import { findHourOrDay, findPoints } from './points.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 import type { Prices } from './prices.schema.ts';
-import { summarize } from './summary.ts';
+import { summarize, summarizeSpot } from './summary.ts';
 
 /**
  * Period and granularity of the prices to get.
@@ -90,7 +90,7 @@ export const getPrices = asCall(async (query: PricesQuery): Promise<Prices> => {
     current: findHourOrDay([currentHour], prices),
     summary: {
       pvpc: summarize(hours, prices.pvpc, granularity),
-      spot: summarize(hours, prices.spot, granularity),
+      spot: summarizeSpot(hours, prices.spot, granularity),
     },
     points,
     missing: [

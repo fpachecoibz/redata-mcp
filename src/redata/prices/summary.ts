@@ -4,6 +4,7 @@ import { isMonthOrYear } from './month-or-year.ts';
 import { groupByPoint } from './points.ts';
 import type { PriceGranularity } from './price-granularity.schema.ts';
 import type { Prices } from './prices.schema.ts';
+import { countZeroAndNegativeHours } from './zero-and-negative-hours.ts';
 
 /**
  * Average and extremes of one price over a period.
@@ -79,4 +80,22 @@ export const summarize = (
     ...findExtremes(findWhole(hours, prices, 'hour')),
     ...(isMonthOrYear(granularity) && findExtremeDaysAndMonths(hours, prices)),
   };
+};
+
+/**
+ * Summarizes the spot price over a period.
+ *
+ * @param hours - Start of each hour of the period, in order.
+ * @param prices - Spot price of each hour.
+ * @param granularity - Size of each point.
+ * @returns The summary of any price, and the hours at zero or below. Absent when no hour has a price.
+ */
+export const summarizeSpot = (
+  hours: readonly string[],
+  prices: HourlyPrices,
+  granularity: PriceGranularity,
+): Prices['summary']['spot'] => {
+  const summary = summarize(hours, prices, granularity);
+
+  return summary && { ...summary, ...countZeroAndNegativeHours(hours, prices) };
 };

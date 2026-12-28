@@ -298,6 +298,117 @@ describe('getPrices', () => {
       partial: true,
       min: { time: '2026-04-12T15:00:00+02:00', price: -4.5 },
       max: { time: '2026-04-12T16:00:00+02:00', price: 3 },
+      hoursWithNegativeSpot: 1,
+      hoursWithZeroSpot: 1,
+    });
+  });
+
+  describe('hours with a spot price of zero or below', () => {
+    const windyDay = inQuarters({
+      ...everyHour('2026-01-01', '+01:00', 20),
+      ...everyHour('2026-01-01', '+01:00', 0, [11, 12]),
+      ...everyHour('2026-01-01', '+01:00', -4.5, [13, 15]),
+    });
+
+    test.each(['hour', 'day', 'month', 'year'] as const)(
+      'counts those of the period in its summary, by %s',
+      async (granularity) => {
+        respondWith({ spot: windyDay });
+
+        const { summary } = await getPrices({ period: onlyDay('2026-01-01'), granularity });
+
+        expect(summary.spot).toMatchObject({ hoursWithNegativeSpot: 3, hoursWithZeroSpot: 2 });
+      },
+    );
+
+    test.each([
+      ['day', '2025-12-31', '2026-01-01'],
+      ['month', '2025-12-01', '2026-01-31'],
+      ['year', '2025-01-01', '2026-01-31'],
+    ] as const)('counts those of each %s in its point', async (granularity, start, end) => {
+      const lastDayOfTheYear = inQuarters(everyHour('2025-12-31', '+01:00', -1, [0, 3]));
+
+      const pricesByRequest: Readonly<Record<string, Values>> = {
+        '2025-12-31': { ...lastDayOfTheYear, ...windyDay },
+        '2025-12-01': lastDayOfTheYear,
+        '2026-01-01': windyDay,
+      };
+
+      respondToEachRequest((firstDay) =>
+        Response.json({ included: [indicatorWith('600', pricesByRequest[firstDay] ?? {})] }),
+      );
+
+      const { points } = await getPrices({ period: { start, end }, granularity });
+
+      expect(points).toMatchObject([
+        { hoursWithNegativeSpot: 4, hoursWithZeroSpot: 0 },
+        { hoursWithNegativeSpot: 3, hoursWithZeroSpot: 2 },
+      ]);
+    });
+
+    test('takes as zero the hours that round to it, as they are given by hour', async () => {
+      const spot = {
+        '2026-01-01T00:00:00.000+01:00': -0.01,
+        '2026-01-01T00:15:00.000+01:00': 0,
+        '2026-01-01T00:30:00.000+01:00': 0,
+        '2026-01-01T00:45:00.000+01:00': 0,
+        '2026-01-01T01:00:00.000+01:00': 0.01,
+        '2026-01-01T01:15:00.000+01:00': 0,
+        '2026-01-01T01:30:00.000+01:00': 0,
+        '2026-01-01T01:45:00.000+01:00': 0,
+        '2026-01-01T02:00:00.000+01:00': -0.01,
+        '2026-01-01T02:15:00.000+01:00': -0.01,
+        '2026-01-01T02:30:00.000+01:00': -0.01,
+        '2026-01-01T02:45:00.000+01:00': 0,
+      };
+
+      respondWith({ spot });
+
+      const { points, summary } = await getPrices({
+        period: onlyDay('2026-01-01'),
+        granularity: 'hour',
+      });
+
+      expect(points.map((point) => point.spot)).toEqual([0, 0, -0.01]);
+      expect(summary.spot).toMatchObject({ hoursWithNegativeSpot: 1, hoursWithZeroSpot: 2 });
+    });
+
+    test('leaves out the hours that lack a quarter', async () => {
+      const {
+        '2026-01-01T11:15:00.000+01:00': _zero,
+        '2026-01-01T13:15:00.000+01:00': _negative,
+        ...spot
+      } = windyDay;
+
+      respondWith({ spot });
+
+      const { points, summary } = await getPrices({
+        period: onlyDay('2026-01-01'),
+        granularity: 'day',
+      });
+
+      const counts = { partial: true, hoursWithNegativeSpot: 2, hoursWithZeroSpot: 1 };
+
+      expect(points).toMatchObject([counts]);
+      expect(summary.spot).toMatchObject(counts);
+    });
+
+    test.each([
+      ['there is no spot price', { pvpc: everyHour('2026-01-01', '+01:00', 0) }],
+      ['no hour is whole', { spot: { '2026-01-01T00:00:00.000+01:00': -1 } }],
+    ])('gives no count when %s', async (_case, prices) => {
+      respondWith(prices);
+
+      const { points, summary } = await getPrices({
+        period: onlyDay('2026-01-01'),
+        granularity: 'day',
+      });
+
+      expect(points).toHaveLength(1);
+      expect(points[0]).not.toHaveProperty('hoursWithNegativeSpot');
+      expect(points[0]).not.toHaveProperty('hoursWithZeroSpot');
+      expect(summary).not.toHaveProperty('spot.hoursWithNegativeSpot');
+      expect(summary).not.toHaveProperty('spot.hoursWithZeroSpot');
     });
   });
 
@@ -330,7 +441,15 @@ describe('getPrices', () => {
 
       const { points } = await getPrices({ period: onlyDay('2025-11-12'), granularity: 'day' });
 
-      expect(points).toEqual([{ time: '2025-11-12T00:00:00+01:00', spot: 50, partial: true }]);
+      expect(points).toEqual([
+        {
+          time: '2025-11-12T00:00:00+01:00',
+          spot: 50,
+          hoursWithNegativeSpot: 0,
+          hoursWithZeroSpot: 0,
+          partial: true,
+        },
+      ]);
     });
   });
 
@@ -386,7 +505,14 @@ describe('getPrices', () => {
 
     const { points } = await getPrices({ period: onlyDay('2026-03-29'), granularity: 'day' });
 
-    expect(points).toEqual([{ time: '2026-03-29T00:00:00+01:00', spot: 100 }]);
+    expect(points).toEqual([
+      {
+        time: '2026-03-29T00:00:00+01:00',
+        spot: 100,
+        hoursWithNegativeSpot: 0,
+        hoursWithZeroSpot: 0,
+      },
+    ]);
   });
 
   describe('by day, over a day of 25 hours', () => {
@@ -401,7 +527,14 @@ describe('getPrices', () => {
 
       const { points } = await getPrices({ period: onlyDay('2025-10-26'), granularity: 'day' });
 
-      expect(points).toEqual([{ time: '2025-10-26T00:00:00+02:00', spot: 110 }]);
+      expect(points).toEqual([
+        {
+          time: '2025-10-26T00:00:00+02:00',
+          spot: 110,
+          hoursWithNegativeSpot: 0,
+          hoursWithZeroSpot: 0,
+        },
+      ]);
     });
 
     test('averages the period over its hours, not over its days', async () => {
