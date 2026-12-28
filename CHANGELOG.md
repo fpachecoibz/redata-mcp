@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/fpachecoibz/redata-mcp/compare/v0.11.0...v0.11.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* stop suggesting periods without data for peaks ([#67](https://github.com/fpachecoibz/redata-mcp/issues/67)) ([2b8d7ae](https://github.com/fpachecoibz/redata-mcp/commit/2b8d7aeba26aa6be52ca1a97b07c97b02004d0d1))
+* suggest periods with data that the tool accepts ([#63](https://github.com/fpachecoibz/redata-mcp/issues/63)) ([369cd80](https://github.com/fpachecoibz/redata-mcp/commit/369cd80a1c4fbd66650ff40c43b3101b5a1d28e3))
+* tell gaps in exchanges from days not published yet ([#66](https://github.com/fpachecoibz/redata-mcp/issues/66)) ([f4f0c4e](https://github.com/fpachecoibz/redata-mcp/commit/f4f0c4ec7c4da898132b6726ff5cdfd2f30240eb))
+
 ## [0.11.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.10.0...v0.11.0) (2026-12-28)
 
 
