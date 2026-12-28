@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.7.0...v0.8.0) (2026-12-28)
+
+
+### Features
+
+* add business demand tool ([#41](https://github.com/fpachecoibz/redata-mcp/issues/41)) ([2817095](https://github.com/fpachecoibz/redata-mcp/commit/2817095042badb5d7f81925e4825f46cb848f24f))
+* add emission-free generation, also by hour ([#44](https://github.com/fpachecoibz/redata-mcp/issues/44)) ([8e5d785](https://github.com/fpachecoibz/redata-mcp/commit/8e5d7850392b780609733d80e04072f070b3d051))
+* add scheduled exchanges, power lines and the Balearic link ([#43](https://github.com/fpachecoibz/redata-mcp/issues/43)) ([32885c2](https://github.com/fpachecoibz/redata-mcp/commit/32885c20addd219c8dadb005f7719c34bbf61a18))
+* add transmission losses tool ([#45](https://github.com/fpachecoibz/redata-mcp/issues/45)) ([1129299](https://github.com/fpachecoibz/redata-mcp/commit/1129299c6ab061bddbf0f687751e5f633d71543c))
+
 ## [0.7.0](https://github.com/fpachecoibz/redata-mcp/compare/v0.6.0...v0.7.0) (2026-12-27)
 
 
