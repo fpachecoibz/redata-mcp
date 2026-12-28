@@ -12,6 +12,11 @@ type HeldRequest = Readonly<{
   widget: string | undefined;
 
   /**
+   * Signal that aborts the request.
+   */
+  signal: AbortSignal | null | undefined;
+
+  /**
    * Answers the request.
    */
   answer: (response: Response) => void;
@@ -30,7 +35,11 @@ const holdRequests = () => {
           reject(new DOMException('Aborted.', 'AbortError'));
         });
 
-        requests.push({ widget: pathname.split('/').at(-1), answer: resolve });
+        requests.push({
+          widget: pathname.split('/').at(-1),
+          signal: init?.signal,
+          answer: resolve,
+        });
 
         return promise;
       },
@@ -43,12 +52,29 @@ const holdRequests = () => {
 
 const withoutData = () => Response.json({ included: [] });
 
+const demandOfJanuary = () =>
+  Response.json({
+    included: [
+      {
+        id: '10297',
+        attributes: {
+          values: [{ value: 22431084.482, datetime: '2024-01-01T00:00:00.000+01:00' }],
+        },
+      },
+    ],
+  });
+
 const failed = () => new Response('<html>Error</html>', { status: 503 });
 
 const letRequestsGoOut = async () => Bun.sleep(0);
 
 const pricesOfAYear = {
   period: { start: '2024-01-01', end: '2024-12-31' },
+  granularity: 'month',
+} as const;
+
+const pricesOfTwoYears = {
+  period: { start: '2023-01-01', end: '2024-12-31' },
   granularity: 'month',
 } as const;
 
@@ -91,10 +117,7 @@ describe('the requests of a call', () => {
 
   test('are cancelled when one fails, and make room for those of the other calls', async () => {
     const requests = holdRequests();
-    const prices = getPrices({
-      period: { start: '2023-01-01', end: '2024-12-31' },
-      granularity: 'month',
-    });
+    const prices = getPrices(pricesOfTwoYears);
 
     await letRequestsGoOut();
 
@@ -107,18 +130,7 @@ describe('the requests of a call', () => {
 
     const widgets = requests.map(({ widget }) => widget);
 
-    requests.at(-1)?.answer(
-      Response.json({
-        included: [
-          {
-            id: '10297',
-            attributes: {
-              values: [{ value: 22431084.482, datetime: '2024-01-01T00:00:00.000+01:00' }],
-            },
-          },
-        ],
-      }),
-    );
+    requests.at(-1)?.answer(demandOfJanuary());
 
     expect(widgets.slice(0, 12)).toEqual(
       Array.from({ length: 12 }, () => 'precios-mercados-tiempo-real'),
@@ -150,5 +162,33 @@ describe('the requests of a call', () => {
     await expect(prices).rejects.toThrow('There is no price data');
 
     expect(requests.map(({ widget }) => widget)).not.toContain('evolucion');
+  });
+
+  test('are aborted or never sent when the caller cancels, and make room for those of the other calls', async () => {
+    const caller = new AbortController();
+    const requests = holdRequests();
+    const prices = getPrices(pricesOfTwoYears, caller.signal);
+
+    await letRequestsGoOut();
+
+    const demand = getDemand(demandOfAMonth);
+
+    caller.abort();
+
+    await expect(prices).rejects.toThrow('cancelled');
+    await letRequestsGoOut();
+
+    const sent = requests.map(({ widget, signal }) => ({ widget, isAborted: signal?.aborted }));
+
+    requests.at(-1)?.answer(demandOfJanuary());
+
+    expect(sent).toEqual([
+      ...Array.from({ length: 12 }, () => ({
+        widget: 'precios-mercados-tiempo-real',
+        isAborted: true,
+      })),
+      { widget: 'evolucion', isAborted: false },
+    ]);
+    expect(await demand).toMatchObject({ total: 22431084.482 });
   });
 });

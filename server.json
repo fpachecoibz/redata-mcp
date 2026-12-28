@@ -3,6 +3,7 @@
   "name": "io.github.fpachecoibz/redata-mcp",
   "title": "REData: Spanish electricity data",
   "description": "Unofficial server for Red Eléctrica's API: Spain's demand, generation, grid, losses, CO2 and prices",
+  "websiteUrl": "https://github.com/fpachecoibz/redata-mcp#readme",
   "repository": {
     "url": "https://github.com/fpachecoibz/redata-mcp",
     "source": "github"

@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 
 import instructions from '../INSTRUCTIONS.md' with { type: 'text' };
 import packageJson from '../package.json' with { type: 'json' };
+import serverJson from '../server.json' with { type: 'json' };
 import { registerGetAdjustmentServices } from './tools/adjustment-services/get-adjustment-services.ts';
 import { registerGetBalearicLink } from './tools/balearic-link/get-balearic-link.ts';
 import { registerGetBusinessDemand } from './tools/business-demand/get-business-demand.ts';
@@ -26,7 +27,12 @@ import { registerGetTransmissionLosses } from './tools/transmission-losses/get-t
  */
 export const createServer = () => {
   const server = new McpServer(
-    { name: packageJson.name, version: packageJson.version },
+    {
+      name: packageJson.name,
+      title: serverJson.title,
+      version: packageJson.version,
+      websiteUrl: packageJson.homepage,
+    },
     { instructions },
   );
 

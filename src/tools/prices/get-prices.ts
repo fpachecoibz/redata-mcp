@@ -12,12 +12,13 @@ export const registerGetPrices = (server: McpServer) => {
   server.registerTool(
     'get_prices',
     {
+      title: 'Electricity prices',
       description:
         'How much electricity costs in Spain: the PVPC, which is the regulated tariff that households can choose, and the spot market price, which is the wholesale one, by hour or as averages by day, month or year. It gives the price right now, the average of the period, and its cheapest and most expensive hour; by month or year, also its cheapest and most expensive day and month. Use it for questions about electricity prices now, tomorrow, on past days, or over months and years. For the price now or the cheapest hours, ask for the day with granularity "hour"; for how prices have moved over a week or a month, use "day"; for the months of a year, or the most expensive one, use "month"; for the price of a year, or how it has changed over several, use "year". What is marked as "partial" lacks part of its data: hours of the day, month, year or period, or quarters of an hour of the spot price. "missing" tells which hours of the period have no price. Do not compare it with something whole: for a month or a year, ask for the same days of both, such as 1 January to 25 December of each year, with one call for each. Prices are in €/MWh: divide by 1000 for €/kWh. The PVPC is not what a bill costs: it includes tolls and charges, but not taxes or the fixed charge for contracted power. For what the price is made of, or why it went up or down, use get_price_breakdown. It does not cover the tariffs of the free market, bills, forecasts or all-time price records.',
       inputSchema: pricesQuerySchema,
       outputSchema: pricesSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async (query) => ({ structuredContent: await getPrices(query) }),
+    async (query, { mcpReq }) => ({ structuredContent: await getPrices(query, mcpReq.signal) }),
   );
 };
