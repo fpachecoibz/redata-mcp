@@ -1,20 +1,30 @@
 name: Bug report
-description: Something does not work as expected.
+description: Something fails or does not work as it should.
 labels: [bug]
 body:
-  - type: textarea
-    id: description
+  - type: markdown
     attributes:
-      label: What happened?
-      description: What you did, what you expected and what you got instead.
-    validations:
-      required: true
+      value: You can write in English or Spanish. If the problem is a figure that looks wrong, use the form for that instead.
 
   - type: textarea
     id: reproduction
     attributes:
-      label: How to reproduce it
-      description: The tool and arguments used, or the prompt that triggers it.
+      label: What did you do?
+      description: What you asked your assistant, or the tool and its arguments if you know them.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
     validations:
       required: true
 
@@ -25,11 +35,23 @@ body:
       description: Remove any personal data first.
       render: text
 
+  - type: dropdown
+    id: installation
+    attributes:
+      label: How do you run the server?
+      options:
+        - Extension for Claude Desktop
+        - npx
+        - From a clone of the repository
+        - Another way
+    validations:
+      required: true
+
   - type: input
     id: version
     attributes:
       label: redata-mcp version
-      placeholder: 0.1.0
+      description: With npx, write "latest" if you do not know it.
     validations:
       required: true
 
@@ -37,14 +59,20 @@ body:
     id: client
     attributes:
       label: MCP client
-      placeholder: Claude Desktop, Cursor, VS Code…
+      placeholder: Claude Desktop, Claude Code, Cursor, VS Code…
     validations:
       required: true
 
   - type: input
-    id: environment
+    id: system
     attributes:
-      label: Operating system and Node.js version
-      placeholder: macOS 26, Node.js 24.0.0
+      label: Operating system
+      placeholder: macOS 26
     validations:
       required: true
+
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      description: What `node --version` says. The extension for Claude Desktop does not need it.

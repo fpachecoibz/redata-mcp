@@ -1,22 +1,32 @@
 name: Feature request
-description: Suggest a new tool or an improvement.
+description: Suggest a new tool, more data or another improvement.
 labels: [enhancement]
 body:
-  - type: textarea
-    id: problem
+  - type: markdown
     attributes:
-      label: What do you need?
-      description: The question you want to answer or the problem you run into.
+      value: You can write in English or Spanish.
+
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to ask or do?
+      description: For new data, write the questions as you would ask them to your assistant.
     validations:
       required: true
 
   - type: textarea
+    id: source
+    attributes:
+      label: Where does Red Eléctrica publish it?
+      description: For new data, a link to [its website](https://www.ree.es/en/datos/todate) or the endpoint of the [REData API](https://www.ree.es/en/datos/apidata). The server only has data from that API.
+
+  - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: How it could work. Link the REData endpoint if you know it.
+      label: How could it work?
+      description: Only if you have something in mind.
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: How do you manage today?

@@ -1,0 +1,20 @@
+name: Question
+description: Ask how to install or use the server, or how to read its answers.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Spanish. The [notes](https://github.com/fpachecoibz/redata-mcp#notes) say what the data of each tool covers and how late it is published.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything that helps to answer
+      description: What you have tried, your MCP client or the answer that you do not understand.

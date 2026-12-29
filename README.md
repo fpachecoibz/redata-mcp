@@ -50,7 +50,7 @@ There is no API key to set up.
 
 Download [redata-mcp.mcpb](https://github.com/fpachecoibz/redata-mcp/releases/latest/download/redata-mcp.mcpb) and open it with Claude Desktop, which has everything it needs to run it. To update it, download it and open it again.
 
-The rest of the clients need [Node.js](https://nodejs.org) 24 or later.
+The rest of the clients need [Node.js](https://nodejs.org) 24 or later. They get the latest version each time they start the server, so there is nothing to update.
 
 **Claude Code**
 
@@ -252,6 +252,8 @@ REData blocks for a minute or two the connections that ask for too much in a sho
 - **Cost in euros:** in `get_price_breakdown`, with the weight of these services in the final price.
 
 ## Contributing
+
+To ask a question, report a problem or suggest something, [open an issue](https://github.com/fpachecoibz/redata-mcp/issues/new/choose), in English or Spanish.
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
