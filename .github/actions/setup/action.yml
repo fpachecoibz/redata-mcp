@@ -1,0 +1,19 @@
+name: Setup
+description: Node.js, Bun and the dependencies of the project
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        node-version-file: .node-version
+
+    # Without the cache, which CI can write to while it runs third-party tools.
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      with:
+        bun-version-file: .bun-version
+        no-cache: true
+
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
