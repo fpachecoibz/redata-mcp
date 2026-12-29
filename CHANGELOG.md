@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/fpachecoibz/redata-mcp/compare/v0.11.1...v0.11.2) (2026-12-29)
+
+
+### Performance Improvements
+
+* drop the date pattern from tool schemas ([#73](https://github.com/fpachecoibz/redata-mcp/issues/73)) ([4aac245](https://github.com/fpachecoibz/redata-mcp/commit/4aac245de680458df25e21d3fd5ea054fed55e68))
+
 ## [0.11.1](https://github.com/fpachecoibz/redata-mcp/compare/v0.11.0...v0.11.1) (2026-12-28)
 
 
