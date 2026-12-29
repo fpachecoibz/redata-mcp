@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { daySchema } from '../shared/day.schema.ts';
 import { missingSchema } from '../shared/missing.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { timeSchema } from '../shared/time.schema.ts';
@@ -150,8 +151,7 @@ export const businessDemandSchema = z.object({
         /**
          * Last day that the figures cover, only when the point is partial.
          */
-        lastDay: z.iso
-          .date()
+        lastDay: daySchema
           .optional()
           .describe('Last day that the figures cover. Only with "partial".'),
       }),

@@ -1376,6 +1376,16 @@ describe('get_demand', () => {
       expect(textOf(result)).toContain('period.start: Invalid ISO date');
     });
 
+    test('rejects a date in another format', async () => {
+      const result = await getDemand({
+        period: { start: '2023-03-01', end: '31/03/2023' },
+        granularity: 'day',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('period.end: Invalid ISO date');
+    });
+
     test('rejects a community by day, and says which regions have daily data', async () => {
       const result = await getDemand({
         region: 'catalonia',

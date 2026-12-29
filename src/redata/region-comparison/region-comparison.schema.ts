@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { daySchema } from '../shared/day.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { technologySchema } from '../shared/technology.schema.ts';
 import { comparedRegionSchema } from './compared-region.schema.ts';
@@ -121,8 +122,7 @@ export const regionComparisonSchema = z.object({
   /**
    * Last day up to which every region has all its data, absent when there is none.
    */
-  completeUntil: z.iso
-    .date()
+  completeUntil: daySchema
     .optional()
     .describe(
       'Last day, as YYYY-MM-DD, up to which every region has all its data since the start of the period. When it is before the end of the period, the regions can cover different months: to compare them all, call again with it as "end". Absent when some region already lacks data in the first month: to compare them all, use an earlier period.',

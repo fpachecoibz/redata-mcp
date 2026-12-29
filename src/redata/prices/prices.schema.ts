@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { daySchema } from '../shared/day.schema.ts';
 import { periodSchema } from '../shared/period.schema.ts';
 import { timeSchema } from '../shared/time.schema.ts';
 import { priceGranularitySchema } from './price-granularity.schema.ts';
@@ -364,8 +365,7 @@ export const pricesSchema = z.object({
         /**
          * Last day that all the prices in the point reach, only when it is a partial month or year.
          */
-        lastDay: z.iso
-          .date()
+        lastDay: daySchema
           .optional()
           .describe(
             'Last day that all the prices in the point reach. Only with "partial", and granularity "month" or "year".',
