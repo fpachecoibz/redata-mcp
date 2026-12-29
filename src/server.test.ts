@@ -30,6 +30,22 @@ const holdRequests = () => {
 
 const letRequestsGoOut = async () => Bun.sleep(0);
 
+const datesIn = (schema: unknown): readonly unknown[] => {
+  if (typeof schema !== 'object' || schema === null) {
+    return [];
+  }
+
+  return 'format' in schema && (schema.format === 'date' || schema.format === 'date-time')
+    ? [schema]
+    : Object.values(schema).flatMap(datesIn);
+};
+
+const describedDate = {
+  type: 'string',
+  format: expect.stringMatching(/^date(-time)?$/),
+  description: expect.stringMatching(/\S/),
+};
+
 const period = { start: '2023-01-01', end: '2023-12-31' };
 
 const argumentsByTool = {
@@ -105,6 +121,28 @@ describe('createServer', () => {
     const { tools } = await client.listTools();
 
     expect(new Set(tools.map(({ title }) => title)).size).toBe(tools.length);
+  });
+
+  test('describes the dates of every input by their format, without a regular expression', async () => {
+    const { tools } = await client.listTools();
+
+    for (const { name, inputSchema } of tools) {
+      const dates = datesIn(inputSchema);
+
+      expect({ name, dates }).toEqual({ name, dates: dates.map(() => describedDate) });
+      expect(dates).not.toBeEmpty();
+    }
+  });
+
+  test('describes the dates and times of every output by their format, without a regular expression', async () => {
+    const { tools } = await client.listTools();
+
+    for (const { name, outputSchema } of tools) {
+      const dates = datesIn(outputSchema);
+
+      expect({ name, dates }).toEqual({ name, dates: dates.map(() => describedDate) });
+      expect(dates).not.toBeEmpty();
+    }
   });
 
   test('offers one tool per question', async () => {
