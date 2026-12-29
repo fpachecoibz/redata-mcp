@@ -8,7 +8,21 @@
     "helpers:pinGitHubActionDigests",
     "security:minimumReleaseAgeNpm"
   ],
+  "timezone": "Europe/Madrid",
+  "schedule": ["* 0-7 * * 1"],
+  "updateNotScheduled": false,
+  "prHourlyLimit": 0,
   "packageRules": [
+    {
+      "groupName": "dev tools",
+      "matchPackageNames": ["*"],
+      "matchUpdateTypes": ["minor", "patch", "digest"]
+    },
+    {
+      "description": "Published with the server: a fix of its own, so that it gets a release",
+      "matchDepTypes": ["dependencies"],
+      "groupName": null
+    },
     {
       "matchPackageNames": ["node", "@types/node"],
       "matchUpdateTypes": ["major"],
