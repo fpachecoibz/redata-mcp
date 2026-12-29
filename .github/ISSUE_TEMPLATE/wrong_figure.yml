@@ -1,0 +1,51 @@
+name: Figure that looks wrong
+description: An answer has a figure that does not seem right.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Spanish.
+
+        The server gives the figures as Red Eléctrica publishes them, without correcting them. Comparing yours with [its website](https://www.ree.es/en/datos/todate) tells whether the error is in the server or in the data.
+
+  - type: textarea
+    id: request
+    attributes:
+      label: What did you ask for?
+      description: Your question, or the tool and its arguments if you know them. Include the dates and the part of Spain.
+    validations:
+      required: true
+
+  - type: textarea
+    id: figure
+    attributes:
+      label: Which figure looks wrong, and why?
+      description: The figure with its unit, and what you expected.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: comparison
+    attributes:
+      label: Does Red Eléctrica show the same figure?
+      options:
+        - No, it shows another one
+        - Yes, the same one
+        - I could not find it
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: What Red Eléctrica shows
+      description: Its figure, with a link or a screenshot.
+
+  - type: input
+    id: version
+    attributes:
+      label: redata-mcp version
+      description: With npx, write "latest" if you do not know it.
+    validations:
+      required: true
